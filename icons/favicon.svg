@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="학급일지">
+  <rect width="64" height="64" rx="15" fill="#E7F5EF"/>
+  <rect x="17" y="11" width="31" height="42" rx="5" fill="#FFFFFF" stroke="#3E9C88" stroke-width="2.4"/>
+  <path d="M17 20h-4M17 30h-4M17 40h-4" stroke="#9AD3C4" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M25 23h15M25 31h15M25 39h9" stroke="#2F7D6C" stroke-width="2.6" stroke-linecap="round" opacity=".75"/>
+  <rect x="44" y="6" width="12" height="12" rx="3" fill="#D9635B"/>
+  <path d="M47 12l2 2 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

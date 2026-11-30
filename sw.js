@@ -1,0 +1,51 @@
+/* ══════════════════════════════════════════════════════════════
+   sw.js — 홈 화면 앱(오프라인) 지원
+   · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
+   · 새 버전을 올리면 VERSION 을 올려 주세요.
+   ══════════════════════════════════════════════════════════════ */
+const VERSION = 'class-diary-v1.0.0';
+const ASSETS = [
+  './', './index.html', './styles.css', './manifest.json',
+  './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
+  './js/pen.js', './js/backup.js', './js/gcal.js', './js/seed.js', './js/runtime.js',
+  './js/views/today.js', './js/views/weekmonth.js', './js/views/attendance.js',
+  './js/views/roster.js', './js/views/counsel.js', './js/views/checklist.js', './js/views/settings.js',
+  './icons/favicon.svg', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS).catch(() => { })).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;   // 백업 서버·구글 캘린더는 그대로
+  e.respondWith((async () => {
+    try {
+      const fresh = await fetch(req);
+      if (fresh && fresh.ok) {
+        const c = await caches.open(VERSION);
+        c.put(req, fresh.clone()).catch(() => { });
+      }
+      return fresh;
+    } catch (err) {
+      const hit = await caches.match(req);
+      if (hit) return hit;
+      if (req.mode === 'navigate') {
+        const shell = await caches.match('./index.html');
+        if (shell) return shell;
+      }
+      throw err;
+    }
+  })());
+});
