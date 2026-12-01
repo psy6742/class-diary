@@ -5,7 +5,7 @@ import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
   exportObject, importObject, wipeAll, flushNow, defaultTimetable, defaultSettings
 } from '../store.js';
-import { app } from '../runtime.js';
+import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, isoOf, todayISO, bytesLabel } from '../util.js';
 import { openModal, toast, confirmDlg, promptDlg, copyText } from '../ui.js';
 import * as db from '../db.js';
@@ -210,10 +210,10 @@ function calendarSettingsSection() {
 /* ───────── 구글 캘린더 ───────── */
 function gcalSection() {
   return `<div class="section" id="sec-gcal">
-    <h4>📅 구글 캘린더 연결</h4>
+    <h4>📅 구글 캘린더 연결 <span class="sub">업무 · 학사일정 두 캘린더만</span></h4>
     <div class="field"><label>Apps Script 웹앱 주소</label>
       <input type="url" data-set="calendarUrl" value="${esc(S.settings.calendarUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
-      <div class="hint">구글 캘린더에 일정을 넣고 읽어 오려면 Apps Script를 배포한 뒤 그 주소를 넣으세요. (배포 파일: <code>google-calendar-apps-script.js</code>)</div>
+      <div class="hint">배포할 파일은 <code>google-calendar-apps-script-v2.js</code>입니다. 내 구글 캘린더의 <b>업무</b>·<b>학사일정</b> 두 캘린더만 읽어와 일정에 캘린더 이름을 붙이고, 학급일지에서 추가한 일정은 <b>업무</b> 캘린더에 넣습니다.</div>
     </div>
     <button class="btn sm soft" id="calTest">연결 확인</button>
     <span class="small" id="calTestMsg" style="margin-left:8px"></span>
@@ -260,9 +260,10 @@ function dataSection() {
 
 function aboutSection() {
   return `<div class="section" id="sec-about">
-    <h4>📓 우리 반 학급일지 v1.0</h4>
+    <h4>📓 우리 반 학급일지 v${APP_VERSION}</h4>
     <div class="small" style="line-height:1.7">
-      출결 · 시간표·진도 · 손글씨 메모 · 명렬표 · 상담기록 · 체크리스트를 한 화면에.<br>
+      출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 명렬표 · 상담기록 · 체크리스트를 한 화면에.<br>
+      가로 화면(아이패드·데스크탑)에서는 6개 탭이 스크롤 없이 한 화면에 들어옵니다.<br>
       홈 화면에 추가하면 앱처럼 열립니다 (사파리 → 공유 → 홈 화면에 추가).<br>
       기록은 기기 안(IndexedDB)에 남고, 설정한 백업 서버에만 복사됩니다.
     </div>
@@ -296,6 +297,8 @@ function wireSettings(el, close) {
     const y = Number(b.dataset.year);
     if (y === S.year) return;
     await switchYear(y);
+    app.attYM = app.attDate.slice(0, 7);
+    app.selPeriod = null;
     app.render();
     toast(`${y}학년도로 바꿨습니다`, 'ok');
     close();

@@ -75,24 +75,24 @@ function detailCard(id) {
   if (!c) return `<section class="card"><div class="card-bd"><div class="empty">기록을 선택하면 자세히 보입니다</div></div></section>`;
   const s = studentById(c.studentId);
   const t = COUNSEL_TYPES[c.type] || COUNSEL_TYPES.parent;
-  return `<section class="card" id="cdetail">
+  return `<section class="card counsel-detail" id="cdetail">
     <div class="card-hd">
       <h2>${esc(s ? s.name : '학생')} · ${t.ko}</h2>
       <span class="sub">${esc(korDate(String(c.date).slice(0, 10)))} ${esc(String(c.date).slice(11, 16) || '')}</span>
     </div>
     <div class="card-bd">
-      <div class="row" style="gap:6px;margin-bottom:10px">
+      <div class="row" style="gap:5px;margin-bottom:4px">
         <button class="btn sm soft" data-edit="${c.id}">✏️ 수정</button>
         ${s ? `<button class="btn sm soft" data-openstu="${s.id}">명렬표에서 보기</button>` : ''}
         <button class="btn sm danger" style="margin-left:auto" data-del="${c.id}">삭제</button>
       </div>
-      <div style="font-size:11px;font-weight:700;color:#8D8474;margin-bottom:5px">📝 상담 내용</div>
-      <div style="font-size:12px;line-height:1.6;color:#3E4A5E;white-space:pre-wrap;background:#FCFBF7;border:1px solid #F1EBDF;border-radius:11px;padding:10px 12px">${esc(c.summary || '적어 둔 내용이 없습니다')}</div>
+      <div class="sec-t2">📝 상담 내용</div>
+      <div class="cdtext">${esc(c.summary || '적어 둔 내용이 없습니다')}</div>
 
-      <div style="font-size:11px;font-weight:700;color:#8D8474;margin:12px 0 5px">✏️ 손글씨 원본</div>
-      <div class="mini-pad" style="height:190px"><canvas id="csPad"></canvas></div>
+      <div class="sec-t2">✏️ 손글씨 원본 <span class="tag" style="margin-left:4px">애플 펜슬</span></div>
+      <div class="mini-pad"><canvas id="csPad"></canvas></div>
 
-      <div style="font-size:11px;font-weight:700;color:#8D8474;margin:12px 0 5px">✅ 후속 할 일</div>
+      <div class="sec-t2">✅ 후속 할 일</div>
       <div class="todos">
         ${(c.followups || []).length ? c.followups.map(f => `<div class="todo ${f.done ? 'on' : ''}">
             <button class="box" data-fu="${f.id}">${f.done ? '✓' : ''}</button>

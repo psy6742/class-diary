@@ -44,6 +44,7 @@ async function boot() {
 
   app.date = todayISO();
   app.attDate = todayISO();
+  app.attYM = todayISO().slice(0, 7);
   app.wmDate = todayISO();
   app.tab = (S.settings.view && S.settings.view.tab) || 'today';
   if (!RENDERERS[app.tab]) app.tab = 'today';
@@ -117,8 +118,6 @@ function renderHeader() {
   const chip = $('classChip');
   if (chip) chip.textContent = S.settings.className || '우리 반';
   document.title = `${S.settings.className || '우리 반'} 학급일지`;
-  const av = $('avatar');
-  if (av) av.textContent = (S.settings.teacherName || '김').slice(0, 1);
 
   const hd = $('headerDate');
   if (hd) {

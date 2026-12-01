@@ -3,12 +3,17 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
+export const APP_VERSION = '1.2';
+
 export const app = {
   tab: 'today',
   date: todayISO(),          // 오늘 일지에서 보고 있는 날
   wmMode: 'week',            // 'week' | 'month'
   wmDate: todayISO(),
-  attDate: todayISO(),
+  attDate: todayISO(),       // 출결에서 고른 날
+  attYM: todayISO().slice(0, 7),   // 출결 달력에서 보고 있는 달
+  memoMode: 'pen',           // 오늘 일지 오른쪽 카드: 'pen' 수업 필기 | 'life' 생활 메모
+  selPeriod: null,           // 고른 교시 index (-1 = 예전 한 장 메모)
   rosterId: null,
   counselFilter: 'all',
   counselQuery: '',

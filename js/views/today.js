@@ -1,17 +1,20 @@
 /* ══════════════════════════════════════════════════════════════
-   views/today.js — ① 오늘 일지
+   views/today.js — ① 오늘 일지 (v1.2)
+   · 왼쪽: 출결 현황 + 오늘 시간표 & 진도(쪽수 배지 · 오늘 일정)
+   · 오른쪽: ✏️ 수업 필기 / 📝 생활 메모 전환 탭 + 선생님 할 일
    ══════════════════════════════════════════════════════════════ */
 import {
-  S, Y, students, studentById, dayOf, ensureDay, periodsFor, basePeriods, saveDay,
+  S, Y, students, studentById, dayOf, ensureDay, periodsFor, saveDay,
   attendanceStats, attStatus, attReason, setAttendance, addEvent, eventsOn, touch,
-  ATT, isCustomTimetable, flushNow, holidayOn, isVacation
+  ATT, isCustomTimetable, flushNow, holidayOn, isVacation,
+  ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, removeLifeNote
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
   esc, korDate, wdName, todayISO, addDaysISO, minutesOf, nowMinutes, nowHHMM,
-  subjectClass, isWeekend, hhmmLabel, pad2, uid
+  subjectClass, isWeekend, hhmmLabel, pad2, uid, shortMD
 } from '../util.js';
-import { openModal, toast, onClick, copyText } from '../ui.js';
+import { openModal, toast, onClick, confirmDlg } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 import { listDay, isConfigured as calConfigured, addToGoogle, eventTimeLabel } from '../gcal.js';
 
@@ -35,8 +38,36 @@ export function periodStatus(date) {
   return ps.length ? '쉬는 시간' : '시간표 없음';
 }
 
+/* 지금 교시 index (없으면 0) */
+function currentPeriodIdx(date, ps) {
+  if (date !== todayISO()) return 0;
+  const now = nowMinutes();
+  for (let i = 0; i < ps.length; i++) {
+    const s = minutesOf(ps[i].start), e = minutesOf(ps[i].end);
+    if (s != null && e != null && now >= s && now < e) return i;
+  }
+  return 0;
+}
+
+/** 예전(v1.0) 한 장 손글씨 메모가 남아 있는지 */
+function legacyMemo(date) {
+  const d = dayOf(date);
+  return !!(d && d.memo && Array.isArray(d.memo.strokes) && d.memo.strokes.length);
+}
+
+function normState(date) {
+  const ps = periodsFor(date);
+  if (app.memoMode !== 'life') app.memoMode = 'pen';
+  if (app.selPeriod == null || app.selPeriod === undefined) app.selPeriod = currentPeriodIdx(date, ps);
+  if (app.selPeriod < 0 && !legacyMemo(date)) app.selPeriod = currentPeriodIdx(date, ps);
+  if (app.selPeriod >= ps.length) app.selPeriod = Math.max(0, ps.length - 1);
+  if (!ps.length) app.selPeriod = -1;
+  return ps;
+}
+
 export function renderToday(root) {
   const date = app.date;
+  normState(date);
   root.innerHTML = `
     <div class="view">
       ${dayBarHTML(date)}
@@ -44,11 +75,6 @@ export function renderToday(root) {
         <div class="col">
           ${attendanceCardHTML(date)}
           ${timetableCardHTML(date)}
-          <section class="card" id="gcalCard">
-            <div class="card-hd"><h2>🗓 구글 캘린더 업무 일정</h2>
-              <span class="sub" id="gcalSub">${calConfigured() ? '불러오는 중…' : '연결 전'}</span></div>
-            <div class="card-bd tight" id="gcalBody"><div class="empty">불러오는 중…</div></div>
-          </section>
         </div>
         <div class="col">
           ${memoCardHTML(date)}
@@ -61,7 +87,9 @@ export function renderToday(root) {
   wireAttendance(root, date);
   wireTimetable(root, date);
   wireTodos(root, date);
-  mountMemo(root, date);
+  wireSubtabs(root);
+  if (app.memoMode === 'life') wireLife(root, date);
+  else wirePen(root, date);
   mountGcal(root, date);
 }
 
@@ -85,19 +113,22 @@ function dayBarHTML(date) {
 function wireDayBar(root, date) {
   root.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
     app.date = addDaysISO(app.date, Number(b.dataset.nav));
+    app.selPeriod = null;
     app.render();
   });
   const t = root.querySelector('[data-today]');
-  if (t) t.onclick = () => { app.date = todayISO(); app.render(); };
+  if (t) t.onclick = () => { app.date = todayISO(); app.selPeriod = null; app.render(); };
   const dp = root.querySelector('#datePick');
-  if (dp) dp.onchange = () => { if (dp.value) { app.date = dp.value; app.render(); } };
+  if (dp) dp.onchange = () => { if (dp.value) { app.date = dp.value; app.selPeriod = null; app.render(); } };
 }
 
 /* ───────── ①-1 출결 요약 ───────── */
 function attendanceCardHTML(date) {
   const st = attendanceStats(date);
   const list = students();
-  const chips = list.filter(s => attStatus(date, s.id) !== 'present').map(s => {
+  const away = list.filter(s => attStatus(date, s.id) !== 'present');
+  const MAX = 4;
+  const chips = away.slice(0, MAX).map(s => {
     const status = attStatus(date, s.id);
     const cls = ATT[status].cls;
     return `<button class="chip ${cls}" data-unset="${s.id}" title="누르면 출석으로 되돌립니다">
@@ -105,6 +136,7 @@ function attendanceCardHTML(date) {
       <span class="why">${esc(ATT[status].ko)}${attReason(date, s.id) ? ' · ' + esc(attReason(date, s.id)) : ''}</span>
       <span class="x">×</span></button>`;
   }).join('');
+  const more = away.length > MAX ? `<span class="chip more" title="${esc(away.slice(MAX).map(s => s.name).join(', '))}">+${away.length - MAX}명</span>` : '';
   return `<section class="card" id="attCard">
     <div class="card-hd"><h2>👥 출결 현황</h2><span class="sub">출석 마감 09:00</span></div>
     <div class="card-bd">
@@ -114,12 +146,8 @@ function attendanceCardHTML(date) {
         <div class="stat" data-stat="all"><div class="n abs">${st.absent}</div><div class="l">결석</div></div>
         <div class="stat" data-stat="all"><div class="n fld">${st.field}</div><div class="l">체험학습</div></div>
       </div>
-      ${chips ? `<div class="chips">${chips}</div>` : `<div class="small" style="margin-top:9px">${st.total ? '모두 출석으로 표시되어 있습니다' : '명렬표에 학생을 먼저 등록해 주세요'}</div>`}
-      <div class="row" style="margin-top:8px;font-size:10.5px;color:#A8A294;font-weight:600">
-        <span>지각 ${st.late} · 조퇴 ${st.early}</span>
-        <span class="push" style="margin-left:auto"></span>
-        <button class="btn sm soft" data-goatt="1">출결 탭에서 월별 보기 →</button>
-      </div>
+      ${chips || more ? `<div class="chips">${chips}${more}</div>` : `<div class="small" style="margin-top:5px">${st.total ? '모두 출석으로 표시되어 있습니다' : '명렬표에 학생을 먼저 등록해 주세요'}</div>`}
+      <div class="att-meta"><span>지각 ${st.late} · 조퇴 ${st.early}</span><button class="btn sm soft" data-goatt="1">출결 탭에서 월별 보기 →</button></div>
       <button class="addline" data-attcheck="1">+ 학생 출결 체크</button>
     </div>
   </section>`;
@@ -133,7 +161,7 @@ function wireAttendance(root, date) {
     setAttendance(date, b.dataset.unset, 'present', '');
     touch();
   });
-  onClick(card, '[data-goatt]', () => { app.attDate = date; app.go('attendance'); });
+  onClick(card, '[data-goatt]', () => { app.attDate = date; app.attYM = date.slice(0, 7); app.go('attendance'); });
   onClick(card, '[data-attcheck]', () => openAttendanceSheet(date));
 }
 
@@ -193,7 +221,7 @@ export function openAttendanceSheet(date) {
   });
 }
 
-/* ───────── ①-2 시간표 & 진도 ───────── */
+/* ───────── ①-2 시간표 & 진도 (+ 오늘 일정) ───────── */
 function timetableCardHTML(date) {
   const ps = periodsFor(date);
   const custom = isCustomTimetable(date);
@@ -203,29 +231,31 @@ function timetableCardHTML(date) {
   ps.forEach((p, i) => {
     const inNow = isToday && minutesOf(p.start) != null && minutesOf(p.end) != null && nowMin >= minutesOf(p.start) && nowMin < minutesOf(p.end);
     if (i === 4 && ps.length >= 5) rows.push(`<div class="lunch"><i></i><span>점심 ${esc(ps[3].end || '12:10')}–${esc(p.start || '13:00')}</span><i></i></div>`);
-    rows.push(`<div class="period ${subjectClass(p.subject)} ${inNow ? 'now' : ''}" data-period="${i}">
+    rows.push(`<div class="period ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
       <div class="body">
-        <div class="sj">${esc(p.subject || '과목 미정')}</div>
-        ${p.progress ? `<div class="pr">${esc(p.progress)}</div>` : `<div class="pr" style="color:#C0B9AB">진도 미입력</div>`}
-        ${p.memo ? `<div class="memo">📌 ${esc(p.memo)}</div>` : ''}
+        <div class="sj"><span class="subj">${esc(p.subject || '과목 미정')}</span>${p.page ? `<span class="pagebadge">${esc(p.page)}</span>` : ''}</div>
+        <div class="pr${p.progress ? '' : ' pr-empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       </div>
       <div class="tm">${esc(p.start || '')}<br>${esc(p.end || '')}</div>
     </div>`);
   });
+  const filled = ps.filter(p => p.page || p.progress).length;
   return `<section class="card" id="ttCard">
     <div class="card-hd">
-      <h2>🕘 오늘 시간표 & 진도</h2>
+      <h2>🕘 오늘 시간표 &amp; 진도</h2>
       <span class="sub">${custom ? '<span class="pill amber">이 날만 수정함</span>' : '기본 시간표'}</span>
     </div>
     <div class="card-bd">
       <div class="tt">${rows.join('') || `<div class="empty">이 요일의 기본 시간표가 없습니다 · [＋ 교시 추가]</div>`}</div>
-      <div class="row" style="margin-top:9px">
-        <button class="btn sm soft" data-addp="1">＋ 교시 추가</button>
-        ${custom ? `<button class="btn sm soft" data-resetp="1">↺ 기본 시간표로</button>` : ''}
-        <span class="push" style="margin-left:auto;font-size:10px;color:#A8A294;font-weight:600">${ps.length}교시 · ${ps.filter(p => p.progress).length}개 진도 기록</span>
+      <div class="evsec">
+        <div class="evhd"><span>🗓 오늘 일정</span><span class="evsub" id="gcalSub">${calConfigured() ? '불러오는 중…' : '구글 캘린더 연결 전'}</span><span class="push"></span><button class="ghost-add" data-addgc="1">+ 일정 추가</button></div>
+        <div class="evlist" id="evList"></div>
       </div>
-      <div class="tt-foot"><span>✏️ 진도를 적으면 주간·월간 일지에 자동으로 모입니다.</span><span class="push">${esc(korDate(date, false))}</span></div>
+      <div class="tt-foot">
+        ${custom ? '<button class="ghost-add" data-resetp="1">↺ 기본 시간표로</button>' : '<span>✏️ 교시를 누르면 그 교시 필기·쪽수를 적을 수 있어요</span>'}
+        <span class="push" id="ttCount">${ps.length}교시 · ${filled}개 진도 기록</span>
+      </div>
     </div>
   </section>`;
 }
@@ -233,124 +263,62 @@ function timetableCardHTML(date) {
 function wireTimetable(root, date) {
   const card = root.querySelector('#ttCard');
   if (!card) return;
-  onClick(card, '[data-period]', (e, row) => {
+  onClick(card, '.period[data-period]', (e, row) => {
     if (e.target.closest('button')) return;
-    editPeriod(date, Number(row.dataset.period));
+    const i = Number(row.dataset.period);
+    app.selPeriod = i;
+    app.memoMode = 'pen';
+    app.render();
   });
-  onClick(card, '[data-addp]', () => addPeriod(date));
   onClick(card, '[data-resetp]', async () => {
+    if (!(await confirmDlg('이 날만 고친 시간표를 기본 시간표로 되돌릴까요?<br><span class="small">이 날 적어 둔 교시별 필기도 함께 지워집니다.</span>', { ok: '되돌리기', danger: true }))) return;
     saveDay(date, { periods: null, custom: false });
+    app.selPeriod = null;
     touch();
     toast('기본 시간표로 되돌렸습니다');
   });
+  onClick(card, '[data-addgc]', () => openAddEvent(date));
+  paintLocalEvents(root, date);
 }
 
-function editPeriod(date, idx) {
-  const list = periodsFor(date).map(p => ({ ...p }));
-  const p = list[idx];
-  if (!p) return;
-  const body = `
-    <div class="frow">
-      <div class="field"><label>과목</label><input type="text" id="p-subject" value="${esc(p.subject || '')}" placeholder="예: 국어"></div>
-      <div class="field"><label>교시</label><input type="number" id="p-no" value="${p.no}" min="1" max="12"></div>
-    </div>
-    <div class="frow">
-      <div class="field"><label>시작</label><input type="time" id="p-start" value="${esc(p.start || '')}"></div>
-      <div class="field"><label>끝</label><input type="time" id="p-end" value="${esc(p.end || '')}"></div>
-    </div>
-    <div class="field"><label>오늘 배운 내용(진도)</label><input type="text" id="p-progress" value="${esc(p.progress || '')}" placeholder="예: 4단원 인물의 마음 헤아리기 (p.104~107)"></div>
-    <div class="field"><label>한 줄 메모</label><input type="text" id="p-memo" value="${esc(p.memo || '')}" placeholder="준비물·유의할 점"></div>
-    <div class="notice">이 날의 시간표만 바뀝니다. 다른 날짜와 기본 시간표는 그대로입니다.</div>`;
-  openModal({
-    title: `${p.no}교시 수정`, sub: korDate(date), body,
-    footer: `<button class="btn danger" data-a="del">교시 삭제</button><div class="push">
-      <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
-    onMount: ({ el, close }) => {
-      el.querySelector('[data-a=cancel]').onclick = close;
-      el.querySelector('[data-a=save]').onclick = () => {
-        list[idx] = {
-          ...p,
-          subject: el.querySelector('#p-subject').value.trim(),
-          no: Number(el.querySelector('#p-no').value) || p.no,
-          start: el.querySelector('#p-start').value,
-          end: el.querySelector('#p-end').value,
-          progress: el.querySelector('#p-progress').value.trim(),
-          memo: el.querySelector('#p-memo').value.trim(),
-        };
-        saveDay(date, { periods: list, custom: true });
-        touch(); close();
-        toast('시간표를 저장했습니다');
-      };
-      el.querySelector('[data-a=del]').onclick = () => {
-        list.splice(idx, 1);
-        list.forEach((q, i) => { q.no = i + 1; });
-        saveDay(date, { periods: list, custom: true });
-        touch(); close();
-        toast('교시를 지웠습니다');
-      };
-    }
-  });
+function paintLocalEvents(root, date) {
+  const box = root.querySelector('#evList');
+  if (!box) return;
+  const local = eventsOn(date);
+  box.innerHTML = local.length ? local.map(evRowLocal).join('')
+    : `<div class="empty" id="gcLoading">${calConfigured() ? '불러오는 중…' : '오늘은 적어 둔 일정이 없습니다'}</div>`;
 }
 
-function addPeriod(date) {
-  const list = periodsFor(date).map(p => ({ ...p }));
-  const last = list[list.length - 1];
-  let start = '09:00', end = '09:40';
-  if (last) {
-    const e = minutesOf(last.end);
-    if (e != null) { start = hhmmLabel(e + 10); end = hhmmLabel(e + 50); }
-  }
-  list.push({ no: list.length + 1, start, end, subject: '', progress: '', memo: '' });
-  saveDay(date, { periods: list, custom: true });
-  touch({ silent: true });
-  app.render();
-  editPeriod(date, list.length - 1);
+function evRowLocal(e) {
+  const k = ({ school: '학사', work: '업무', due: '마감', counsel: '상담' })[e.kind] || '';
+  return `<div class="evrow"><span class="t${e.time ? '' : ' all'}">${esc(e.time || '종일')}</span><span class="ti">${esc(e.title)}</span><span class="k">${esc(k)}</span></div>`;
+}
+function evRowGcal(e) {
+  const name = e.calendarName || '';
+  const cls = name === '학사일정' ? 'sch' : name === '업무' ? 'wrk' : '';
+  return `<div class="evrow" title="${esc(name ? name + ' 캘린더' : '구글 캘린더')}"><span class="t${e.allDay ? ' all' : ''}">${esc(eventTimeLabel(e))}</span><span class="ti">${esc(e.title)}</span>${name ? `<span class="k ${cls}">${esc(name)}</span>` : ''}</div>`;
 }
 
-/* ───────── ①-3 구글 캘린더 업무 일정 ───────── */
+/* ───────── ①-3 구글 캘린더 (업무 · 학사일정) ───────── */
 function mountGcal(root, date) {
-  const body = root.querySelector('#gcalBody');
+  const box = root.querySelector('#evList');
   const sub = root.querySelector('#gcalSub');
-  if (!body) return;
-
-  const local = eventsOn(date).filter(e => e.kind !== 'counsel');
-  const localHTML = local.map(e => `<div class="gcitem">
-      <span class="tm">${esc(e.time || '—')}</span>
-      <div><div class="ti">${esc(e.title)}</div><div class="ds">학급일지에 적은 일정 · ${esc(({ school: '학사', work: '업무', due: '마감' })[e.kind] || e.kind)}</div></div>
-    </div>`).join('');
-
-  const head = `<div class="row" style="margin-top:9px"><button class="btn sm soft" data-addgc="1">+ 일정 추가</button>
-    <span class="small" style="margin-left:auto">학급일지와 구글 캘린더에 함께 저장</span></div>`;
-
-  if (!calConfigured()) {
-    body.innerHTML = localHTML + `<div class="empty"><b style="color:#8D8474">없음</b> — 구글 캘린더를 연결하면 여기에 일정이 모입니다 (설정 → 구글 캘린더)</div>` + head;
-    sub.textContent = '연결 전';
-  } else {
-    body.innerHTML = localHTML + `<div class="empty" id="gcLoading">불러오는 중…</div>` + head;
-    sub.textContent = '불러오는 중…';
-    listDay(date).then(r => {
-      if (!body.isConnected) return;
-      const load = body.querySelector('#gcLoading');
-      if (!r) return;
-      if (!r.ok) {
-        if (load) load.outerHTML = `<div class="empty" style="color:#B0463F">캘린더를 읽지 못했습니다 · ${esc(r.error || '')}</div>`;
-        sub.textContent = '연결 오류';
-        return;
-      }
-      if (!r.events.length) {
-        if (load) load.outerHTML = `<div class="empty"><b style="color:#8D8474">없음</b> — 오늘은 구글 캘린더 일정이 없습니다</div>`;
-        sub.textContent = '오늘 일정 없음';
-      } else {
-        const html = r.events.map(e => `<div class="gcitem">
-            <span class="tm">${esc(eventTimeLabel(e) || '종일')}</span>
-            <div><div class="ti">${esc(e.title)}</div>${e.description ? `<div class="ds">${esc(String(e.description).slice(0, 60))}</div>` : ''}</div>
-          </div>`).join('');
-        if (load) load.outerHTML = html;
-        sub.textContent = `구글 캘린더 ${r.events.length}건`;
-      }
-    });
-  }
-  body.querySelector('[data-addgc]').onclick = () => openAddEvent(date);
+  if (!box || !calConfigured()) return;
+  listDay(date).then(r => {
+    if (!box.isConnected) return;
+    if (!r) return;
+    if (!r.ok) {
+      if (sub) sub.textContent = '연결 오류';
+      if (!box.querySelector('.evrow')) box.innerHTML = `<div class="empty" style="color:#B0463F">캘린더를 읽지 못했습니다 · ${esc(r.error || '')}</div>`;
+      return;
+    }
+    const local = eventsOn(date);
+    const gc = r.events || [];
+    if (sub) sub.textContent = gc.length ? `구글 캘린더 ${gc.length}건` : '구글 일정 없음';
+    box.innerHTML = local.length || gc.length
+      ? local.map(evRowLocal).join('') + gc.map(evRowGcal).join('')
+      : '<div class="empty">오늘은 일정이 없습니다</div>';
+  });
 }
 
 function openAddEvent(date) {
@@ -364,8 +332,8 @@ function openAddEvent(date) {
       <div class="field"><label>끝</label><input type="time" id="ev-end"></div>
     </div>
     <div class="field"><label>메모</label><input type="text" id="ev-desc" placeholder="장소·준비물 (선택)"></div>
-    <label class="checkline"><input type="checkbox" id="ev-gcal" ${calConfigured() ? 'checked' : 'disabled'}> 구글 캘린더에도 함께 넣기</label>
-    ${calConfigured() ? '' : '<div class="small" style="margin-top:4px">구글 캘린더를 연결하면 이 일정이 캘린더에도 들어갑니다.</div>'}`;
+    <label class="checkline"><input type="checkbox" id="ev-gcal" ${calConfigured() ? 'checked' : 'disabled'}> 구글 캘린더 <b>업무</b>에도 함께 넣기</label>
+    ${calConfigured() ? '<div class="small" style="margin-top:4px">학급일지에는 업무·학사일정으로 남고, 구글 캘린더에는 업무 캘린더에 들어갑니다.</div>' : '<div class="small" style="margin-top:4px">구글 캘린더를 연결하면 이 일정이 캘린더에도 들어갑니다.</div>'}`;
   openModal({
     title: '일정 추가', sub: korDate(date), body,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">저장</button></div>`,
@@ -384,8 +352,8 @@ function openAddEvent(date) {
         app.render();
         toast('일정을 저장했습니다');
         if (el.querySelector('#ev-gcal').checked) {
-          const r = await addToGoogle({ title, date, start, end, desc });
-          if (r.ok) toast('구글 캘린더에도 넣었습니다', 'ok');
+          const r = await addToGoogle({ title, date, start, end, desc, kind });
+          if (r.ok) toast('구글 캘린더(업무)에도 넣었습니다', 'ok');
           else toast('구글 캘린더에는 넣지 못했습니다 — ' + (r.error || ''), 'err');
         }
       };
@@ -393,15 +361,271 @@ function openAddEvent(date) {
   });
 }
 
-/* ───────── ①-4 선생님 할 일 ───────── */
+/* ───────── ①-4 수업·생활 메모 (전환 탭) ───────── */
+function memoCardHTML(date) {
+  const ps = periodsFor(date);
+  const isLife = app.memoMode === 'life';
+  const life = lifeNotesOf(date);
+  let meta = '';
+  if (isLife) meta = `${life.length}개`;
+  else {
+    const p = app.selPeriod >= 0 ? ps[app.selPeriod] : null;
+    const strokes = p ? (p.strokes || []).length : legacyMemo(date) ? (dayOf(date).memo.strokes || []).length : 0;
+    meta = p ? `${strokes}획 · ${esc(p.subject || p.no + '교시')} 교시` : `${strokes}획 · 일지 전체`;
+  }
+  return `<section class="card memo-card" id="memoCard">
+    <div class="card-hd"><h2>✏️ 수업·생활 메모</h2><span class="sub" id="memoMeta">${meta}</span></div>
+    <div class="subtabs" role="tablist">
+      <button data-ptab="pen" class="${isLife ? '' : 'on'}" role="tab" aria-selected="${!isLife}">✏️ 수업 필기</button>
+      <button data-ptab="life" class="${isLife ? 'on' : ''}" role="tab" aria-selected="${isLife}">📝 생활 메모</button>
+    </div>
+    ${isLife ? lifePanelHTML(date) : penPanelHTML(date)}
+  </section>`;
+}
+
+function penPanelHTML(date) {
+  const ps = periodsFor(date);
+  const legacy = legacyMemo(date);
+  const sel = app.selPeriod;
+  const isLegacy = sel < 0;
+  const p = !isLegacy ? ps[sel] : null;
+  const chips = ps.map((x, i) => `<button class="pchip ${i === sel ? 'on' : ''}" data-p="${i}" title="${x.no}교시 ${esc(x.subject || '')}">
+      <span class="no">${x.no}</span>${esc(x.subject || '—')}${(x.page || x.progress) ? '<span class="dot"></span>' : ''}</button>`).join('');
+  const legacyChip = legacy ? `<button class="pchip ${isLegacy ? 'on' : ''}" data-p="-1" title="v1.0에서 한 장으로 적어 둔 필기">📓 전체</button>` : '';
+  const page = isLegacy ? '' : (p.page || '');
+  const progress = isLegacy ? '' : (p.progress || '');
+  return `<div class="penpanel" id="penPanel">
+    <div class="pchips">${chips}${legacyChip}</div>
+    ${isLegacy
+      ? `<div class="prow"><span class="lifenote">${legacy ? 'v1.0에서 한 장으로 적어 둔 필기입니다. 그대로 남아 있습니다.' : '이 날은 시간표가 없어 한 장에 적습니다.'}</span></div>`
+      : `<div class="prow">
+      <label class="pfld pg"><span>쪽수</span><input id="pgInput" value="${esc(page)}" placeholder="p.104~107" autocomplete="off" ${ps.length ? '' : 'disabled'}></label>
+      <label class="pfld pr"><span>한 줄 진도</span><input id="prInput" value="${esc(progress)}" placeholder="오늘 배운 내용 한 줄" autocomplete="off" ${ps.length ? '' : 'disabled'}></label>
+    </div>`}
+    <div class="toolbar" id="penTools">
+      <button class="tool on" data-tool="pen">✏️ 펜</button>
+      <button class="tool" data-tool="highlighter">🖍 형광펜</button>
+      <button class="tool" data-tool="eraser">🧽 지우개</button>
+      <span class="tb-sep"></span>
+      <div class="dots">
+        ${PEN_COLORS.map(c => `<button class="d ${penState.color === c ? 'sel' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}
+      </div>
+      <span class="tb-sep"></span>
+      <button class="tool" id="penOnlyBtn" title="애플 펜슬만 받고 손바닥은 무시합니다">🖐 펜 전용</button>
+      <span class="tb-right">
+        <button class="tool" id="undoBtn" title="마지막 획 지우기">↶ 실행취소</button>
+        <button class="tool icon-only" id="clearBtn" title="이 교시 필기 지우기">🗑</button>
+        <button class="btn-save" id="saveBtn">📓 저장</button>
+      </span>
+    </div>
+    <div class="padwrap" id="padWrap">
+      <canvas id="memoCanvas"></canvas>
+      <div class="padsaved" id="padSaved"></div>
+    </div>
+  </div>`;
+}
+
+function lifePanelHTML(date) {
+  const life = lifeNotesOf(date);
+  return `<div class="lifepanel" id="lifePanel">
+    <div class="liferow">
+      <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김민준 발표 적극적으로 함&#10;펜슬 손글씨도, 키보드도 그대로 들어갑니다"></textarea>
+      <button id="lifeAdd" class="life-add">기록</button>
+    </div>
+    <div class="lifehead">
+      <span class="blk-t">📝 ${esc(shortMD(date))} 생활 메모</span>
+      <span class="blk-sub">기록하면 지금 시각이 붙습니다</span>
+      <span class="push"></span>
+      <span class="blk-cnt" id="lifeCount">${life.length}개</span>
+    </div>
+    <div class="lifelist" id="lifeList"></div>
+  </div>`;
+}
+
+function lifeItemHTML(n) {
+  const at = new Date(n.at);
+  const stamp = isNaN(at.getTime()) ? '' : `${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+  return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span><button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
+}
+
+/* ✏️ 수업 필기 / 📝 생활 메모 전환 */
+function wireSubtabs(root) {
+  root.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
+    if (app.memoMode === b.dataset.ptab) return;
+    app.memoMode = b.dataset.ptab;
+    app.render();
+  });
+}
+
+function wirePen(root, date) {
+  const ps = periodsFor(date);
+  const sel = app.selPeriod;
+  const isLegacy = sel < 0;
+
+  root.querySelectorAll('.pchip').forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.p);
+    if (i === app.selPeriod) return;
+    app.selPeriod = i;
+    app.render();
+  });
+
+  const canvas = root.querySelector('#memoCanvas');
+  if (!canvas) return;
+
+  const padStrokes = isLegacy ? ((dayOf(date) || {}).memo || {}).strokes || [] : (ensurePeriodOrRead(date, sel) || []).strokes || [];
+
+  const pad = new PenPad(canvas, {
+    strokes: padStrokes,
+    tool: penState.tool,
+    color: penState.color,
+    penOnly: penState.penOnly,
+    onChange: strokes => {
+      if (isLegacy) {
+        const d = ensureDay(date);
+        d.memo = d.memo || { strokes: [], text: '' };
+        d.memo.strokes = strokes;
+        d.updatedAt = new Date().toISOString();
+      } else {
+        setPeriodField(date, sel, 'strokes', strokes);
+      }
+      const sv = root.querySelector('#padSaved');
+      if (sv) sv.textContent = strokes.length ? '저장됨 ' + nowHHMM() : '';
+      const cnt = root.querySelector('#memoMeta');
+      if (cnt) {
+        const ps2 = periodsFor(date);
+        const p = isLegacy ? null : ps2[sel];
+        cnt.textContent = p ? `${strokes.length}획 · ${p.subject || p.no + '교시'} 교시` : `${strokes.length}획 · 일지 전체`;
+      }
+      const chip = root.querySelector(`.pchip[data-p="${sel}"]`);
+      if (chip && strokes.length && !chip.querySelector('.dot')) {
+        const d = document.createElement('span'); d.className = 'dot'; chip.appendChild(d);
+      }
+      touch({ silent: true });
+    }
+  });
+  app.onCleanup(() => pad.destroy());
+
+  const tools = root.querySelector('#penTools');
+  tools.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+    penState.tool = b.dataset.tool;
+    pad.setTool(penState.tool);
+    tools.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  tools.querySelectorAll('[data-color]').forEach(b => b.onclick = () => {
+    penState.color = b.dataset.color;
+    pad.setColor(penState.color);
+    if (penState.tool === 'eraser') { penState.tool = 'pen'; pad.setTool('pen'); }
+    tools.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === penState.tool));
+    tools.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('sel', x === b));
+  });
+  const po = root.querySelector('#penOnlyBtn');
+  po.classList.toggle('on', penState.penOnly);
+  po.onclick = () => {
+    penState.penOnly = !penState.penOnly;
+    pad.setPenOnly(penState.penOnly);
+    po.classList.toggle('on', penState.penOnly);
+    toast(penState.penOnly ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');
+  };
+  root.querySelector('#undoBtn').onclick = () => pad.undo();
+  root.querySelector('#clearBtn').onclick = async () => {
+    if (!(await confirmDlg(isLegacy ? '일지 전체 필기를 모두 지울까요?' : '이 교시 필기를 모두 지울까요?', { ok: '지우기', danger: true, title: '필기 지우기' }))) return;
+    pad.clear();
+    toast('필기를 지웠습니다');
+  };
+  root.querySelector('#saveBtn').onclick = async () => {
+    await flushNow();
+    const sv = root.querySelector('#padSaved');
+    if (sv) sv.textContent = '저장됨 ' + nowHHMM();
+    toast(isLegacy ? '일지 필기를 저장했습니다' : '필기·진도를 저장했습니다', 'ok');
+  };
+
+  /* 쪽수 · 한 줄 진도 — 입력하는 즉시 왼쪽 시간표에 반영 */
+  const pg = root.querySelector('#pgInput');
+  const pr = root.querySelector('#prInput');
+  if (!pg || !pr) return;
+  const syncRow = () => {
+    const row = root.querySelector(`.period[data-period="${sel}"]`);
+    if (!row) return;
+    const p = periodsFor(date)[sel] || {};
+    const sj = row.querySelector('.sj');
+    let badge = sj.querySelector('.pagebadge');
+    if (p.page) {
+      if (!badge) { badge = document.createElement('span'); badge.className = 'pagebadge'; sj.appendChild(badge); }
+      badge.textContent = p.page;
+    } else if (badge) badge.remove();
+    const prEl = row.querySelector('.pr');
+    if (prEl) {
+      prEl.textContent = p.progress || '진도 미입력 · 눌러서 적기';
+      prEl.classList.toggle('pr-empty', !p.progress);
+    }
+    row.classList.add('just');
+    clearTimeout(row._t);
+    row._t = setTimeout(() => row.classList.remove('just'), 900);
+    const cnt = root.querySelector('#ttCount');
+    if (cnt) {
+      const filled = periodsFor(date).filter(x => x.page || x.progress).length;
+      cnt.textContent = `${periodsFor(date).length}교시 · ${filled}개 진도 기록`;
+    }
+    const chip = root.querySelector(`.pchip[data-p="${sel}"]`);
+    if (chip && (p.page || p.progress) && !chip.querySelector('.dot')) {
+      const d = document.createElement('span'); d.className = 'dot'; chip.appendChild(d);
+    }
+  };
+  pg.addEventListener('input', () => { setPeriodField(date, sel, 'page', pg.value.trim()); syncRow(); touch({ silent: true }); });
+  pr.addEventListener('input', () => { setPeriodField(date, sel, 'progress', pr.value.trim()); syncRow(); touch({ silent: true }); });
+}
+
+function ensurePeriodOrRead(date, idx) {
+  const ps = periodsFor(date);
+  return ps[idx] || null;
+}
+
+function wireLife(root, date) {
+  const list = root.querySelector('#lifeList');
+  const input = root.querySelector('#lifeInput');
+  const count = root.querySelector('#lifeCount');
+  const meta = root.querySelector('#memoMeta');
+  if (!list) return;
+  const paint = (newId) => {
+    const life = lifeNotesOf(date);
+    list.innerHTML = life.length ? life.map(n => lifeItemHTML(n).replace('class="litem"', `class="litem${n.id === newId ? ' new' : ''}"`)).join('')
+      : '<div class="empty" style="font-size:11px">아직 적어 둔 생활 메모가 없습니다</div>';
+    if (count) count.textContent = life.length + '개';
+    if (meta) meta.textContent = life.length + '개';
+    list.scrollTop = list.scrollHeight;
+  };
+  paint(null);
+  list.addEventListener('click', e => {
+    const b = e.target.closest('[data-delnote]');
+    if (!b) return;
+    removeLifeNote(date, b.dataset.delnote);
+    touch();
+    paint(null);
+    toast('생활 메모를 지웠습니다');
+  });
+  const add = () => {
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const n = addLifeNote(date, text);
+    input.value = '';
+    touch();
+    paint(n.id);
+    const at = new Date(n.at);
+    toast(`생활 메모에 기록했습니다 (${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())})`, 'ok');
+  };
+  root.querySelector('#lifeAdd').onclick = add;
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } });
+}
+
+/* ───────── ①-5 선생님 할 일 ───────── */
 function todoCardHTML(date) {
   const d = dayOf(date);
   const todos = (d && d.todos) || [];
   const done = todos.filter(t => t.done).length;
   return `<section class="card" id="tdCard">
-    <div class="card-hd"><h2>✔️ 선생님 할 일</h2><span class="sub"><span class="pill navy">${done} / ${todos.length}</span></span></div>
+    <div class="card-hd"><h2>✔️ 선생님 할 일</h2><span class="sub"><span class="pill navy" id="tdCount">${done} / ${todos.length}</span></span></div>
     <div class="card-bd">
-      <div class="todos">
+      <div class="todos" id="tdList">
         ${todos.map(t => `<div class="todo ${t.done ? 'on' : ''}" data-td="${t.id}">
           <button class="box" data-toggle="${t.id}">${t.done ? '✓' : ''}</button>
           <span class="lb">${esc(t.text)}</span>
@@ -411,7 +635,7 @@ function todoCardHTML(date) {
       </div>
       <div class="inline-add">
         <input type="text" id="tdInput" placeholder="할 일을 입력하고 Enter">
-        <input type="text" id="tdDue" placeholder="언제 (선택)" style="flex:0 0 92px">
+        <input type="text" id="tdDue" placeholder="언제">
         <button id="tdAdd">추가</button>
       </div>
     </div>
@@ -443,125 +667,5 @@ function wireTodos(root, date) {
     const d = ensureDay(date);
     d.todos = (d.todos || []).filter(x => x.id !== b.dataset.del);
     touch();
-  });
-}
-
-/* ───────── ①-5 손글씨 메모 ───────── */
-function memoCardHTML(date) {
-  const d = dayOf(date);
-  const memo = (d && d.memo) || { strokes: [], text: '' };
-  const has = (memo.strokes || []).length > 0;
-  return `<section class="card memo-card" id="memoCard">
-    <div class="card-hd"><h2>✏️ 수업·생활 메모</h2>
-      <span class="sub"><span class="pill mint" id="memoCount">${(memo.strokes || []).length}획</span></span>
-    </div>
-    <div class="toolbar" id="penTools">
-      <button class="tool ${penState.tool === 'pen' ? 'on' : ''}" data-tool="pen">✏️ 펜</button>
-      <button class="tool ${penState.tool === 'highlighter' ? 'on' : ''}" data-tool="highlighter">🖍 형광펜</button>
-      <button class="tool ${penState.tool === 'eraser' ? 'on' : ''}" data-tool="eraser">🧽 지우개</button>
-      <span class="tb-sep"></span>
-      <div class="dots" id="penDots">
-        ${PEN_COLORS.map(c => `<button class="d ${penState.color === c ? 'sel' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}
-      </div>
-      <span class="tb-sep"></span>
-      <button class="tool ${penState.penOnly ? 'on' : ''}" id="penOnlyBtn" title="애플 펜슬만 받고 손바닥은 무시합니다">🖐 펜 전용</button>
-      <span class="tb-right">
-        <button class="tool" id="undoBtn" title="마지막 획 지우기">↶ 실행취소</button>
-        <button class="tool" id="clearBtn" title="이 날 메모 전체 지우기">🗑</button>
-        <button class="btn-convert" id="convertBtn">✨ 글자로 변환</button>
-        <button class="btn-save" id="saveBtn">📓 저장</button>
-      </span>
-    </div>
-    <div class="padwrap" id="padWrap">
-      <canvas id="memoCanvas"></canvas>
-      ${has ? '' : '<div class="padhint">애플 펜슬로 바로 적어 보세요<br>손글씨 원본은 그대로 저장됩니다</div>'}
-      <div class="padsaved" id="padSaved"></div>
-    </div>
-    <div class="memo-text">
-      <div class="lab">✍️ 글자 메모 <button class="btn sm soft" style="margin-left:auto" id="memoTextBtn">${memo.text ? '편집' : '적기'}</button></div>
-      <div class="tx ${memo.text ? '' : 'empty'}" id="memoText">${memo.text ? esc(memo.text) : '손글씨는 그대로 두고, 필요한 부분만 글로 옮겨 적어 둘 수 있어요.'}</div>
-    </div>
-  </section>`;
-}
-
-function mountMemo(root, date) {
-  const canvas = root.querySelector('#memoCanvas');
-  if (!canvas) return;
-  const d = ensureDay(date);
-  if (!d.memo) d.memo = { strokes: [], text: '' };
-  const pad = new PenPad(canvas, {
-    strokes: d.memo.strokes || [],
-    tool: penState.tool,
-    color: penState.color,
-    penOnly: penState.penOnly,
-    onChange: strokes => {
-      d.memo.strokes = strokes;
-      const hint = root.querySelector('.padhint');
-      if (hint) hint.remove();
-      const cnt = root.querySelector('#memoCount');
-      if (cnt) cnt.textContent = strokes.length + '획';
-      const sv = root.querySelector('#padSaved');
-      if (sv) sv.textContent = '저장됨 ' + nowHHMM();
-      touch({ silent: true });
-    }
-  });
-  app.onCleanup(() => pad.destroy());
-  if (window.__DIARY_DEBUG) window.__pad = pad;
-
-  const tools = root.querySelector('#penTools');
-  tools.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
-    penState.tool = b.dataset.tool;
-    pad.setTool(penState.tool);
-    tools.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
-  });
-  tools.querySelectorAll('[data-color]').forEach(b => b.onclick = () => {
-    penState.color = b.dataset.color;
-    pad.setColor(penState.color);
-    if (penState.tool === 'eraser') { penState.tool = 'pen'; pad.setTool('pen'); }
-    tools.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === penState.tool));
-    tools.querySelectorAll('[data-color]').forEach(x => x.classList.toggle('sel', x === b));
-  });
-  root.querySelector('#penOnlyBtn').onclick = e => {
-    penState.penOnly = !penState.penOnly;
-    pad.setPenOnly(penState.penOnly);
-    e.currentTarget.classList.toggle('on', penState.penOnly);
-    toast(penState.penOnly ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');
-  };
-  root.querySelector('#undoBtn').onclick = () => pad.undo();
-  root.querySelector('#clearBtn').onclick = async () => {
-    const { confirmDlg } = await import('../ui.js');
-    if (await confirmDlg('이 날 메모의 획을 모두 지울까요?', { ok: '지우기', danger: true, title: '메모 지우기' })) {
-      pad.clear();
-      toast('메모를 지웠습니다');
-    }
-  };
-  root.querySelector('#saveBtn').onclick = async () => {
-    await flushNow();
-    const sv = root.querySelector('#padSaved');
-    if (sv) sv.textContent = '저장됨 ' + nowHHMM();
-    toast('이 날 메모를 저장했습니다', 'ok');
-  };
-  root.querySelector('#convertBtn').onclick = () => openTextMemo(date);
-  root.querySelector('#memoTextBtn').onclick = () => openTextMemo(date);
-  root.querySelector('#memoText').onclick = () => openTextMemo(date);
-}
-
-export function openTextMemo(date) {
-  const d = ensureDay(date);
-  const memo = d.memo || (d.memo = { strokes: [], text: '' });
-  openModal({
-    title: '글자로 변환 · 글자 메모', sub: korDate(date),
-    body: `<div class="field"><label>손글씨에서 옮겨 적거나 요약</label>
-        <textarea id="tx" rows="7" placeholder="예: 3교시 수학 — 분수 이해 어려워하는 학생(민수, 지우) 내일 보충 설명 필요">${esc(memo.text || '')}</textarea>
-        <div class="hint">손글씨 획은 그대로 보관됩니다. 여기에 적은 글은 같은 날짜에 함께 저장돼요.</div></div>`,
-    footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">저장</button></div>`,
-    onMount: ({ el, close }) => {
-      el.querySelector('[data-a=cancel]').onclick = close;
-      el.querySelector('[data-a=save]').onclick = () => {
-        memo.text = el.querySelector('#tx').value.trim();
-        touch(); close();
-        toast('글자 메모를 저장했습니다', 'ok');
-      };
-    }
   });
 }

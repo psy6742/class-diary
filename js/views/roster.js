@@ -29,12 +29,9 @@ export function renderRoster(root) {
             <span class="sub">이름을 누르면 상세가 열립니다 · 칸을 눌러 바로 고치기</span></div>
           <div class="card-bd tight">
             ${tableHTML(list)}
-            <div class="small" style="margin-top:8px">💡 엑셀에서 [번호·성별·이름·생일·특이사항·보호자연락·방과후·우유] 순서로 복사해 붙여넣으면 한 번에 들어갑니다.</div>
           </div>
         </section>
-        <div id="profileCol">
-          ${profileCard(app.rosterId)}
-        </div>
+        ${profileCard(app.rosterId)}
       </div>
     </div>`;
   wire(root);
@@ -59,7 +56,7 @@ function tableHTML(list) {
       </div>
     </div>`;
   }
-  return `<div class="tablewrap" style="max-height:calc(100vh - 300px)">
+  return `<div class="tablewrap">
     <table class="t roster-table">
       <thead><tr>
         <th class="num">번호</th><th style="width:30px"></th><th>이름</th><th>생일</th>

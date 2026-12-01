@@ -4,7 +4,7 @@
    · 모든 변경은 touch()로 알리고, 저장은 잠깐 모아서 한다.
    ══════════════════════════════════════════════════════════════ */
 import * as db from './db.js';
-import { todayISO, uid, sortByNum, wdKey, WEEKDAYS } from './util.js';
+import { todayISO, addDaysISO, uid, sortByNum, wdKey, WEEKDAYS } from './util.js';
 
 export const S = { settings: null, years: {}, year: null, ready: false, firstRun: false };
 
@@ -153,6 +153,53 @@ export function saveDay(date, patch) {
   return d;
 }
 
+/* ───────── 교시별 쪽수 · 진도 · 필기 (v1.2) ───────── */
+/** 그 날의 교시 기록을 실제 데이터로 만든다(기본 시간표면 복사해서 그 날 것으로) */
+export function ensurePeriod(date, idx) {
+  const d = ensureDay(date);
+  if (!Array.isArray(d.periods)) d.periods = periodsFor(date).map(p => ({ ...p }));
+  const p = d.periods[idx];
+  if (!p) return null;
+  if (!Array.isArray(p.strokes)) p.strokes = [];
+  return p;
+}
+/** 쪽수(page)·진도(progress)·필기(strokes)를 그 날 교시에 저장 */
+export function setPeriodField(date, idx, field, value) {
+  const p = ensurePeriod(date, idx);
+  if (!p) return null;
+  p[field] = value;
+  const d = ensureDay(date);
+  d.updatedAt = new Date().toISOString();
+  return p;
+}
+/** 그 날 적어 둔 필기 획 수 (교시별 + 예전 한 장 메모) */
+export function strokeCount(date) {
+  const ps = periodsFor(date);
+  const per = ps.reduce((a, p) => a + ((p.strokes || []).length), 0);
+  const d = dayOf(date);
+  const legacy = (d && d.memo && Array.isArray(d.memo.strokes)) ? d.memo.strokes.length : 0;
+  return per + legacy;
+}
+
+/* ───────── 생활 메모 (v1.2) ───────── */
+export function lifeNotesOf(date) {
+  const d = dayOf(date);
+  return (d && Array.isArray(d.lifeNotes)) ? d.lifeNotes : [];
+}
+export function addLifeNote(date, text, at) {
+  const d = ensureDay(date);
+  d.lifeNotes = Array.isArray(d.lifeNotes) ? d.lifeNotes : [];
+  const n = { id: uid('ln'), at: at || new Date().toISOString(), text: String(text || '').trim() };
+  d.lifeNotes.push(n);
+  d.updatedAt = new Date().toISOString();
+  return n;
+}
+export function removeLifeNote(date, id) {
+  const d = ensureDay(date);
+  d.lifeNotes = (d.lifeNotes || []).filter(n => n.id !== id);
+  d.updatedAt = new Date().toISOString();
+}
+
 export function attendanceOf(date) {
   const d = dayOf(date);
   return (d && d.attendance) || {};
@@ -185,6 +232,55 @@ export function attendanceStats(date) {
   });
   st.present = st.total - st.absent - st.field;
   return st;
+}
+
+/** 이 달 출결 현황 — 수업일수·출석·결석·체험학습·지각·조퇴·출석률 */
+export function monthAttendance(year, month) {
+  const today = todayISO();
+  const days = [];
+  const last = new Date(year, month, 0).getDate();
+  for (let i = 1; i <= last; i++) {
+    const d = `${year}-${String(month).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+    if (isSchoolDay(d)) days.push(d);
+  }
+  const elapsed = days.filter(d => d <= today);
+  const c = { present: 0, absent: 0, field: 0, late: 0, early: 0 };
+  elapsed.forEach(d => {
+    const st = attendanceStats(d);
+    c.present += st.present; c.absent += st.absent; c.field += st.field; c.late += st.late; c.early += st.early;
+  });
+  const attended = c.present + c.late + c.early;
+  const base = attended + c.absent;            // 체험학습은 수업일수에서 뺀다
+  return {
+    school: days.length, elapsed: elapsed.length, ...c, attended,
+    rate: base ? Math.round(attended / base * 1000) / 10 : 0,
+  };
+}
+
+/** 학년도 누계 — 학생별 출석·결석·지각·조퇴·체험·출석률 */
+export function yearAttendance(studentId) {
+  const today = todayISO();
+  const start = `${S.year}-03-01`;
+  const c = { present: 0, absent: 0, field: 0, late: 0, early: 0 };
+  if (today >= start) {
+    for (let d = start; d <= today; d = addDaysISO(d, 1)) {
+      if (!isSchoolDay(d)) continue;
+      const v = attStatus(d, studentId);
+      c[v] = (c[v] || 0) + 1;
+    }
+  }
+  const attended = c.present + c.late + c.early;
+  const base = attended + c.absent;
+  return { ...c, attended, base, rate: base ? Math.round(attended / base * 1000) / 10 : 0 };
+}
+
+/** 학년도 수업일수 (3/1 ~ 오늘) */
+export function schoolDaysSoFar() {
+  const today = todayISO();
+  const start = `${S.year}-03-01`;
+  let n = 0;
+  if (today >= start) for (let d = start; d <= today; d = addDaysISO(d, 1)) if (isSchoolDay(d)) n++;
+  return n;
 }
 
 /* ───────── 일정 ───────── */

@@ -64,7 +64,7 @@ function tableHTML(listStudents, list) {
     </div>`;
   }
   if (!listStudents.length) return '<div class="empty" style="padding:20px">미제출자가 없습니다 🎉</div>';
-  return `<div class="tablewrap" style="max-height:calc(100vh - 290px)">
+  return `<div class="tablewrap">
     <table class="t check-table">
       <thead><tr>
         <th style="min-width:96px">번호 · 이름</th>
@@ -93,13 +93,13 @@ function tableHTML(listStudents, list) {
 
 function missingCard(list) {
   const rows = list.filter(c => counts(c).missing > 0);
-  return `<section class="card">
+  return `<section class="card misscard">
     <div class="card-hd"><h2>⚠️ 미제출 안내</h2><span class="sub">${esc(korDate(todayISO(), false))}</span></div>
     <div class="card-bd">
       ${rows.length ? rows.map(c => {
     const miss = students().filter(s => (c.cells || {})[s.id] === 'missing');
-    return `<div style="margin-bottom:12px">
-        <div class="row" style="gap:6px"><b style="font-size:11.5px">${esc(c.title)}</b>
+    return `<div class="missrow">
+        <div class="row" style="gap:5px"><b>${esc(c.title)}</b>
           <span class="pill coral" style="margin-left:auto">미제출 ${miss.length}명</span></div>
         <div class="namelist">${miss.map(s => `<span class="n">${esc(s.name)}</span>`).join('')}</div>
         ${c.due ? `<div class="small" style="margin-top:4px">${esc(korDate(c.due))} 마감</div>` : ''}
