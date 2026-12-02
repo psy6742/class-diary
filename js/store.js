@@ -42,13 +42,60 @@ export function defaultSettings(year) {
     holidays: { [year]: [] },
     vacations: { [year]: [] },
     calendarUrl: '',
+    // v1.3 — 학교 정보(NEIS) · 급식 · 미세먼지 동네
+    school: { officeCode: '', officeName: '', schoolCode: '', schoolName: '', kind: '초등학교' },
+    meal: { key: '', useExample: true },
+    air: { region: '답십리1동', station: '', lat: null, lon: null, url: '', code: '09230105' },
     backup: { url: 'https://cloud-backup.psy6742.workers.dev', code: '', auto: true, sync: true, lastRev: '', lastAt: '' },
     view: { tab: 'today' },
   };
 }
 
 export function emptyYear(year) {
-  return { year, students: [], days: {}, events: [], counsel: [], checklists: [], todos: [], updatedAt: new Date().toISOString() };
+  return {
+    year, students: [], days: {}, events: [], counsel: [], checklists: [], todos: [],
+    infos: [], checkTabs: null, updatedAt: new Date().toISOString()
+  };
+}
+
+/* ───────── v1.3 새 기록 틀 ───────── */
+export const DEFAULT_CHECK_TABS = [
+  { id: 'tab-docs', name: '서류제출' },
+  { id: 'tab-diary', name: '일기' },
+  { id: 'tab-eval', name: '평가' },
+];
+export const ALLERGENS = [
+  { code: 1, name: '난류', kw: ['계란', '달걀', '난류'] },
+  { code: 2, name: '우유', kw: ['우유', '유제품', '치즈', '버터'] },
+  { code: 3, name: '메밀', kw: ['메밀'] },
+  { code: 4, name: '땅콩', kw: ['땅콩'] },
+  { code: 5, name: '대두', kw: ['대두', '콩', '두부', '된장'] },
+  { code: 6, name: '밀', kw: ['밀', '빵', '국수', '파스타'] },
+  { code: 7, name: '고등어', kw: ['고등어'] },
+  { code: 8, name: '게', kw: ['게', '꽃게'] },
+  { code: 9, name: '새우', kw: ['새우'] },
+  { code: 10, name: '돼지고기', kw: ['돼지', '삼겹', '불고기'] },
+  { code: 11, name: '복숭아', kw: ['복숭아'] },
+  { code: 12, name: '토마토', kw: ['토마토'] },
+  { code: 13, name: '아황산류', kw: ['아황산'] },
+  { code: 14, name: '호두', kw: ['호두'] },
+  { code: 15, name: '닭고기', kw: ['닭'] },
+  { code: 16, name: '쇠고기', kw: ['소고기', '쇠고기', '한우'] },
+  { code: 17, name: '오징어', kw: ['오징어'] },
+  { code: 18, name: '조개류', kw: ['조개', '굴', '전복'] },
+  { code: 19, name: '잣', kw: ['잣'] },
+];
+export function allergenName(code) {
+  const a = ALLERGENS.find(x => x.code === Number(code));
+  return a ? a.name : '';
+}
+export function allergenOf(value) {
+  if (value == null || value === '') return null;
+  const s = String(value).trim();
+  if (/^\d+$/.test(s)) return ALLERGENS.find(a => a.code === Number(s)) || null;
+  return ALLERGENS.find(a => a.name === s)
+    || ALLERGENS.find(a => (a.kw || []).includes(s))            // '계란'→난류, '두부'→대두 처럼 별칭도 찾는다
+    || ALLERGENS.find(a => String(a.name).includes(s) || s.includes(a.name)) || null;
 }
 
 /* ───────── 불러오기 ───────── */
@@ -78,7 +125,13 @@ export async function bootStore() {
     if (!Array.isArray(S.years[y].counsel)) S.years[y].counsel = [];
     if (!Array.isArray(S.years[y].checklists)) S.years[y].checklists = [];
     if (!Array.isArray(S.years[y].todos)) S.years[y].todos = [];
+    if (!Array.isArray(S.years[y].infos)) S.years[y].infos = [];
+    if (!Array.isArray(S.years[y].checkTabs) || !S.years[y].checkTabs.length) S.years[y].checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
+    (S.years[y].students || []).forEach(st => { if (!Array.isArray(st.allergies)) st.allergies = []; });
   }
+  if (!S.settings.school) S.settings.school = defaultSettings(year).school;
+  if (!S.settings.meal) S.settings.meal = defaultSettings(year).meal;
+  if (!S.settings.air) S.settings.air = defaultSettings(year).air;
   ['timetable', 'holidays', 'vacations'].forEach(k => {
     if (!S.settings[k]) S.settings[k] = {};
   });
@@ -100,7 +153,8 @@ export function nextStudentNum() {
 export function addStudent(data) {
   const s = Object.assign({
     id: uid('st'), num: nextStudentNum(), name: '', gender: '남', birth: '', note: '',
-    guardian: '', guardianPhone: '', afterSchool: '', milk: true, memo: [], createdAt: new Date().toISOString()
+    guardian: '', guardianPhone: '', afterSchool: '', milk: true, memo: [],
+    allergies: [], lifeMemos: [], createdAt: new Date().toISOString()
   }, data);
   Y().students.push(s);
   return s;
@@ -121,8 +175,8 @@ export function ensureDay(date) {
   const y = Y();
   if (!y.days[date]) {
     y.days[date] = {
-      date, year: S.year, attendance: {}, periods: null, memo: { strokes: [], text: '' },
-      todos: [], updatedAt: new Date().toISOString()
+      date, year: S.year, attendance: {}, docs: {}, periods: null, memo: { strokes: [], text: '' },
+      notice: '', todos: [], updatedAt: new Date().toISOString()
     };
   }
   return y.days[date];
@@ -186,10 +240,11 @@ export function lifeNotesOf(date) {
   const d = dayOf(date);
   return (d && Array.isArray(d.lifeNotes)) ? d.lifeNotes : [];
 }
-export function addLifeNote(date, text, at) {
+export function addLifeNote(date, text, at, studentId) {
   const d = ensureDay(date);
   d.lifeNotes = Array.isArray(d.lifeNotes) ? d.lifeNotes : [];
   const n = { id: uid('ln'), at: at || new Date().toISOString(), text: String(text || '').trim() };
+  if (studentId) n.studentId = studentId;
   d.lifeNotes.push(n);
   d.updatedAt = new Date().toISOString();
   return n;
@@ -455,4 +510,98 @@ export async function wipeAll() {
 export function yearTimetable(year) {
   if (!S.settings.timetable[year]) S.settings.timetable[year] = defaultTimetable();
   return S.settings.timetable[year];
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.3 — 학생 이름으로 찾기 · 학생별 메모 연동
+   ══════════════════════════════════════════════════════════════ */
+export function studentsByName(name) {
+  const n = String(name || '').trim();
+  if (!n) return [];
+  return students().filter(s => String(s.name || '').trim() === n);
+}
+/** 생활 메모 한 줄을 학생의 학생별 메모에도 남긴다 */
+export function addStudentLifeMemo(studentId, text, at) {
+  const s = studentById(studentId);
+  if (!s) return null;
+  s.lifeMemos = Array.isArray(s.lifeMemos) ? s.lifeMemos : [];
+  const m = { id: uid('sm'), at: at || new Date().toISOString(), text: String(text || '').trim() };
+  s.lifeMemos.push(m);
+  Y().updatedAt = new Date().toISOString();
+  return m;
+}
+export function removeStudentLifeMemo(studentId, memoId) {
+  const s = studentById(studentId);
+  if (!s || !Array.isArray(s.lifeMemos)) return;
+  s.lifeMemos = s.lifeMemos.filter(m => m.id !== memoId);
+}
+
+/** 급식 알레르기 — 학생이 가진 알레르기 코드/이름 목록 */
+export function studentAllergies(s) {
+  return (s && Array.isArray(s.allergies) ? s.allergies : []).map(v => allergenOf(v)).filter(Boolean);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.3 — 출결 서류(결석계·체험학습 신청서) 제출 표시
+   ══════════════════════════════════════════════════════════════ */
+export function docSubmitted(date, studentId) {
+  const d = dayOf(date);
+  return !!(d && d.docs && d.docs[studentId]);
+}
+export function toggleDoc(date, studentId) {
+  const d = ensureDay(date);
+  d.docs = d.docs || {};
+  if (d.docs[studentId]) delete d.docs[studentId];
+  else d.docs[studentId] = true;
+  d.updatedAt = new Date().toISOString();
+  return !!d.docs[studentId];
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.3 — 체크리스트 내부 탭
+   ══════════════════════════════════════════════════════════════ */
+export function checkTabs() {
+  const y = Y();
+  if (!Array.isArray(y.checkTabs) || !y.checkTabs.length) y.checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
+  return y.checkTabs;
+}
+export function addCheckTab(name) {
+  const t = { id: uid('ct'), name: String(name || '').trim() || '새 탭' };
+  checkTabs().push(t);
+  return t;
+}
+export function renameCheckTab(id, name) {
+  const t = checkTabs().find(x => x.id === id);
+  if (t) t.name = String(name || '').trim() || t.name;
+  return t;
+}
+export function deleteCheckTab(id) {
+  const y = Y();
+  y.checkTabs = checkTabs().filter(t => t.id !== id);
+  y.checklists = (y.checklists || []).filter(c => c.tabId !== id);
+  if (!y.checkTabs.length) y.checkTabs = DEFAULT_CHECK_TABS.map(x => ({ ...x }));
+  return y.checkTabs;
+}
+/** 탭에 속한 항목 — 예전(v1.2) 항목은 첫 탭으로 */
+export function itemsOfTab(tabId) {
+  const tabs = checkTabs();
+  const first = tabs[0] ? tabs[0].id : null;
+  return (Y().checklists || []).filter(c => (c.tabId || first) === tabId);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.3 — 정보 탭 (교실 비밀번호 · 학교 계정)
+   ══════════════════════════════════════════════════════════════ */
+export function infos() { return (Y().infos || []); }
+export function addInfo(data) {
+  const it = Object.assign({
+    id: uid('if'), group: '교실', label: '', value: '', note: '', secret: true,
+    createdAt: new Date().toISOString()
+  }, data || {});
+  Y().infos = Y().infos || [];
+  Y().infos.push(it);
+  return it;
+}
+export function removeInfo(id) {
+  Y().infos = (Y().infos || []).filter(x => x.id !== id);
 }

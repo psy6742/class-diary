@@ -3,13 +3,15 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.2.0';
+const VERSION = 'class-diary-v1.3.0';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.json',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
   './js/pen.js', './js/backup.js', './js/gcal.js', './js/seed.js', './js/runtime.js',
+  './js/air.js', './js/meal.js',
   './js/views/today.js', './js/views/weekmonth.js', './js/views/attendance.js',
-  './js/views/roster.js', './js/views/counsel.js', './js/views/checklist.js', './js/views/settings.js',
+  './js/views/roster.js', './js/views/counsel.js', './js/views/checklist.js',
+  './js/views/settings.js', './js/views/info.js', './js/views/meal.js',
   './icons/favicon.svg', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
 
@@ -29,7 +31,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;   // 백업 서버·구글 캘린더는 그대로
+  if (url.origin !== location.origin) return;   // 백업 서버·구글 캘린더·날씨 중계는 그대로
   e.respondWith((async () => {
     try {
       const fresh = await fetch(req);

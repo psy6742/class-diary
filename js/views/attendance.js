@@ -1,19 +1,20 @@
 /* ══════════════════════════════════════════════════════════════
-   views/attendance.js — ③ 출결 (v1.2: 달력 · 이번 달 현황 · 학년도 누계)
+   views/attendance.js — ③ 출결 (v1.3)
+   · 달력 2/3 폭, 칸 안에 '김민준 결석'처럼 이름 + 사유를 그대로
+   · 오른쪽 그 날 출결: 결석·체험학습 줄에 [서류 미제출] → [서류 제출]
+   · 학년도 누계 표는 없애고 이번 달 현황만
    ══════════════════════════════════════════════════════════════ */
 import {
-  S, Y, students, studentById, attStatus, attReason, setAttendance, attendanceStats,
-  monthAttendance, yearAttendance, schoolDaysSoFar,
-  ensureDay, touch, ATT, isSchoolDay, dayOf, holidayOn, isVacation
+  S, Y, students, attStatus, attReason, setAttendance, attendanceStats,
+  monthAttendance, ensureDay, touch, ATT, isSchoolDay, dayOf, holidayOn, isVacation,
+  docSubmitted, toggleDoc
 } from '../store.js';
 import { app } from '../runtime.js';
-import {
-  esc, korDate, monthDays, isoOf, addMonthsISO, todayISO, wdName, parseISO, shortMD
-} from '../util.js';
+import { esc, korDate, monthDays, isoOf, addMonthsISO, todayISO, wdName, parseISO, shortMD } from '../util.js';
 import { toast, onClick, confirmDlg } from '../ui.js';
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
-const WD_KO = ['월', '화', '수', '목', '금', '토', '일'];
+const WD_KO = ['월', '화', '수', '목', '금'];   // 토·일은 달력에서 뺀다
 
 export function renderAttendance(root) {
   const date = app.attDate || todayISO();
@@ -23,7 +24,7 @@ export function renderAttendance(root) {
   const st = monthAttendance(year, month);
 
   root.innerHTML = `
-    <div class="view">
+    <div class="view v13att">
       <div class="daybar">
         <div class="nav"><button data-nav="-1" title="이전 달">◀</button><button data-nav="1" title="다음 달">▶</button></div>
         <div class="datetitle">${year}년 ${month}월</div>
@@ -32,14 +33,13 @@ export function renderAttendance(root) {
         <span class="meta">${st.elapsed}일 지남 · 출석률 ${st.rate}%</span>
         <button class="todaybtn" data-today="1">이번 달</button>
       </div>
-      <div class="grid-att">
+      <div class="grid-att13">
         <div class="col">
           ${calCard(ym, st)}
           ${monthSumCard(ym, st)}
         </div>
         <div class="col">
           ${dayDetailCard(app.attDate || todayISO())}
-          ${cumCard()}
         </div>
       </div>
     </div>`;
@@ -47,42 +47,55 @@ export function renderAttendance(root) {
 }
 
 /* ───────── ① 월별 출결 달력 ───────── */
+/* 월~금 5열 — 토·일은 칸을 만들지 않는다(1일이 평일이 아니면 그 주는 비움) */
 function calCells(ym) {
   const [y, m] = ym.split('-').map(Number);
-  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;   // 월요일 시작
   const count = new Date(y, m, 0).getDate();
-  const total = Math.max(35, Math.ceil((lead + count) / 7) * 7);
-  const cells = [];
-  for (let i = 0; i < total; i++) {
-    const dt = new Date(y, m - 1, 1 - lead + i);
-    cells.push({ d: isoOf(dt), out: dt.getMonth() !== m - 1 });
+  let lead = 0;
+  for (let d = 1; d <= count; d++) {
+    const dow = new Date(y, m - 1, d).getDay();
+    if (dow >= 1 && dow <= 5) { lead = dow - 1; break; }
   }
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push({ pad: true });
+  for (let d = 1; d <= count; d++) {
+    const dt = new Date(y, m - 1, d);
+    const dow = dt.getDay();
+    if (dow < 1 || dow > 5) continue;
+    cells.push({ d: isoOf(dt) });
+  }
+  while (cells.length % 5) cells.push({ pad: true });
   return cells;
 }
 
+function awayOf(d) {
+  return students()
+    .map(s => ({ s, status: attStatus(d, s.id) }))
+    .filter(x => x.status !== 'present');
+}
+
 function calCellHTML(c) {
+  if (c.pad) return '<div class="cday pad" aria-hidden="true"></div>';
   const d = c.d;
-  const dow = parseISO(d).getDay();
   const cls = ['cday'];
-  if (c.out) cls.push('out');
-  if (dow === 0) cls.push('sun'); else if (dow === 6) cls.push('sat');
   const today = todayISO();
   if (d === today) cls.push('today');
   if (d === app.attDate) cls.push('sel');
   if (d > today) cls.push('future');
   const hol = holidayOn(d), vac = isVacation(d);
   if (vac) cls.push('vac');
-  const cnt = (!c.out && isSchoolDay(d) && d <= today) ? attendanceStats(d) : null;
-  const badges = [];
-  if (cnt) {
-    if (cnt.absent) badges.push(`<span class="cb abs" title="결석 ${cnt.absent}명">결 ${cnt.absent}</span>`);
-    if (cnt.field) badges.push(`<span class="cb fld" title="체험학습 ${cnt.field}명">체 ${cnt.field}</span>`);
-    if (cnt.late + cnt.early) badges.push(`<span class="cb lat" title="지각 ${cnt.late} · 조퇴 ${cnt.early}명">지·조 ${cnt.late + cnt.early}</span>`);
-  }
+  const show = (isSchoolDay(d) && d <= today);
+  const away = show ? awayOf(d) : [];
+  const lines = away.slice(0, 4).map(x => {
+    const cls2 = x.status === 'absent' ? 'abs' : x.status === 'field' ? 'fld' : 'lat';
+    return `<span class="awayline ${cls2}" title="${esc(x.s.name)} ${esc(ATT[x.status].ko)}${attReason(d, x.s.id) ? ' · ' + esc(attReason(d, x.s.id)) : ''}">
+      <b>${esc(x.s.name)}</b> ${esc(ATT[x.status].ko)}</span>`;
+  }).join('');
+  const more = away.length > 4 ? `<span class="awaymore">+${away.length - 4}명</span>` : '';
   return `<div class="${cls.join(' ')}" data-cal-day="${d}" title="${esc(korDate(d))}${hol ? ' · ' + esc(hol.name || '공휴일') : ''}">
     <div class="dn">${Number(d.slice(8, 10))}${d === today ? '<span class="tdy">오늘</span>' : ''}</div>
     ${hol ? `<div class="hol">${esc(hol.name || '공휴일')}</div>` : vac ? '<div class="hol">방학</div>' : ''}
-    ${badges.length ? `<div class="cbadges">${badges.join('')}</div>` : ''}
+    <div class="aways">${lines}${more}</div>
   </div>`;
 }
 
@@ -91,7 +104,7 @@ function calCard(ym, st) {
   return `<section class="card cal">
     <div class="card-hd"><h2>📆 ${m}월 출결 달력</h2><span class="sub">날짜를 누르면 오른쪽에 그 날 출결</span></div>
     <div class="card-bd">
-      <div class="cal-dow">${WD_KO.map((w, i) => `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${w}</span>`).join('')}</div>
+      <div class="cal-dow">${WD_KO.slice(0, 5).map(w => `<span>${w}</span>`).join('')}</div>
       <div class="cal-grid">${calCells(ym).map(calCellHTML).join('')}</div>
       <div class="legend">
         <span><i style="background:#F2DAD6"></i>결석</span>
@@ -124,10 +137,12 @@ function monthSumCard(ym, st) {
   </section>`;
 }
 
-/* ───────── 그 날 출결 체크 ───────── */
+/* ───────── 그 날 출결 체크 (+ 서류 제출) ───────── */
 function dayDetailCard(date) {
   const st = attendanceStats(date);
   const list = students();
+  const awayCount = list.filter(s => ['absent', 'field'].includes(attStatus(date, s.id)));
+  const submittedN = awayCount.filter(s => docSubmitted(date, s.id)).length;
   return `<section class="card daydetail" id="attEditor">
     <div class="card-hd"><h2>👥 ${esc(shortMD(date))} (${wdName(date)}) 출결</h2>
       <span class="pill navy">${st.present} / ${st.total} 출석</span>
@@ -136,49 +151,24 @@ function dayDetailCard(date) {
       <div class="mini-actions">
         <button class="btn sm soft" data-allpresent="1">모두 출석</button>
         <button class="btn sm soft" data-copy="1">이전 수업일 그대로</button>
-        <span class="small" style="margin-left:auto">${holidayOn(date) ? esc(holidayOn(date).name || '공휴일') : isVacation(date) ? '방학' : isSchoolDay(date) ? '수업일' : '휴업일'}</span>
+        <span class="tag" style="margin-left:auto">${holidayOn(date) ? esc(holidayOn(date).name || '공휴일') : isVacation(date) ? '방학' : isSchoolDay(date) ? '수업일' : '휴업일'}</span>
       </div>
       <div class="att-list" id="attList">
         ${list.length ? list.map(s => {
     const status = attStatus(date, s.id);
-    return `<div class="arow" data-row="${s.id}">
+    const needsDoc = status === 'absent' || status === 'field';
+    const submitted = docSubmitted(date, s.id);
+    return `<div class="arow ${needsDoc ? 'doc' : ''}" data-row="${s.id}">
           <span class="anm"><span class="no">${s.num}</span>${esc(s.name)}</span>
           <div class="aseg" data-seg="${s.id}">
             ${STATUS_ORDER.map(k => `<button data-st="${k}" class="${status === k ? 'on ' + (k === 'absent' ? 'abs' : k === 'field' ? 'fld' : k === 'late' || k === 'early' ? 'lat' : '') : ''}">${ATT[k].ko}</button>`).join('')}
           </div>
           <input class="areason" type="text" data-reason="${s.id}" placeholder="사유" value="${esc(attReason(date, s.id))}" ${status === 'present' ? 'disabled' : ''}>
+          <span class="docslot">${needsDoc ? `<button class="docbtn ${submitted ? 'on' : ''}" data-doc="${s.id}" title="결석계·체험학습 신청서 제출 여부">${submitted ? '서류 제출' : '서류 미제출'}</button>` : ''}</span>
         </div>`;
   }).join('') : `<div style="padding:14px 6px;text-align:center"><div class="small">명렬표에 학생을 먼저 등록해 주세요</div><button class="btn primary sm" style="margin-top:8px" data-goroster="1">명렬표로 가기</button></div>`}
       </div>
-    </div>
-  </section>`;
-}
-
-/* ───────── ③ 학년도 누계 ───────── */
-function cumCard() {
-  const list = students();
-  const school = schoolDaysSoFar();
-  const rows = list.map(s => ({ s, c: yearAttendance(s.id) }));
-  return `<section class="card cum">
-    <div class="card-hd"><h2>📈 학년도 누계</h2><span class="sub">3.1 – ${esc(shortMD(todayISO()))} · 수업일 ${school}일</span></div>
-    <div class="card-bd tight">
-      <div class="tablewrap">
-        <table class="t">
-          <thead><tr><th>학생</th><th style="text-align:center">출석</th><th style="text-align:center">결석</th><th style="text-align:center">지각</th><th style="text-align:center">조퇴</th><th style="text-align:center">체험</th><th style="text-align:center">출석률</th></tr></thead>
-          <tbody>
-            ${rows.length ? rows.map(r => `<tr>
-              <td class="nm">${r.s.num}. ${esc(r.s.name)}</td>
-              <td style="text-align:center">${r.c.attended}</td>
-              <td style="text-align:center;${r.c.absent ? 'color:#B0463F;font-weight:700' : ''}">${r.c.absent}</td>
-              <td style="text-align:center">${r.c.late}</td>
-              <td style="text-align:center">${r.c.early}</td>
-              <td style="text-align:center;color:#3F68AE">${r.c.field}</td>
-              <td style="text-align:center"><span class="pill ${r.c.rate >= 97 ? 'mint' : r.c.rate >= 94 ? 'amber' : 'coral'}">${r.c.rate}%</span></td>
-            </tr>`).join('') : '<tr><td colspan="7" class="mut">학생을 먼저 등록해 주세요</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-      <div class="cumnote">체험학습은 수업일수에서 빼고 계산했습니다. 학생이 많으면 이 표 안에서만 스크롤됩니다.</div>
+      <div class="docsum" id="docSum">${awayCount.length ? `결석·체험학습 <b>${awayCount.length}명</b> · 서류 제출 <b>${submittedN}명</b> · 미제출 <b class="coral">${awayCount.length - submittedN}명</b>` : '결석·체험학습이 없으면 서류 단추가 나오지 않습니다'}</div>
     </div>
   </section>`;
 }
@@ -228,8 +218,11 @@ function wire(root) {
       reason.disabled = status === 'present';
       if (status === 'present') reason.value = '';
       touch({ silent: true });
-      // 오른쪽 배지·왼쪽 달력·현황을 다시 그린다
       refreshCounts(root);
+      // 서류 버튼은 결석·체험학습일 때만 — 그 줄만 다시 그린다
+      repaintRow(root, sid);
+      refreshCalendar(root);
+      paintDocSum(root);
     });
     list.addEventListener('input', e => {
       const inp = e.target.closest('[data-reason]');
@@ -238,6 +231,14 @@ function wire(root) {
       touch({ silent: true });
     });
   }
+  onClick(root, '[data-doc]', (e, b) => {
+    const on = toggleDoc(app.attDate, b.dataset.doc);
+    b.classList.toggle('on', on);
+    b.textContent = on ? '서류 제출' : '서류 미제출';
+    touch({ silent: true });
+    paintDocSum(root);
+    toast(on ? '서류 제출로 표시했습니다' : '서류 미제출로 되돌렸습니다');
+  });
 
   onClick(root, '[data-allpresent]', () => {
     students().forEach(s => setAttendance(app.attDate, s.id, 'present', ''));
@@ -267,13 +268,51 @@ function addDays(iso, n) {
   const d = parseISO(iso); d.setDate(d.getDate() + n); return isoOf(d);
 }
 
-/* 달력·현황·누계만 다시 그린다 (화면 깜빡임 없이) */
+/** 그 날 출결 줄 하나만 다시 그린다 */
+function repaintRow(root, sid) {
+  const row = root.querySelector(`.arow[data-row="${sid}"]`);
+  if (!row) return;
+  const s = students().find(x => x.id === sid);
+  if (!s) return;
+  const date = app.attDate;
+  const status = attStatus(date, sid);
+  const needsDoc = status === 'absent' || status === 'field';
+  const submitted = docSubmitted(date, sid);
+  row.classList.toggle('doc', needsDoc);
+  const slot = row.querySelector('.docslot');
+  if (!slot) return;
+  slot.innerHTML = '';
+  if (needsDoc) {
+    const b = document.createElement('button');
+    b.className = 'docbtn' + (submitted ? ' on' : '');
+    b.dataset.doc = sid;
+    b.title = '결석계·체험학습 신청서 제출 여부';
+    b.textContent = submitted ? '서류 제출' : '서류 미제출';
+    slot.appendChild(b);
+  }
+}
+
+function refreshCalendar(root) {
+  const grid = root.querySelector('.cal-grid');
+  if (grid) grid.innerHTML = calCells(app.attYM).map(calCellHTML).join('');
+}
+
+function paintDocSum(root) {
+  const box = root.querySelector('#docSum');
+  if (!box) return;
+  const date = app.attDate;
+  const away = students().filter(s => ['absent', 'field'].includes(attStatus(date, s.id)));
+  const submitted = away.filter(s => docSubmitted(date, s.id)).length;
+  box.innerHTML = away.length
+    ? `결석·체험학습 <b>${away.length}명</b> · 서류 제출 <b>${submitted}명</b> · 미제출 <b class="coral">${away.length - submitted}명</b>`
+    : '결석·체험학습이 없으면 서류 단추가 나오지 않습니다';
+}
+
+/* 달력·현황만 다시 그린다 (화면 깜빡임 없이) */
 function refreshCounts(root) {
   const ym = app.attYM;
   const [y, m] = ym.split('-').map(Number);
   const st = monthAttendance(y, m);
-  const grid = root.querySelector('.cal-grid');
-  if (grid) grid.innerHTML = calCells(ym).map(calCellHTML).join('');
   const ms = root.querySelector('.mstats');
   if (ms) {
     ms.innerHTML = `<div class="ms"><b>${st.school}</b><span>수업일수</span></div>
@@ -293,25 +332,4 @@ function refreshCounts(root) {
   if (head) head.textContent = `수업일 ${st.school}일 중 ${st.elapsed}일 지남`;
   const dcard = root.querySelector('.daydetail .pill.navy');
   if (dcard) { const ds = attendanceStats(app.attDate); dcard.textContent = `${ds.present} / ${ds.total} 출석`; }
-  const cum = root.querySelector('.cum .tablewrap');
-  if (cum) cum.innerHTML = cumTableInner();
-}
-
-function cumTableInner() {
-  const list = students();
-  return `<table class="t">
-    <thead><tr><th>학생</th><th style="text-align:center">출석</th><th style="text-align:center">결석</th><th style="text-align:center">지각</th><th style="text-align:center">조퇴</th><th style="text-align:center">체험</th><th style="text-align:center">출석률</th></tr></thead>
-    <tbody>
-      ${list.map(s => {
-    const c = yearAttendance(s.id);
-    return `<tr><td class="nm">${s.num}. ${esc(s.name)}</td>
-      <td style="text-align:center">${c.attended}</td>
-      <td style="text-align:center;${c.absent ? 'color:#B0463F;font-weight:700' : ''}">${c.absent}</td>
-      <td style="text-align:center">${c.late}</td>
-      <td style="text-align:center">${c.early}</td>
-      <td style="text-align:center;color:#3F68AE">${c.field}</td>
-      <td style="text-align:center"><span class="pill ${c.rate >= 97 ? 'mint' : c.rate >= 94 ? 'amber' : 'coral'}">${c.rate}%</span></td></tr>`;
-  }).join('')}
-    </tbody>
-  </table>`;
 }

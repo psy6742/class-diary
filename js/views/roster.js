@@ -2,7 +2,7 @@
    views/roster.js — ④ 명렬표
    ══════════════════════════════════════════════════════════════ */
 import {
-  S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow
+  S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow, ALLERGENS
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
@@ -44,6 +44,10 @@ function noteTags(note) {
     .map(t => `<span class="tag warn">${esc(t)}</span>`).join(' ');
 }
 
+function allergyTags(s) {
+  return (s.allergies || []).map(a => `<span class="tag allergy">${esc(a)}</span>`).join(' ');
+}
+
 function tableHTML(list) {
   if (!list.length) {
     return `<div style="padding:30px 16px;text-align:center">
@@ -68,7 +72,7 @@ function tableHTML(list) {
           <td><span class="g ${s.gender === '여' ? 'f' : 'm'}">${esc(s.gender || '')}</span></td>
           <td class="nm">${esc(s.name)}</td>
           <td class="mut">${esc(s.birth || '—')}</td>
-          <td class="note">${s.note ? noteTags(s.note) : '<span class="mut">—</span>'}</td>
+          <td class="note">${allergyTags(s)} ${s.note ? noteTags(s.note) : (s.allergies || []).length ? '' : '<span class="mut">—</span>'}</td>
           <td>${esc(s.guardianPhone || '—')}</td>
           <td><span class="tag blue">${esc(s.afterSchool || '—')}</span></td>
           <td style="text-align:center">${s.milk ? '✓' : '<span class="mut">×</span>'}</td>
@@ -100,8 +104,8 @@ function profileCard(id) {
         <div class="box"><div class="k">방과후</div><div class="v">${esc(s.afterSchool || '—')}</div></div>
         <div class="box"><div class="k">우유 급식</div><div class="v">${s.milk ? '신청' : '미신청'}</div></div>
       </div>
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:10px">알레르기 · 건강</div>
-      <div class="chips" style="margin-top:5px">${s.note ? noteTags(s.note) : '<span class="small">적어 둔 특이사항이 없습니다</span>'}</div>
+      <div class="k" style="font-size:10px;font-weight:700;color:#A8A294;margin-top:10px">알레르기 · 건강</div>
+      <div class="chips" style="margin-top:5px">${(s.allergies || []).length ? allergyTags(s) : ''} ${s.note ? noteTags(s.note) : ((s.allergies || []).length ? '' : '<span class="small">적어 둔 특이사항이 없습니다</span>')}</div>
 
       <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">방과후 · 돌봄</div>
       <div class="wk">
@@ -115,9 +119,15 @@ function profileCard(id) {
           ${s.guardianPhone ? `<div class="ds"><a href="tel:${esc(s.guardianPhone)}">전화 걸기</a></div>` : ''}</div>
       </div>
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px;display:flex">
-        <span>✏️ 학생별 메모 <span class="tag" style="margin-left:4px">애플 펜슬</span></span>
+      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
         <span style="margin-left:auto;font-weight:600" id="stuPadSaved"></span>
+      </div>
+      <div class="stumemos" id="stuMemos">
+        ${(s.lifeMemos || []).length ? s.lifeMemos.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map(m => {
+    const at = new Date(m.at);
+    const stamp = isNaN(at.getTime()) ? '' : `${at.getMonth() + 1}/${at.getDate()} ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+    return `<div class="stumemo"><span class="st">${stamp}</span><span class="sx">${esc(m.text)}</span><button class="sdel" data-delmemom="${esc(m.id)}" title="지우기">✕</button></div>`;
+  }).join('') : '<div class="small" style="padding:4px 0">생활 메모에 이 학생 이름을 넣어 기록하면 여기에도 쌓입니다</div>'}
       </div>
       <div class="mini-pad"><canvas id="stuPad"></canvas></div>
       <div class="small" style="margin-top:6px">건강·가정 정보는 담임만 열람 · 상담기록과 따로 보관됩니다.</div>
@@ -170,6 +180,14 @@ function wire(root) {
   });
   onClick(root, '[data-add]', () => openStudentForm(null));
   onClick(root, '[data-edit]', (e, b) => openStudentForm(studentById(b.dataset.edit)));
+  onClick(root, '[data-delmemom]', (e, b) => {
+    e.stopPropagation();
+    const s = studentById(app.rosterId);
+    if (!s) return;
+    s.lifeMemos = (s.lifeMemos || []).filter(m => m.id !== b.dataset.delmemom);
+    touch();
+    toast('학생 메모를 지웠습니다');
+  });
   onClick(root, '[data-paste]', () => openPaste(false));
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
@@ -219,7 +237,13 @@ export function openStudentForm(stu) {
       </select></div>
     </div>
     <div class="field"><label>보호자 연락처</label><input type="text" id="f-phone" value="${esc(s.guardianPhone || '')}" placeholder="010-0000-0000"></div>
-    <div class="field"><label>알레르기 · 특이사항</label><input type="text" id="f-note" value="${esc(s.note || '')}" placeholder="예: 땅콩 알레르기, 천식"></div>
+    <div class="field"><label>알레르기 · 특이사항</label><input type="text" id="f-note" value="${esc(s.note || '')}" placeholder="예: 천식, 아토피"></div>
+    <div class="field"><label>급식 알레르기 항목 <span class="tag" style="margin-left:4px">급식 탭·점심 줄에 표시</span></label>
+      <div class="alpick">
+        ${ALLERGENS.map(a => `<label class="alck ${(s.allergies || []).includes(a.name) ? 'on' : ''}"><input type="checkbox" name="f-al" value="${esc(a.name)}" ${(s.allergies || []).includes(a.name) ? 'checked' : ''}>${esc(a.name)}</label>`).join('')}
+      </div>
+      <div class="hint">학생이 먹지 못하는 것만 골라 두세요. 같은 항목이 든 날은 급식 탭과 오늘 일지 점심 줄에 이름이 나옵니다.</div>
+    </div>
     <div class="field"><label>방과후 · 돌봄</label><input type="text" id="f-after" value="${esc(s.afterSchool || '')}" placeholder="예: 월·수 영어, 금 돌봄 18:00"></div>
     <label class="checkline"><input type="checkbox" id="f-milk" ${s.milk ? 'checked' : ''}> 우유 급식 신청</label>`;
   openModal({
@@ -239,6 +263,7 @@ export function openStudentForm(stu) {
           guardianRelation: el.querySelector('#f-rel').value,
           guardianPhone: el.querySelector('#f-phone').value.trim(),
           note: el.querySelector('#f-note').value.trim(),
+          allergies: [...el.querySelectorAll('input[name=f-al]:checked')].map(x => x.value),
           afterSchool: el.querySelector('#f-after').value.trim(),
           milk: el.querySelector('#f-milk').checked,
         };

@@ -13,6 +13,19 @@ export function isConfigured() {
 
 let cbSeq = 0;
 
+/* v1.3 — 날짜별 캐시: 화면을 다시 그려도 같은 날 일정을 다시 묻지 않는다 */
+const dayCache = new Map();   // date → { at: ms, r: 응답 }
+const DAY_TTL = 60 * 1000;    // 1분
+const monthCache = new Map();  // ym → { at, r }
+const MONTH_TTL = 2 * 60 * 1000;
+export function invalidateDay(date) { if (date) dayCache.delete(date); else dayCache.clear(); }
+export function cachedDay(date) {
+  const c = dayCache.get(date);
+  if (!c) return null;
+  if (Date.now() - c.at > DAY_TTL) return null;
+  return c.r;
+}
+
 function jsonp(base, params, timeout = 9000) {
   return new Promise((resolve, reject) => {
     const name = '__gcalCb' + (++cbSeq) + '_' + Date.now().toString(36);
@@ -32,23 +45,37 @@ function jsonp(base, params, timeout = 9000) {
   });
 }
 
-export async function listDay(date) {
+export async function listDay(date, opts = {}) {
   if (!isConfigured()) return null;
+  if (!opts.force) {
+    const hit = cachedDay(date);
+    if (hit) return hit;
+  }
   try {
     const r = await jsonp(calUrl(), { action: 'list', date });
-    if (!r || r.ok === false) return { ok: false, error: (r && r.error) || '알 수 없는 오류', events: [] };
-    return { ok: true, events: Array.isArray(r.events) ? r.events : [] };
+    const out = (!r || r.ok === false)
+      ? { ok: false, error: (r && r.error) || '알 수 없는 오류', events: [] }
+      : { ok: true, events: Array.isArray(r.events) ? r.events : [] };
+    dayCache.set(date, { at: Date.now(), r: out });
+    return out;
   } catch (e) {
     return { ok: false, error: e.message, events: [] };
   }
 }
 
-export async function listMonth(ym) {
+export async function listMonth(ym, opts = {}) {
   if (!isConfigured()) return null;
+  if (!opts.force) {
+    const c = monthCache.get(ym);
+    if (c && Date.now() - c.at < MONTH_TTL) return c.r;
+  }
   try {
     const r = await jsonp(calUrl(), { action: 'month', month: ym });
-    if (!r || r.ok === false) return { ok: false, error: (r && r.error) || '', events: [] };
-    return { ok: true, events: Array.isArray(r.events) ? r.events : [] };
+    const out = (!r || r.ok === false)
+      ? { ok: false, error: (r && r.error) || '', events: [] }
+      : { ok: true, events: Array.isArray(r.events) ? r.events : [] };
+    monthCache.set(ym, { at: Date.now(), r: out });
+    return out;
   } catch (e) {
     return { ok: false, error: e.message, events: [] };
   }

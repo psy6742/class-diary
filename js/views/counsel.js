@@ -89,7 +89,7 @@ function detailCard(id) {
       <div class="sec-t2">📝 상담 내용</div>
       <div class="cdtext">${esc(c.summary || '적어 둔 내용이 없습니다')}</div>
 
-      <div class="sec-t2">✏️ 손글씨 원본 <span class="tag" style="margin-left:4px">애플 펜슬</span></div>
+      <div class="sec-t2">✏️ 손글씨 원본</div>
       <div class="mini-pad"><canvas id="csPad"></canvas></div>
 
       <div class="sec-t2">✅ 후속 할 일</div>

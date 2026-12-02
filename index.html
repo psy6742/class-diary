@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>우리 반 학급일지</title>
-<meta name="description" content="초등 학급일지 — 출결·시간표·진도·손글씨 메모·명렬표·상담·체크리스트를 한 곳에.">
+<meta name="description" content="초등 학급일지 — 출결·시간표·진도·손글씨 메모·명렬표·상담·체크리스트·정보·급식.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="학급일지">
 <meta name="theme-color" content="#FAF6EF">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="1.2">
+<meta name="app-version" content="1.3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -23,8 +23,7 @@
   <div class="brand">
     <div class="tile" aria-hidden="true">📓</div>
     <div class="txt">
-      <h1>우리 반 학급일지 <span class="classchip" id="classChip">3학년 2반</span></h1>
-      <div class="date" id="headerDate">—</div>
+      <h1><span id="brandTitle">우리 반 학급일지</span> <span class="classchip" id="classChip">3학년 2반</span> <span class="pill amber exbadge hidden" id="exBadge">예시</span></h1>
     </div>
   </div>
 
@@ -34,14 +33,10 @@
     <div class="yearpick" id="yearPick">
       <select id="yearSelect" aria-label="학년도 선택"></select>
     </div>
-    <button class="iconbtn searchbtn" id="searchBtn" title="학생·기록 검색 (Ctrl+K)">
-      <span aria-hidden="true">🔍</span><span class="searchlabel">학생·기록 검색</span>
-    </button>
-    <button class="iconbtn" id="settingsBtn" title="설정">⚙</button>
+    <button class="iconbtn" id="searchBtn" title="학생·기록 검색 (Ctrl+K)" aria-label="학생·기록 검색">🔍</button>
+    <button class="iconbtn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
   </div>
 </header>
-
-<div id="sampleBanner" class="sample-banner hidden"></div>
 
 <main id="view" tabindex="-1"></main>
 

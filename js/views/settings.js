@@ -1,54 +1,102 @@
 /* ══════════════════════════════════════════════════════════════
-   views/settings.js — 설정 (학급 · 시간표 · 학사력 · 연동 · 데이터)
+   views/settings.js — 설정 (v1.3: 위쪽 탭 형식)
+   · 길게 스크롤하지 않고 탭을 눌러 이동
+   · 제목 '설정' 옆에 예시 모드일 때 [내 반 시작하기] [샘플 지우기]
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
-  exportObject, importObject, wipeAll, flushNow, defaultTimetable, defaultSettings
+  exportObject, importObject, wipeAll, flushNow
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
-import { esc, WEEKDAYS, korDate, isoOf, todayISO, bytesLabel } from '../util.js';
-import { openModal, toast, confirmDlg, promptDlg, copyText } from '../ui.js';
+import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
+import { openModal, toast, confirmDlg, promptDlg } from '../ui.js';
 import * as db from '../db.js';
 import * as backup from '../backup.js';
 import { isConfigured as calConfigured, listDay } from '../gcal.js';
 import { clearSample, isSampleMode } from '../seed.js';
+import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
+import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
+
+const OFFICES = [
+  ['B10', '서울특별시교육청'], ['C10', '부산광역시교육청'], ['D10', '대구광역시교육청'],
+  ['E10', '인천광역시교육청'], ['F10', '광주광역시교육청'], ['G10', '대전광역시교육청'],
+  ['H10', '울산광역시교육청'], ['I10', '세종특별자치시교육청'], ['J10', '경기도교육청'],
+  ['K10', '강원특별자치도교육청'], ['L10', '충청북도교육청'], ['M10', '충청남도교육청'],
+  ['N10', '전북특별자치도교육청'], ['O10', '전라남도교육청'], ['P10', '경상북도교육청'],
+  ['Q10', '경상남도교육청'], ['R10', '제주특별자치도교육청'],
+];
+
+const SECTIONS = [
+  { id: 'class', label: '학급 정보' },
+  { id: 'year', label: '학년도' },
+  { id: 'timetable', label: '시간표' },
+  { id: 'calendar', label: '공휴일·방학' },
+  { id: 'school', label: '학교·급식' },
+  { id: 'air', label: '미세먼지' },
+  { id: 'gcal', label: '구글 캘린더' },
+  { id: 'backup', label: '클라우드 백업' },
+  { id: 'data', label: '데이터' },
+];
 
 export function openSettings(startSection) {
+  const start = SECTIONS.some(s => s.id === startSection) ? startSection : 'class';
+  const sample = isSampleMode();
   const body = `
-    <div class="setnav" id="setNav">
-      <button data-sec="class">학급 정보</button>
-      <button data-sec="year">학년도</button>
-      <button data-sec="timetable">시간표</button>
-      <button data-sec="calendar">공휴일·방학</button>
-      <button data-sec="gcal">구글 캘린더</button>
-      <button data-sec="backup">클라우드 백업</button>
-      <button data-sec="data">데이터</button>
+    <div class="settabs" role="tablist">
+      ${SECTIONS.map(s => `<button data-sec="${s.id}" class="${s.id === start ? 'on' : ''}" role="tab">${s.label}</button>`).join('')}
     </div>
-    <div id="setBody">
+    <div class="setbody" id="setBody">
       ${classSection()}
       ${yearSection()}
       ${timetableSection()}
       ${calendarSettingsSection()}
+      ${schoolSection()}
+      ${airSection()}
       ${gcalSection()}
       ${backupSection()}
       ${dataSection()}
       ${aboutSection()}
     </div>`;
   const m = openModal({
-    title: '설정', sub: `${S.settings.className || ''} · ${S.year}학년도`, body, size: 'wide',
+    key: 'settings',
+    title: '설정',
+    titleHtml: `<span class="settitle">⚙ 설정</span>${sample ? `<span class="settlebtns">
+        <button class="btn sm primary" id="btnStart">내 반 시작하기</button>
+        <button class="btn sm soft" id="btnClearSample">샘플 지우기</button></span>` : ''}`,
+    sub: `${S.settings.className || ''} · ${S.year}학년도`,
+    body, size: 'xwide',
     footer: `<span class="small" id="setStatus">바꾸면 바로 저장됩니다</span><div class="push"><button class="btn primary" data-a="close">닫기</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=close]').onclick = close;
+      const show = id => {
+        el.querySelectorAll('#setBody .section').forEach(s => s.classList.toggle('on', s.id === 'sec-' + id));
+        el.querySelectorAll('.settabs [data-sec]').forEach(x => x.classList.toggle('on', x.dataset.sec === id));
+        const pane = el.querySelector('#setBody');
+        if (pane) pane.scrollTop = 0;
+      };
+      show(start);
+      el.querySelectorAll('.settabs [data-sec]').forEach(b => b.onclick = () => show(b.dataset.sec));
+
+      const startBtn = el.querySelector('#btnStart');
+      if (startBtn) startBtn.onclick = async () => {
+        await clearSample();
+        app.rosterId = null;
+        close();
+        app.render();
+        app.go('roster');
+        openSettings('class');
+        toast('학급 이름을 먼저 정하고, 명렬표를 붙여넣어 주세요', 'ok');
+      };
+      const clr = el.querySelector('#btnClearSample');
+      if (clr) clr.onclick = async () => {
+        if (!(await confirmDlg('예시 학생·일정을 모두 지우고 빈 반으로 시작할까요?', { ok: '지우기' }))) return;
+        await clearSample();
+        app.rosterId = null;
+        close();
+        app.render();
+        toast('샘플을 지웠습니다 — 명렬표에 우리 반 학생을 넣어 주세요', 'ok');
+      };
       wireSettings(el, close);
-      el.querySelectorAll('#setNav [data-sec]').forEach(b => b.onclick = () => {
-        const t = el.querySelector('#sec-' + b.dataset.sec);
-        if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        el.querySelectorAll('#setNav [data-sec]').forEach(x => x.classList.toggle('on', x === b));
-      });
-      if (startSection) {
-        const target = el.querySelector('#sec-' + startSection);
-        if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 60);
-      }
     }
   });
   return m;
@@ -57,17 +105,19 @@ export function openSettings(startSection) {
 /* ───────── 학급 정보 ───────── */
 function classSection() {
   const s = S.settings;
+  const sc = s.school || {};
   return `<div class="section" id="sec-class">
     <h4>🏫 학급 정보</h4>
     <div class="frow">
-      <div class="field"><label>학교 이름 (선택)</label><input type="text" data-set="schoolName" value="${esc(s.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
+      <div class="field"><label>학교 이름</label><input type="text" data-set="schoolName" value="${esc(s.schoolName || sc.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
       <div class="field"><label>학급 이름</label><input type="text" data-set="className" value="${esc(s.className || '')}" placeholder="예: 3학년 2반"></div>
     </div>
     <div class="frow">
       <div class="field"><label>담임 (동그라미 글자)</label><input type="text" data-set="teacherName" maxlength="2" value="${esc(s.teacherName || '')}" placeholder="김"></div>
       <div class="field"><label>기준 정상근무일 (월)</label><input type="number" data-set="baseWorkdays" min="1" max="31" value="${Number(s.baseWorkdays) || 15}">
-        <div class="hint">월간 ‘이번 달 한눈에’의 기준 일수입니다. 정상근무일이 이보다 많으면 +N일로 보입니다.</div></div>
+        <div class="hint">월간 ‘이번 달 한눈에’의 기준 일수입니다.</div></div>
     </div>
+    <div class="hint">급식·학교 검색은 <b>학교·급식</b> 탭에서 등록합니다.</div>
   </div>`;
 }
 
@@ -104,7 +154,7 @@ function timetableSection() {
         </tbody>
       </table>
     </div>
-    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. 특정 날짜에만 바꾸려면 오늘 일지에서 교시를 고치세요.</div>
+    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요.</div>
   </div>`;
 }
 
@@ -112,8 +162,8 @@ function openTimetableEditor(key) {
   const tt = yearTimetable(S.year);
   const w = WEEKDAYS.find(x => x.key === key);
   const list = JSON.parse(JSON.stringify(tt[key] || []));
-  const m = openModal({
-    title: `${w.ko}요일 기본 시간표`, sub: `${S.year}학년도`, size: 'wide',
+  openModal({
+    key: 'ttEditor', title: `${w.ko}요일 기본 시간표`, sub: `${S.year}학년도`, size: 'wide',
     body: `<div id="ttRows"></div>
       <button class="addline" id="ttAdd">+ 교시 추가</button>
       <div class="hint" style="margin-top:8px">여기서 고친 내용은 앞으로의 ${w.ko}요일에 적용됩니다. 이미 적어 둔 날짜의 기록은 바뀌지 않습니다.</div>`,
@@ -122,16 +172,14 @@ function openTimetableEditor(key) {
     onMount: ({ el, close }) => {
       const rows = el.querySelector('#ttRows');
       const draw = () => {
-        rows.innerHTML = list.map((p, i) => `<div class="row" style="gap:6px;margin-bottom:6px;flex-wrap:nowrap">
-          <input type="number" value="${p.no}" data-i="${i}" data-f="no" style="width:52px" class="ttin">
-          <input type="time" value="${esc(p.start || '')}" data-i="${i}" data-f="start" class="ttin" style="width:110px">
-          <input type="time" value="${esc(p.end || '')}" data-i="${i}" data-f="end" class="ttin" style="width:110px">
-          <input type="text" value="${esc(p.subject || '')}" data-i="${i}" data-f="subject" class="ttin" placeholder="과목" style="flex:1">
+        rows.innerHTML = list.map((p, i) => `<div class="dttrow">
+          <input type="number" value="${p.no}" data-i="${i}" data-f="no" class="ttin" style="width:52px">
+          <input type="time" value="${esc(p.start || '')}" data-i="${i}" data-f="start" class="ttin" style="width:108px">
+          <input type="time" value="${esc(p.end || '')}" data-i="${i}" data-f="end" class="ttin" style="width:108px">
+          <input type="text" value="${esc(p.subject || '')}" data-i="${i}" data-f="subject" class="ttin" placeholder="과목" style="flex:1;min-width:0">
           <button class="btn sm danger" data-del="${i}">✕</button>
         </div>`).join('') || '<div class="small">교시가 없습니다 · [+ 교시 추가]</div>';
         rows.querySelectorAll('.ttin').forEach(inp => {
-          inp.style.height = '32px'; inp.style.borderRadius = '8px';
-          inp.style.border = '1px solid #E9E1D3'; inp.style.padding = '0 8px'; inp.style.fontSize = '12px';
           inp.oninput = () => {
             const i = Number(inp.dataset.i), f = inp.dataset.f;
             list[i][f] = f === 'no' ? Number(inp.value) : inp.value;
@@ -150,10 +198,10 @@ function openTimetableEditor(key) {
         draw();
       };
       el.querySelector('[data-a=cancel]').onclick = close;
-      el.querySelector('[data-a=copy]').onclick = async () => {
+      el.querySelector('[data-a=copy]').onclick = () => {
         const other = WEEKDAYS.filter(x => x.key !== key);
         openModal({
-          title: '다른 요일에서 가져오기', size: 'slim',
+          key: 'ttCopy', title: '다른 요일에서 가져오기', size: 'slim',
           body: `<div class="row" style="gap:6px;flex-wrap:wrap">${other.map(o => `<button class="btn sm soft" data-pick="${o.key}">${o.ko}요일</button>`).join('')}</div>`,
           onMount: ({ el: e2, close: c2 }) => {
             e2.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
@@ -172,7 +220,6 @@ function openTimetableEditor(key) {
       };
     }
   });
-  return m;
 }
 function addMin(hhmm, n) {
   const [h, m] = String(hhmm || '09:00').split(':').map(Number);
@@ -187,22 +234,71 @@ function calendarSettingsSection() {
   return `<div class="section" id="sec-calendar">
     <h4>🎌 공휴일 · 방학 <span class="sub">월간 수업일수 계산에 반영됩니다</span></h4>
     <div class="row" style="gap:6px;margin-bottom:6px">
-      <input type="date" id="holDate" style="height:32px;border:1px solid #E9E1D3;border-radius:8px;padding:0 8px;font-size:12px">
-      <input type="text" id="holName" placeholder="이름 (예: 성탄절)" style="height:32px;border:1px solid #E9E1D3;border-radius:8px;padding:0 8px;font-size:12px;flex:1;min-width:110px">
+      <input type="date" id="holDate">
+      <input type="text" id="holName" placeholder="이름 (예: 성탄절)" class="tin">
       <button class="btn sm soft" id="holAdd">공휴일 추가</button>
     </div>
     <div class="namelist" style="gap:5px">
       ${hol.length ? hol.map((h, i) => `<span class="tag amber">${esc(h.date)} ${esc(h.name || '')} <button data-hol="${i}" style="color:#B0463F;font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 공휴일이 없습니다</span>'}
     </div>
     <div class="row" style="gap:6px;margin:12px 0 6px">
-      <input type="date" id="vacFrom" style="height:32px;border:1px solid #E9E1D3;border-radius:8px;padding:0 8px;font-size:12px">
+      <input type="date" id="vacFrom">
       <span class="small">~</span>
-      <input type="date" id="vacTo" style="height:32px;border:1px solid #E9E1D3;border-radius:8px;padding:0 8px;font-size:12px">
-      <input type="text" id="vacName" placeholder="예: 여름방학" style="height:32px;border:1px solid #E9E1D3;border-radius:8px;padding:0 8px;font-size:12px;flex:1;min-width:90px">
+      <input type="date" id="vacTo">
+      <input type="text" id="vacName" placeholder="예: 여름방학" class="tin">
       <button class="btn sm soft" id="vacAdd">방학 추가</button>
     </div>
     <div class="namelist" style="gap:5px">
       ${vac.length ? vac.map((v, i) => `<span class="tag blue">${esc(v.from)} ~ ${esc(v.to)} ${esc(v.label || '')} <button data-vac="${i}" style="color:#B0463F;font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 방학이 없습니다</span>'}
+    </div>
+  </div>`;
+}
+
+/* ───────── 학교 · 급식 (NEIS) ───────── */
+function schoolSection() {
+  const sc = S.settings.school || {};
+  const meal = S.settings.meal || {};
+  return `<div class="section" id="sec-school">
+    <h4>🍚 학교 정보 · 급식 <span class="sub">NEIS 교육정보 개방 포털</span></h4>
+    <div class="frow">
+      <div class="field"><label>교육청</label>
+        <select data-school="officeCode">
+          <option value="">교육청 선택</option>
+          ${OFFICES.map(([c, n]) => `<option value="${c}" ${sc.officeCode === c ? 'selected' : ''}>${n}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label>학교 이름</label><input type="text" id="schoolQ" value="${esc(sc.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
+    </div>
+    <div class="row" style="gap:8px">
+      <button class="btn sm soft" id="schoolSearch">🔍 학교 찾기</button>
+      <span class="small" id="schoolMsg">${sc.schoolCode ? `등록됨 · ${esc(sc.schoolName || '')} (${esc(sc.schoolCode)})` : '학교를 찾아 등록하면 급식 탭에 식단이 들어옵니다'}</span>
+    </div>
+    <div id="schoolResults" style="margin-top:8px"></div>
+    <div class="frow" style="margin-top:10px">
+      <div class="field"><label>NEIS 인증키</label><input type="text" data-meal="key" value="${esc(meal.key || '')}" placeholder="open.neis.go.kr 에서 발급" autocomplete="off">
+        <div class="hint">키가 없으면 <b>예시 식단</b>으로 채웁니다.</div></div>
+      <div class="field"><label>급식 데이터</label>
+        <label class="checkline" style="margin-top:6px"><input type="checkbox" data-meal="useExample" ${meal.useExample ? 'checked' : ''}> 예시 식단 보기 (키 없이)</label>
+        <button class="btn sm soft" id="mealTest" style="margin-top:6px">이번 달 급식 불러오기</button>
+      </div>
+    </div>
+    <div class="helptext">NEIS 구조: <code>mealServiceDietInfo</code> 에 <code>ATPT_OFCDC_SC_CODE</code>(교육청) · <code>SD_SCH_ID</code>(학교코드) · <code>MLSV_YMD</code> 를 보내면 날짜별 <code>DDISH_NM</code>(식단) · <code>CAL_INFO</code>(칼로리) · <code>NTR_INFO</code>(영양) 를 줍니다. 알레르기 번호(예: 땅콩 4, 우유 2)는 식단 이름 뒤 괄호에 옵니다.</div>
+  </div>`;
+}
+
+/* ───────── 미세먼지 ───────── */
+function airSection() {
+  const a = S.settings.air || {};
+  return `<div class="section" id="sec-air">
+    <h4>🌫 미세먼지 <span class="sub">오늘 일지 상단 오른쪽에 표시</span></h4>
+    <div class="frow">
+      <div class="field"><label>학교 동네 (측정소 기준)</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
+      <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off"><div class="hint">weather.naver.com/today/<b>여기 8자리</b>. 답십리1동은 09230105.</div></div>
+    </div>
+    <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"><div class="hint">비우면 등원 대시보드와 같은 날씨 중계(<b>네이버 날씨 · 미세먼지</b>)를 그대로 씁니다. 중계가 응답하지 않으면 마지막 값을 보여 줍니다.</div></div>
+    <div class="row" style="gap:8px">
+      <button class="btn sm soft" id="airReload">지금 새로 고침</button>
+      <span class="small">일지를 켤 때 1회 · 매시 정각마다 자동 갱신</span>
     </div>
   </div>`;
 }
@@ -213,7 +309,7 @@ function gcalSection() {
     <h4>📅 구글 캘린더 연결 <span class="sub">업무 · 학사일정 두 캘린더만</span></h4>
     <div class="field"><label>Apps Script 웹앱 주소</label>
       <input type="url" data-set="calendarUrl" value="${esc(S.settings.calendarUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
-      <div class="hint">배포할 파일은 <code>google-calendar-apps-script-v2.js</code>입니다. 내 구글 캘린더의 <b>업무</b>·<b>학사일정</b> 두 캘린더만 읽어와 일정에 캘린더 이름을 붙이고, 학급일지에서 추가한 일정은 <b>업무</b> 캘린더에 넣습니다.</div>
+      <div class="hint">내 구글 캘린더의 <b>업무</b>·<b>학사일정</b> 두 캘린더만 읽어와 일정에 캘린더 이름을 붙이고, 학급일지에서 추가한 일정은 <b>업무</b> 캘린더에 넣습니다.</div>
     </div>
     <button class="btn sm soft" id="calTest">연결 확인</button>
     <span class="small" id="calTestMsg" style="margin-left:8px"></span>
@@ -237,8 +333,7 @@ function backupSection() {
       <button class="btn sm soft" id="doRestore">클라우드에서 불러오기</button>
       <span class="small" id="backupMsg">${esc(backup.statusText())}</span>
     </div>
-    <div class="hint" style="margin-top:8px">같은 백업 코드를 쓰는 기기끼리 같은 기록을 봅니다. 두 기기에서 동시에 고치면 나중에 저장한 쪽이 남습니다.<br>
-      학급일지는 백업 Worker <b>v2</b>가 필요합니다. (다른 앱은 v2에서도 그대로 동작합니다)</div>
+    <div class="hint" style="margin-top:8px">같은 백업 코드를 쓰는 기기끼리 같은 기록을 봅니다. 두 기기에서 동시에 고치면 나중에 저장한 쪽이 남습니다.</div>
   </div>`;
 }
 
@@ -249,7 +344,6 @@ function dataSection() {
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <button class="btn sm soft" id="doExport">JSON 내보내기</button>
       <button class="btn sm soft" id="doImport">JSON 가져오기</button>
-      ${isSampleMode() ? '<button class="btn sm soft" id="clearSample">샘플 지우기</button>' : ''}
       <button class="btn sm danger" id="doWipe">전부 지우고 새로 시작</button>
     </div>
     <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
@@ -262,9 +356,7 @@ function aboutSection() {
   return `<div class="section" id="sec-about">
     <h4>📓 우리 반 학급일지 v${APP_VERSION}</h4>
     <div class="small" style="line-height:1.7">
-      출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 명렬표 · 상담기록 · 체크리스트를 한 화면에.<br>
-      가로 화면(아이패드·데스크탑)에서는 6개 탭이 스크롤 없이 한 화면에 들어옵니다.<br>
-      홈 화면에 추가하면 앱처럼 열립니다 (사파리 → 공유 → 홈 화면에 추가).<br>
+      출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 명렬표 · 상담기록 · 체크리스트 · 정보 · 급식을 한 화면에.<br>
       기록은 기기 안(IndexedDB)에 남고, 설정한 백업 서버에만 복사됩니다.
     </div>
   </div>`;
@@ -272,9 +364,8 @@ function aboutSection() {
 
 /* ───────── 동작 ───────── */
 function wireSettings(el, close) {
-  const refresh = () => { app.render(); const hd = document.getElementById('headerDate'); if (hd) hd.dispatchEvent(new CustomEvent('refresh')); };
+  const refresh = () => app.render();
 
-  // 입력값 즉시 저장
   el.querySelectorAll('[data-set]').forEach(inp => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.set;
@@ -291,6 +382,70 @@ function wireSettings(el, close) {
       backup.startSync();
     });
   });
+  el.querySelectorAll('[data-school]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      S.settings.school[inp.dataset.school] = inp.value;
+      const off = OFFICES.find(o => o[0] === inp.value);
+      if (off) S.settings.school.officeName = off[1];
+      touch({ silent: true });
+    });
+  });
+  el.querySelectorAll('[data-meal]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      S.settings.meal[inp.dataset.meal] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
+      touch({ silent: true });
+    });
+  });
+  el.querySelectorAll('[data-air]').forEach(inp => {
+    inp.addEventListener('change', async () => {
+      S.settings.air[inp.dataset.air] = inp.value.trim();
+      touch({ silent: true });
+      await loadAir(true);
+      toast('미세먼지 정보를 새로 불러왔습니다', 'ok');
+    });
+  });
+
+  // 학교 검색
+  const search = el.querySelector('#schoolSearch');
+  if (search) search.onclick = async () => {
+    const msg = el.querySelector('#schoolMsg');
+    const box = el.querySelector('#schoolResults');
+    const name = el.querySelector('#schoolQ').value.trim();
+    const office = S.settings.school.officeCode;
+    if (!office) { msg.textContent = '교육청을 먼저 고르세요'; return; }
+    if (!name) { msg.textContent = '학교 이름을 적으세요'; return; }
+    msg.textContent = '찾는 중…';
+    const r = await searchSchool(name, office);
+    if (!r.ok) {
+      msg.textContent = r.error === 'NEIS 인증키가 없습니다'
+        ? 'NEIS 인증키를 넣으면 학교를 찾아 등록할 수 있습니다 (키가 없으면 예시 식단으로 보입니다)'
+        : '학교를 찾지 못했습니다 — ' + r.error;
+      box.innerHTML = '';
+      return;
+    }
+    msg.textContent = `${r.rows.length}곳 찾음 — 등록할 학교를 누르세요`;
+    box.innerHTML = r.rows.slice(0, 8).map(x => `<button class="schoolrow" data-pick="${esc(x.schoolCode)}" data-name="${esc(x.schoolName)}">
+      <b>${esc(x.schoolName)}</b><span>${esc(x.kind || '')} · ${esc(x.address || '')}</span></button>`).join('');
+    box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+      S.settings.school.schoolCode = b.dataset.pick;
+      S.settings.school.schoolName = b.dataset.name;
+      S.settings.schoolName = b.dataset.name;
+      S.settings.meal.useExample = false;
+      touch({ silent: true });
+      msg.textContent = `등록됨 · ${b.dataset.name}`;
+      box.innerHTML = '';
+      toast('학교를 등록했습니다 — 급식 탭에서 식단을 불러옵니다', 'ok');
+    });
+  };
+  const mt = el.querySelector('#mealTest');
+  if (mt) mt.onclick = async () => {
+    const ym = todayISO().slice(0, 7);
+    mt.disabled = true; mt.textContent = '불러오는 중…';
+    const r = await loadMonth(ym, { force: true, background: false });
+    mt.disabled = false; mt.textContent = '이번 달 급식 불러오기';
+    const n = r && r.days ? Object.keys(r.days).length : 0;
+    toast(n ? `이번 달 급식 ${n}일치를 받았습니다${r.source === 'example' ? ' (예시)' : ''}` : '급식을 받지 못했습니다', n ? 'ok' : 'err');
+  };
 
   // 학년도
   el.querySelectorAll('[data-year]').forEach(b => b.onclick = async () => {
@@ -299,10 +454,11 @@ function wireSettings(el, close) {
     await switchYear(y);
     app.attYM = app.attDate.slice(0, 7);
     app.selPeriod = null;
+    app.checkTabId = null;
     app.render();
     toast(`${y}학년도로 바꿨습니다`, 'ok');
     close();
-    openSettings();
+    openSettings('year');
   });
   const ny = el.querySelector('[data-newyear]');
   if (ny) ny.onclick = async () => {
@@ -326,10 +482,8 @@ function wireSettings(el, close) {
     toast(`${y}학년도 기록을 지웠습니다`);
   };
 
-  // 시간표 편집
   el.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => openTimetableEditor(b.dataset.tt));
 
-  // 공휴일
   el.querySelector('#holAdd').onclick = () => {
     const d = el.querySelector('#holDate').value;
     const n = el.querySelector('#holName').value.trim();
@@ -352,17 +506,23 @@ function wireSettings(el, close) {
     touch({ silent: true }); close(); openSettings('calendar'); app.render();
   });
 
-  // 구글 캘린더 테스트
+  const airReload = el.querySelector('#airReload');
+  if (airReload) airReload.onclick = async () => {
+    airReload.disabled = true;
+    await loadAir(true);
+    airReload.disabled = false;
+    toast('미세먼지를 새로 불러왔습니다', 'ok');
+  };
+
   el.querySelector('#calTest').onclick = async () => {
     const msg = el.querySelector('#calTestMsg');
     if (!calConfigured()) { msg.textContent = '주소를 먼저 넣고 저장(칸 밖 클릭)해 주세요'; msg.style.color = '#B0463F'; return; }
     msg.textContent = '확인 중…'; msg.style.color = '#A8A294';
-    const r = await listDay(todayISO());
+    const r = await listDay(todayISO(), { force: true });
     if (r && r.ok) { msg.textContent = `연결됨 · 오늘 일정 ${r.events.length}건`; msg.style.color = '#2F7D6C'; }
     else { msg.textContent = '연결 실패 — 배포 주소·권한(모든 사용자) 확인'; msg.style.color = '#B0463F'; }
   };
 
-  // 백업
   el.querySelector('#doBackup').onclick = async () => {
     const msg = el.querySelector('#backupMsg');
     msg.textContent = '올리는 중…';
@@ -384,7 +544,6 @@ function wireSettings(el, close) {
     } catch (e) { msg.textContent = e.message; toast(e.message, 'err'); }
   };
 
-  // 데이터
   el.querySelector('#doExport').onclick = async () => {
     const obj = await exportObject();
     const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
@@ -409,14 +568,6 @@ function wireSettings(el, close) {
       close(); app.render();
       toast('기록을 가져왔습니다', 'ok');
     } catch (e) { toast('가져오지 못했습니다 — ' + e.message, 'err'); }
-  };
-  const cs = el.querySelector('#clearSample');
-  if (cs) cs.onclick = async () => {
-    if (!(await confirmDlg('예시 학생·일정을 모두 지우고 빈 반으로 시작할까요?', { ok: '지우기' }))) return;
-    await clearSample();
-    app.rosterId = null;
-    close(); app.render();
-    toast('샘플을 지웠습니다 — 명렬표에 우리 반 학생을 넣어 주세요', 'ok');
   };
   el.querySelector('#doWipe').onclick = async () => {
     if (!(await confirmDlg('모든 학년도 기록을 지우고 처음 상태로 돌릴까요?<br><span style="color:#B0463F">되돌릴 수 없습니다. 먼저 JSON 내보내기를 권합니다.</span>', { ok: '전부 지우기', danger: true }))) return;
