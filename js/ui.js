@@ -3,7 +3,7 @@
    v1.3: onClick 위임은 '루트마다 리스너 1개'로 고정 —
          render*()가 여러 번 돌아도 같은 클릭이 여러 번 실행되지 않는다.
    ══════════════════════════════════════════════════════════════ */
-import { esc } from './util.js';
+import { esc, todayISO, pad2 } from './util.js';
 
 let modalStack = [];
 const openKeys = new Map();     // key → modal api (같은 key 중복 방지)
@@ -138,6 +138,82 @@ export async function copyText(text) {
 
 export function emptyBox(text, icon = '·') {
   return `<div class="empty"><span style="opacity:.6">${icon}</span>${esc(text)}</div>`;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 날짜 달력 고르기 (할 일의 '언제')
+   · 버튼을 누르면 달력이 뜨고, 누른 날짜를 onPick(YYYY-MM-DD) 로 돌려준다.
+   · onClear 를 주면 '날짜 지우기' 를 함께 보여 준다.
+   ══════════════════════════════════════════════════════════════ */
+export function openDatePicker(opts = {}) {
+  const { value = '', onPick, onClear, title = '언제까지 할까요?', hint = '' } = opts;
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const isISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  let sel = isISO(value) ? value : '';
+  let ym = (sel || todayISO()).slice(0, 7);        // 'YYYY-MM'
+
+  const body = `<div class="dpick" id="dpick">
+    <div class="dp-hd">
+      <button type="button" class="dp-nav" data-dp="prev" aria-label="지난달">◀</button>
+      <b id="dpTitle"></b>
+      <button type="button" class="dp-nav" data-dp="next" aria-label="다음달">▶</button>
+    </div>
+    <div class="dp-wd">${WD.map(w => `<span>${w}</span>`).join('')}</div>
+    <div class="dp-grid" id="dpGrid"></div>
+    ${hint ? `<div class="hint" style="margin-top:6px">${esc(hint)}</div>` : ''}
+  </div>`;
+
+  openModal({
+    key: 'datepick', title, size: 'slim', body,
+    footer: `<button class="btn soft" data-a="cancel">취소</button>${onClear ? '<button class="btn soft" data-a="clear">날짜 지우기</button>' : ''}
+      <div class="push"><button class="btn primary" data-a="today">오늘</button></div>`,
+    onMount: ({ el, close }) => {
+      const grid = el.querySelector('#dpGrid');
+      const ttl = el.querySelector('#dpTitle');
+      const draw = () => {
+        const [y, m] = ym.split('-').map(Number);
+        ttl.textContent = `${y}년 ${m}월`;
+        const first = new Date(y, m - 1, 1).getDay();
+        const days = new Date(y, m, 0).getDate();
+        const prevDays = new Date(y, m - 1, 0).getDate();
+        const cells = [];
+        for (let i = first - 1; i >= 0; i--) cells.push({ d: `${ym.slice(0, 4)}-${pad2(m - 1 < 1 ? 12 : m - 1)}-${pad2(prevDays - i)}`, out: true });
+        for (let d = 1; d <= days; d++) {
+          const iso = `${y}-${pad2(m)}-${pad2(d)}`;
+          cells.push({ d: iso, out: false, today: iso === todayISO(), sel: iso === sel, sun: new Date(y, m - 1, d).getDay() === 0, sat: new Date(y, m - 1, d).getDay() === 6 });
+        }
+        while (cells.length % 7) cells.push({ d: '', out: true });
+        grid.innerHTML = cells.map(c => c.d
+          ? `<button type="button" class="dp-d ${c.out ? 'out' : ''} ${c.today ? 'today' : ''} ${c.sel ? 'sel' : ''} ${c.sun ? 'sun' : ''} ${c.sat ? 'sat' : ''}" data-day="${c.d}">${Number(c.d.slice(8, 10))}</button>`
+          : '<span class="dp-d out"></span>').join('');
+      };
+      el.addEventListener('click', e => {
+        const nav = e.target.closest('[data-dp]');
+        if (nav) {
+          const [y, m] = ym.split('-').map(Number);
+          const d = new Date(y, m - 1 + (nav.dataset.dp === 'next' ? 1 : -1), 1);
+          ym = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+          draw();
+          return;
+        }
+        const day = e.target.closest('[data-day]');
+        if (day && !day.classList.contains('out')) {
+          sel = day.dataset.day;
+          if (onPick) onPick(sel);
+          close();
+        }
+      });
+      el.querySelector('[data-a=cancel]').onclick = close;
+      const clr = el.querySelector('[data-a=clear]');
+      if (clr) clr.onclick = () => { if (onClear) onClear(); close(); };
+      el.querySelector('[data-a=today]').onclick = () => {
+        const t = todayISO();
+        if (onPick) onPick(t);
+        close();
+      };
+      draw();
+    }
+  });
 }
 
 /* ───────── 클릭 위임: 루트마다 리스너 1개 ───────── */

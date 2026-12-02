@@ -1,15 +1,17 @@
 /* ══════════════════════════════════════════════════════════════
-   views/roster.js — ④ 명렬표
+   views/students.js — ⑥ 학생정보 (v1.4 · 옛 명렬표)
+   · 방과후·돌봄 기입은 빼고, 하교 배정은 '하교' 페이지에서
    ══════════════════════════════════════════════════════════════ */
 import {
-  S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow, ALLERGENS
+  S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow, ALLERGENS,
+  leaveOf, quarterOf, LEAVE_DESTS
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
 import { openModal, toast, onClick, confirmDlg } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 
-export function renderRoster(root) {
+export function renderStudents(root) {
   const list = students();
   if (!app.rosterId || !studentById(app.rosterId)) app.rosterId = list.length ? list[0].id : null;
   const boys = list.filter(s => s.gender === '남').length;
@@ -20,12 +22,12 @@ export function renderRoster(root) {
         <div class="datetitle">👥 ${list.length}명 <span class="wd">남 ${boys} · 여 ${girls}</span> <span class="wd">번호순</span></div>
         <div class="push"></div>
         <button class="btn sm soft" data-paste="1">📋 엑셀 붙여넣기</button>
-        <button class="btn sm dark" data-replace="1">🔁 명렬표 교체</button>
+        <button class="btn sm dark" data-replace="1">🔁 학생정보 교체</button>
         <button class="btn sm primary" data-add="1">+ 학생 추가</button>
       </div>
       <div class="grid-roster">
         <section class="card">
-          <div class="card-hd"><h2>📋 ${esc(S.settings.className || '우리 반')} 명렬표</h2>
+          <div class="card-hd"><h2>👥 ${esc(S.settings.className || '우리 반')} 학생정보</h2>
             <span class="sub">이름을 누르면 상세가 열립니다 · 칸을 눌러 바로 고치기</span></div>
           <div class="card-bd tight">
             ${tableHTML(list)}
@@ -64,7 +66,7 @@ function tableHTML(list) {
     <table class="t roster-table">
       <thead><tr>
         <th class="num">번호</th><th style="width:30px"></th><th>이름</th><th>생일</th>
-        <th>알레르기 · 특이사항</th><th>보호자 연락</th><th>방과후 · 돌봄</th><th style="width:36px">우유</th>
+        <th>알레르기 · 특이사항</th><th>보호자 연락</th><th style="width:36px">우유</th>
       </tr></thead>
       <tbody>
         ${list.map(s => `<tr class="${s.id === app.rosterId ? 'sel' : ''}" data-stu="${s.id}">
@@ -74,7 +76,6 @@ function tableHTML(list) {
           <td class="mut">${esc(s.birth || '—')}</td>
           <td class="note">${allergyTags(s)} ${s.note ? noteTags(s.note) : (s.allergies || []).length ? '' : '<span class="mut">—</span>'}</td>
           <td>${esc(s.guardianPhone || '—')}</td>
-          <td><span class="tag blue">${esc(s.afterSchool || '—')}</span></td>
           <td style="text-align:center">${s.milk ? '✓' : '<span class="mut">×</span>'}</td>
         </tr>`).join('')}
       </tbody>
@@ -86,7 +87,8 @@ function profileCard(id) {
   const s = studentById(id);
   if (!s) return `<section class="card"><div class="card-bd"><div class="empty">학생을 선택하면 상세가 보입니다</div></div></section>`;
   const counsel = (Y().counsel || []).filter(c => c.studentId === s.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const afterMap = parseAfterSchool(s.afterSchool);
+  const q = quarterOf(todayISO());
+  const dest = LEAVE_DESTS.find(d => d.id === leaveOf(s.id, q)) || LEAVE_DESTS[0];
   return `<section class="card">
     <div class="profile-hd">
       <div class="big">${esc(String(s.name || '?').slice(0, 1))}</div>
@@ -101,16 +103,14 @@ function profileCard(id) {
         <button class="btn sm danger" data-del="${s.id}" style="margin-left:auto">삭제</button>
       </div>
       <div class="kv">
-        <div class="box"><div class="k">방과후</div><div class="v">${esc(s.afterSchool || '—')}</div></div>
+        <div class="box"><div class="k">${q}분기 하교</div><div class="v">${esc(dest.ko)}</div></div>
         <div class="box"><div class="k">우유 급식</div><div class="v">${s.milk ? '신청' : '미신청'}</div></div>
       </div>
       <div class="k" style="font-size:10px;font-weight:700;color:#A8A294;margin-top:10px">알레르기 · 건강</div>
       <div class="chips" style="margin-top:5px">${(s.allergies || []).length ? allergyTags(s) : ''} ${s.note ? noteTags(s.note) : ((s.allergies || []).length ? '' : '<span class="small">적어 둔 특이사항이 없습니다</span>')}</div>
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">방과후 · 돌봄</div>
-      <div class="wk">
-        ${WEEKDAYS.map(w => `<div class="d ${afterMap[w.key] ? 'on' : ''}"><div class="k">${w.ko}</div><div class="v">${esc(afterMap[w.key] || '—')}</div></div>`).join('')}
-      </div>
+      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
+      <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>
 
       <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">보호자</div>
       <div class="gcitem" style="margin-top:5px">
@@ -191,13 +191,14 @@ function wire(root) {
   onClick(root, '[data-paste]', () => openPaste(false));
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
-    const ok = await confirmDlg('지금 명렬표를 모두 지우고 새로 넣을까요?<br><span style="color:#B0463F">학생별 상담·체크 기록도 함께 정리됩니다.</span>', { title: '명렬표 교체', ok: '교체하기', danger: true });
+    const ok = await confirmDlg('지금 학생정보를 모두 지우고 새로 넣을까요?<br><span style="color:#B0463F">학생별 상담·체크·평가 기록도 함께 정리됩니다.</span>', { title: '학생정보 교체', ok: '교체하기', danger: true });
     if (ok) openPaste(true);
   });
+  onClick(root, '[data-goleave]', () => { app.leaveQ = quarterOf(todayISO()); app.go('leave'); });
   onClick(root, '[data-del]', async (e, b) => {
     const s = studentById(b.dataset.del);
     if (!s) return;
-    if (!(await confirmDlg(`<b>${esc(s.name)}</b> 학생을 명렬표에서 지울까요?`, { ok: '삭제', danger: true }))) return;
+    if (!(await confirmDlg(`<b>${esc(s.name)}</b> 학생을 학생정보에서 지울까요?`, { ok: '삭제', danger: true }))) return;
     const y = Y();
     y.students = y.students.filter(x => x.id !== s.id);
     y.counsel = (y.counsel || []).filter(c => c.studentId !== s.id);
@@ -217,7 +218,7 @@ function wire(root) {
 /* ───────── 학생 추가·수정 ───────── */
 export function openStudentForm(stu) {
   const isNew = !stu;
-  const s = stu || { num: nextStudentNum(), gender: '남', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', afterSchool: '', milk: true };
+  const s = stu || { num: nextStudentNum(), gender: '남', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', milk: true };
   const body = `
     <div class="frow three">
       <div class="field"><label>번호</label><input type="number" id="f-num" value="${s.num}" min="1"></div>
@@ -244,7 +245,6 @@ export function openStudentForm(stu) {
       </div>
       <div class="hint">학생이 먹지 못하는 것만 골라 두세요. 같은 항목이 든 날은 급식 탭과 오늘 일지 점심 줄에 이름이 나옵니다.</div>
     </div>
-    <div class="field"><label>방과후 · 돌봄</label><input type="text" id="f-after" value="${esc(s.afterSchool || '')}" placeholder="예: 월·수 영어, 금 돌봄 18:00"></div>
     <label class="checkline"><input type="checkbox" id="f-milk" ${s.milk ? 'checked' : ''}> 우유 급식 신청</label>`;
   openModal({
     title: isNew ? '학생 추가' : '학생 정보 수정', sub: isNew ? '' : `${s.num}번 ${s.name}`,
@@ -264,7 +264,6 @@ export function openStudentForm(stu) {
           guardianPhone: el.querySelector('#f-phone').value.trim(),
           note: el.querySelector('#f-note').value.trim(),
           allergies: [...el.querySelectorAll('input[name=f-al]:checked')].map(x => x.value),
-          afterSchool: el.querySelector('#f-after').value.trim(),
           milk: el.querySelector('#f-milk').checked,
         };
         if (isNew) {
@@ -285,16 +284,16 @@ export function openStudentForm(stu) {
 export function openPaste(replaceMode) {
   const body = `
     <div class="field">
-      <label>엑셀·한셀에서 복사한 명렬표를 붙여넣으세요</label>
-      <textarea id="pasteArea" rows="7" placeholder="1&#9;남&#9;김민준&#9;03.14&#9;천식&#9;010-2345-1188&#9;월·수 영어&#9;O"></textarea>
-      <div class="hint">열 순서: 번호 · 성별 · 이름 · 생일 · 알레르기/특이사항 · 보호자 연락 · 방과후 · 우유 (없는 열은 비워도 됩니다)<br>머리글(번호/이름 …) 줄은 자동으로 건너뜁니다. 이름만 있어도 넣을 수 있어요.</div>
+      <label>엑셀·한셀에서 복사한 학생 명단을 붙여넣으세요</label>
+      <textarea id="pasteArea" rows="7" placeholder="1&#9;남&#9;김민준&#9;03.14&#9;천식&#9;010-2345-1188&#9;O"></textarea>
+      <div class="hint">열 순서: 번호 · 성별 · 이름 · 생일 · 알레르기/특이사항 · 보호자 연락 · 우유 (없는 열은 비워도 됩니다)<br>머리글(번호/이름 …) 줄은 자동으로 건너뜁니다. 이름만 있어도 넣을 수 있어요. 방과후·돌봄은 [하교 페이지]에서 분기별로 정합니다.</div>
     </div>
     <div class="row">
       <label class="checkline" style="margin:0"><input type="checkbox" id="keepMemo" checked> 이미 있는 학생의 메모·상담은 남기기</label>
     </div>
     <div id="preview" style="margin-top:10px"></div>`;
   openModal({
-    title: replaceMode ? '명렬표 교체' : '엑셀 붙여넣기', sub: replaceMode ? '지금 명렬표를 지우고 새로 넣습니다' : '빈 칸이 있으면 그대로 둡니다',
+    title: replaceMode ? '학생정보 교체' : '엑셀 붙여넣기', sub: replaceMode ? '지금 학생정보를 지우고 새로 넣습니다' : '빈 칸이 있으면 그대로 둡니다',
     body, size: 'wide',
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="apply">${replaceMode ? '교체하기' : '넣기'}</button></div>`,
     onMount: ({ el, close }) => {
@@ -306,8 +305,8 @@ export function openPaste(replaceMode) {
         if (!parsed.length) { pv.innerHTML = '<div class="small">붙여넣으면 미리보기가 나옵니다.</div>'; return; }
         pv.innerHTML = `<div class="small" style="margin-bottom:6px">${parsed.length}명 인식</div>
           <div class="tablewrap" style="max-height:220px"><table class="t">
-            <thead><tr><th>번호</th><th>이름</th><th>성별</th><th>생일</th><th>특이사항</th><th>보호자</th><th>방과후</th><th>우유</th></tr></thead>
-            <tbody>${parsed.slice(0, 40).map(r => `<tr><td>${r.num}</td><td class="nm">${esc(r.name)}</td><td>${esc(r.gender)}</td><td>${esc(r.birth)}</td><td>${esc(r.note)}</td><td>${esc(r.guardianPhone)}</td><td>${esc(r.afterSchool)}</td><td>${r.milk ? '✓' : '×'}</td></tr>`).join('')}</tbody>
+            <thead><tr><th>번호</th><th>이름</th><th>성별</th><th>생일</th><th>특이사항</th><th>보호자</th><th>우유</th></tr></thead>
+            <tbody>${parsed.slice(0, 40).map(r => `<tr><td>${r.num}</td><td class="nm">${esc(r.name)}</td><td>${esc(r.gender)}</td><td>${esc(r.birth)}</td><td>${esc(r.note)}</td><td>${esc(r.guardianPhone)}</td><td>${r.milk ? '✓' : '×'}</td></tr>`).join('')}</tbody>
           </table></div>`;
       };
       ta.addEventListener('input', update);
@@ -360,7 +359,7 @@ export function parseRoster(text) {
   const out = [];
   rows.forEach((r, i) => {
     if (!r.length) return;
-    let obj = { num: i + 1, gender: '', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', afterSchool: '', milk: true };
+    let obj = { num: i + 1, gender: '', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', milk: true };
     if (r.length >= 3 && /^\d+$/.test(r[0])) {
       obj.num = Number(r[0]) || i + 1;
       /* 번호·이름·성별 순서로 붙여넣은 경우도 알아서 맞춘다 */
@@ -374,16 +373,14 @@ export function parseRoster(text) {
       obj.birth = r[3] || '';
       obj.note = r[4] || '';
       obj.guardianPhone = r[5] || '';
-      obj.afterSchool = r[6] || '';
-      obj.milk = normMilk(r[7]);
+      obj.milk = normMilk(r[6]);
     } else if (r.length >= 3) {
       obj.gender = normGender(r[0]);
       obj.name = r[1] || r[0];
       obj.birth = r[2] || '';
       obj.note = r[3] || '';
       obj.guardianPhone = r[4] || '';
-      obj.afterSchool = r[5] || '';
-      obj.milk = normMilk(r[6]);
+      obj.milk = normMilk(r[5]);
     } else {
       obj.name = r[0] || '';
       obj.guardianPhone = r[1] || '';

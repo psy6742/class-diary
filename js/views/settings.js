@@ -1,11 +1,12 @@
 /* ══════════════════════════════════════════════════════════════
-   views/settings.js — 설정 (v1.3: 위쪽 탭 형식)
+   views/settings.js — 설정 (위쪽 탭 형식)
    · 길게 스크롤하지 않고 탭을 눌러 이동
    · 제목 '설정' 옆에 예시 모드일 때 [내 반 시작하기] [샘플 지우기]
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
-  exportObject, importObject, wipeAll, flushNow
+  exportObject, importObject, wipeAll, flushNow,
+  playgroundBase, setPlaygroundBase,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
@@ -66,6 +67,7 @@ export function openSettings(startSection) {
     sub: `${S.settings.className || ''} · ${S.year}학년도`,
     body, size: 'xwide',
     footer: `<span class="small" id="setStatus">바꾸면 바로 저장됩니다</span><div class="push"><button class="btn primary" data-a="close">닫기</button></div>`,
+    onClose: () => { flushNow(); },        // 창을 바로 닫아도 적은 값이 날아가지 않게
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=close]').onclick = close;
       const show = id => {
@@ -83,9 +85,9 @@ export function openSettings(startSection) {
         app.rosterId = null;
         close();
         app.render();
-        app.go('roster');
+        app.go('students');
         openSettings('class');
-        toast('학급 이름을 먼저 정하고, 명렬표를 붙여넣어 주세요', 'ok');
+        toast('학급 이름을 먼저 정하고, 학생정보에 명단을 붙여넣어 주세요', 'ok');
       };
       const clr = el.querySelector('#btnClearSample');
       if (clr) clr.onclick = async () => {
@@ -94,7 +96,7 @@ export function openSettings(startSection) {
         app.rosterId = null;
         close();
         app.render();
-        toast('샘플을 지웠습니다 — 명렬표에 우리 반 학생을 넣어 주세요', 'ok');
+        toast('샘플을 지웠습니다 — 학생정보에 우리 반 학생을 넣어 주세요', 'ok');
       };
       wireSettings(el, close);
     }
@@ -137,6 +139,8 @@ function yearSection() {
 /* ───────── 요일별 시간표 ───────── */
 function timetableSection() {
   const tt = yearTimetable(S.year);
+  const maxP = Math.max(6, ...WEEKDAYS.map(w => (tt[w.key] || []).length));
+  const pg = playgroundBase(S.year);
   return `<div class="section" id="sec-timetable">
     <h4>🕘 요일별 기본 시간표 <span class="sub">${S.year}학년도 · 요일마다 교시·시간·과목을 다르게</span></h4>
     <div class="tablewrap">
@@ -155,6 +159,30 @@ function timetableSection() {
       </table>
     </div>
     <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요.</div>
+
+    <div class="pgbox">
+      <div class="pgbox-hd">
+        <b>🏃 운동장 사용 스케줄</b>
+        <span class="sub">운동장을 쓰는 교시를 체크해 두면, 미세먼지·초미세먼지가 ‘나쁨’ 이상인 날 경고가 뜹니다.</span>
+      </div>
+      <div class="pggrid">
+        <div class="pgrow pgh" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))"><span class="pgwd"></span>${Array.from({ length: maxP }, (_, i) => `<span class="pgnum">${i + 1}교시</span>`).join('')}</div>
+        ${WEEKDAYS.map(w => {
+    const arr = tt[w.key] || [];
+    const on = pg[w.key] || [];
+    return `<div class="pgrow" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))">
+            <span class="pgwd">${w.ko}</span>
+            ${Array.from({ length: maxP }, (_, i) => {
+      const no = i + 1;
+      const p = arr[i];
+      const isOn = on.includes(no);
+      return `<button class="pgcell ${isOn ? 'on' : ''} ${p ? '' : 'void'}" data-pg="${w.key}" data-no="${no}" title="${w.ko}요일 ${no}교시 ${p ? esc(p.subject || '과목 없음') : '(교시 없음)'}">${p ? esc(p.subject || '—') : '·'}</button>`;
+    }).join('')}
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="pgnote">누른 칸이 운동장 사용 교시입니다 — 오늘 일지에서는 발바닥(🏃) 표시가 뜨고, 그 날만 바꾸려면 <b>✏️ 시간표 수정</b>에서 🏃를 누르세요.</div>
+    </div>
   </div>`;
 }
 
@@ -282,7 +310,7 @@ function schoolSection() {
         <button class="btn sm soft" id="mealTest" style="margin-top:6px">이번 달 급식 불러오기</button>
       </div>
     </div>
-    <div class="helptext">NEIS 구조: <code>mealServiceDietInfo</code> 에 <code>ATPT_OFCDC_SC_CODE</code>(교육청) · <code>SD_SCH_ID</code>(학교코드) · <code>MLSV_YMD</code> 를 보내면 날짜별 <code>DDISH_NM</code>(식단) · <code>CAL_INFO</code>(칼로리) · <code>NTR_INFO</code>(영양) 를 줍니다. 알레르기 번호(예: 땅콩 4, 우유 2)는 식단 이름 뒤 괄호에 옵니다.</div>
+    <div class="helptext">NEIS 구조: <code>mealServiceDietInfo</code> 에 <code>ATPT_OFCDC_SC_CODE</code>(교육청) · <code>SD_SCHUL_CODE</code>(표준학교코드) · <code>MLSV_FROM_YMD</code>~<code>MLSV_TO_YMD</code>(기간) 를 보내면 날짜별 <code>DDISH_NM</code>(식단) · <code>CAL_INFO</code>(칼로리) · <code>NTR_INFO</code>(영양) 를 줍니다. 알레르기 번호(예: 땅콩 4, 우유 2)는 식단 이름 뒤 괄호에 옵니다. 호출은 설정한 날씨 Worker 의 <code>/neis</code> 를 거치고, 중계가 없으면 나이스로 직접 부릅니다.</div>
   </div>`;
 }
 
@@ -290,12 +318,13 @@ function schoolSection() {
 function airSection() {
   const a = S.settings.air || {};
   return `<div class="section" id="sec-air">
-    <h4>🌫 미세먼지 <span class="sub">오늘 일지 상단 오른쪽에 표시</span></h4>
+    <h4>🌫 미세먼지 <span class="sub">오늘 일지 위쪽 오른쪽에 표시</span></h4>
     <div class="frow">
       <div class="field"><label>학교 동네 (측정소 기준)</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
-      <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off"><div class="hint">weather.naver.com/today/<b>여기 8자리</b>. 답십리1동은 09230105.</div></div>
+      <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off">
+        <div class="hint">네이버 날씨(weather.naver.com)에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리를 적어요. 예: 답십리1동 → weather.naver.com/today/09230105 → 09230105</div></div>
     </div>
-    <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"><div class="hint">비우면 등원 대시보드와 같은 날씨 중계(<b>네이버 날씨 · 미세먼지</b>)를 그대로 씁니다. 중계가 응답하지 않으면 마지막 값을 보여 줍니다.</div></div>
+    <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"><div class="hint">비우면 등원 대시보드와 같은 날씨 중계(네이버 날씨 · 미세먼지)를 그대로 씁니다. 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다. 중계가 응답하지 않으면 마지막 값을 보여 줍니다.</div></div>
     <div class="row" style="gap:8px">
       <button class="btn sm soft" id="airReload">지금 새로 고침</button>
       <span class="small">일지를 켤 때 1회 · 매시 정각마다 자동 갱신</span>
@@ -356,7 +385,7 @@ function aboutSection() {
   return `<div class="section" id="sec-about">
     <h4>📓 우리 반 학급일지 v${APP_VERSION}</h4>
     <div class="small" style="line-height:1.7">
-      출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 명렬표 · 상담기록 · 체크리스트 · 정보 · 급식을 한 화면에.<br>
+      출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 학생정보 · 상담기록 · 체크리스트 · 평가 · 하교 · 정보 · 급식을 한 화면에.<br>
       기록은 기기 안(IndexedDB)에 남고, 설정한 백업 서버에만 복사됩니다.
     </div>
   </div>`;
@@ -366,21 +395,27 @@ function aboutSection() {
 function wireSettings(el, close) {
   const refresh = () => app.render();
 
+  // v1.4 — 글자 입력칸은 'input' 마다 바로 저장한다 (붙여넣고 창을 바로 닫아도 남게).
+  //        화면을 다시 그리는 일은 'change'(칸 바깥 클릭·Enter) 때만 한다 — 타자마다 다시 그리면 커서가 튄다.
   el.querySelectorAll('[data-set]').forEach(inp => {
-    inp.addEventListener('change', () => {
-      const k = inp.dataset.set;
-      S.settings[k] = inp.type === 'number' ? Number(inp.value) : inp.value;
+    const k = inp.dataset.set;
+    const commit = (redraw) => {
+      S.settings[k] = inp.type === 'number' ? Number(inp.value) : inp.value.trim();
       touch({ silent: true });
-      refresh();
-    });
+      if (redraw) refresh();
+    };
+    inp.addEventListener('input', () => commit(false));
+    inp.addEventListener('change', () => commit(true));
   });
   el.querySelectorAll('[data-backup]').forEach(inp => {
     const k = inp.dataset.backup;
-    inp.addEventListener('change', () => {
+    const commit = (restart) => {
       S.settings.backup[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
       touch({ silent: true });
-      backup.startSync();
-    });
+      if (restart) backup.startSync();
+    };
+    inp.addEventListener('input', () => commit(false));
+    inp.addEventListener('change', () => commit(true));
   });
   el.querySelectorAll('[data-school]').forEach(inp => {
     inp.addEventListener('change', () => {
@@ -390,15 +425,21 @@ function wireSettings(el, close) {
       touch({ silent: true });
     });
   });
+  // 나이스 인증키 · 예시 식단 — 'input' 마다 저장 (키를 붙여넣고 바로 닫아도 남는다)
   el.querySelectorAll('[data-meal]').forEach(inp => {
-    inp.addEventListener('change', () => {
-      S.settings.meal[inp.dataset.meal] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
+    const k = inp.dataset.meal;
+    const commit = () => {
+      S.settings.meal[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
       touch({ silent: true });
-    });
+    };
+    inp.addEventListener('input', commit);
+    inp.addEventListener('change', commit);
   });
   el.querySelectorAll('[data-air]').forEach(inp => {
+    const k = inp.dataset.air;
+    inp.addEventListener('input', () => { S.settings.air[k] = inp.value.trim(); touch({ silent: true }); });
     inp.addEventListener('change', async () => {
-      S.settings.air[inp.dataset.air] = inp.value.trim();
+      S.settings.air[k] = inp.value.trim();
       touch({ silent: true });
       await loadAir(true);
       toast('미세먼지 정보를 새로 불러왔습니다', 'ok');
@@ -471,7 +512,7 @@ function wireSettings(el, close) {
     createYear(year, S.year);
     await switchYear(year);
     touch(); close(); app.render();
-    toast(`${year}학년도를 만들었습니다 — 명렬표를 새로 넣어 주세요`, 'ok');
+    toast(`${year}학년도를 만들었습니다 — 학생정보에 명단을 새로 넣어 주세요`, 'ok');
   };
   const dy = el.querySelector('[data-delyear]');
   if (dy) dy.onclick = async () => {
@@ -483,6 +524,18 @@ function wireSettings(el, close) {
   };
 
   el.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => openTimetableEditor(b.dataset.tt));
+
+  // 운동장 사용 스케줄 — 요일·교시를 눌러 켜고 끈다
+  el.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => {
+    const wd = b.dataset.pg, no = Number(b.dataset.no);
+    const base = playgroundBase();
+    const arr = (base[wd] || []).slice();
+    const at = arr.indexOf(no);
+    if (at >= 0) arr.splice(at, 1); else arr.push(no);
+    setPlaygroundBase(wd, arr);
+    b.classList.toggle('on', at < 0);
+    touch({ silent: true });
+  });
 
   el.querySelector('#holAdd').onclick = () => {
     const d = el.querySelector('#holDate').value;

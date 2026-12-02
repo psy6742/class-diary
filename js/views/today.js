@@ -1,26 +1,29 @@
 /* ══════════════════════════════════════════════════════════════
-   views/today.js — ① 오늘 일지 (v1.3)
-   · 위: 날짜 띠(왼쪽 날짜 / 오른쪽 미세먼지)
+   views/today.js — ① 오늘 일지 (v1.4)
+   · 날짜 띠: 상태 문구·달력 이모티콘 없이 날짜 + 미세먼지
    · 1줄: 출결 현황 · 오늘 일정 · 할 일 · 알림장 (4열, 컴팩트)
-   · 2줄: 오늘 시간표&진도 · 수업·생활 메모 (50:50)
+   · 2줄: 오늘 시간표 & 진도(과목·쪽수·진도 한 줄 · 점심 · 하교) · 수업 필기
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, studentById, dayOf, ensureDay, periodsFor, saveDay,
   attendanceStats, attStatus, attReason, setAttendance, addEvent, eventsOn, touch,
   ATT, isCustomTimetable, flushNow, holidayOn, isVacation,
   ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, removeLifeNote,
-  addStudentLifeMemo, studentsByName
+  addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS,
+  nextClassDay, prevClassDay, upcomingClassDay,
+  isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
-  esc, korDate, wdName, todayISO, addDaysISO, minutesOf, nowMinutes, nowHHMM,
-  subjectClass, isWeekend, pad2, uid, shortMD
+  esc, korDate, wdName, todayISO, minutesOf, nowMinutes, nowHHMM,
+  subjectClass, isWeekend, pad2, uid, shortMD, addDaysISO
 } from '../util.js';
-import { openModal, toast, onClick, confirmDlg, promptDlg, copyText } from '../ui.js';
+import { openModal, toast, onClick, confirmDlg, promptDlg, copyText, openDatePicker } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
-import { listDay, isConfigured as calConfigured, addToGoogle, eventTimeLabel } from '../gcal.js';
-import { airHTML } from '../air.js';
-import { loadMonth, lunchAllergyLine } from '../meal.js';
+import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, eventTimeLabel } from '../gcal.js';
+import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
+import { loadMonth, allergyHits } from '../meal.js';
+import { openItemForm } from './checklist.js';
 
 const penState = { tool: 'pen', color: PEN_COLORS[0], penOnly: false };
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
@@ -43,6 +46,15 @@ export function periodStatus(date) {
   return ps.length ? '쉬는 시간' : '시간표 없음';
 }
 
+/** 수업이 없는 날(주말·공휴일·방학)인가 */
+function offDayOf(date) {
+  const h = holidayOn(date);
+  if (h) return { ko: h.name || '공휴일', kind: 'holiday' };
+  if (isVacation(date)) return { ko: '방학', kind: 'vac' };
+  if (isWeekend(date)) return { ko: '주말', kind: 'weekend' };
+  return null;
+}
+
 function currentPeriodIdx(date, ps) {
   if (date !== todayISO()) return 0;
   const now = nowMinutes();
@@ -61,6 +73,7 @@ function legacyMemo(date) {
 function normState(date) {
   const ps = periodsFor(date);
   if (app.memoMode !== 'life') app.memoMode = 'pen';
+  if (offDayOf(date)) { app.selPeriod = -1; return ps; }   // 주말·공휴일·방학 — 한 장 메모
   if (app.selPeriod == null || app.selPeriod === undefined) app.selPeriod = currentPeriodIdx(date, ps);
   if (app.selPeriod < 0 && !legacyMemo(date)) app.selPeriod = currentPeriodIdx(date, ps);
   if (app.selPeriod >= ps.length) app.selPeriod = Math.max(0, ps.length - 1);
@@ -72,7 +85,7 @@ export function renderToday(root) {
   const date = app.date;
   normState(date);
   root.innerHTML = `
-    <div class="view v13today">
+    <div class="view v13today v14today">
       ${dayBarHTML(date)}
       <div class="rowfour">
         ${attendanceCardHTML(date)}
@@ -97,19 +110,16 @@ export function renderToday(root) {
   paintLunch(root, date);
 }
 
-/* ───────── 날짜 띠 ───────── */
+/* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 ───────── */
 function dayBarHTML(date) {
-  const h = holidayOn(date), vac = isVacation(date), wkd = isWeekend(date);
-  const badge = h ? `<span class="pill coral">${esc(h.name || '공휴일')}</span>` : vac ? `<span class="pill blue">방학</span>` : wkd ? `<span class="pill coral">주말</span>` : '';
+  const off = offDayOf(date);
+  const badge = off ? `<span class="pill ${off.kind === 'vac' ? 'blue' : 'coral'}">${esc(off.ko)}</span>` : '';
   return `<div class="daybar">
     <div class="nav">
       <button data-nav="-1" title="이전 날 (←)">◀</button>
       <button data-nav="1" title="다음 날 (→)">▶</button>
     </div>
     <div class="datetitle">${korDate(date, false)} <span class="wd">${wdName(date)}요일</span> ${badge}</div>
-    <span class="meta">${esc(periodStatus(date))}</span>
-    <button class="calbtn" data-pickday="1" title="다른 날 열기">📅</button>
-    <input type="date" id="datePick" value="${date}" aria-label="날짜 선택" class="datepick">
     <button class="todaybtn" data-today="1">오늘</button>
     <div class="push"></div>
     ${airHTML()}
@@ -118,19 +128,21 @@ function dayBarHTML(date) {
 
 function wireDayBar(root, date) {
   root.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
-    app.date = addDaysISO(app.date, Number(b.dataset.nav));
+    // v1.4-2 — 주말·공휴일·방학·자율휴업일처럼 수업 없는 날은 건너뛴다
+    const dir = Number(b.dataset.nav);
+    app.date = dir > 0 ? nextClassDay(app.date) : prevClassDay(app.date);
     app.selPeriod = null;
     app.render();
   });
   const t = root.querySelector('[data-today]');
-  if (t) t.onclick = () => { app.date = todayISO(); app.selPeriod = null; app.render(); };
-  const dp = root.querySelector('#datePick');
-  const pick = root.querySelector('[data-pickday]');
-  if (pick && dp) pick.onclick = () => {
-    if (typeof dp.showPicker === 'function') { try { dp.showPicker(); return; } catch (e) { /* 아래로 */ } }
-    dp.focus(); dp.click();
+  if (t) t.onclick = () => {
+    const today = todayISO();
+    const d = upcomingClassDay(today);
+    app.date = d;
+    app.selPeriod = null;
+    app.render();
+    if (d !== today) toast(`오늘(${shortMD(today)} ${wdName(today)})은 수업이 없어 가장 가까운 수업일 ${shortMD(d)}(${wdName(d)}) 일지를 열었습니다`);
   };
-  if (dp) dp.onchange = () => { if (dp.value) { app.date = dp.value; app.selPeriod = null; app.render(); } };
 }
 
 /* ───────── 1-1 출결 현황 (컴팩트) ───────── */
@@ -144,7 +156,7 @@ function attendanceCardHTML(date) {
     const cls = ATT[status].cls;
     return `<button class="chip ${cls}" data-unset="${s.id}" title="누르면 출석으로 되돌립니다">
       <span class="dot"></span><span class="who">${esc(s.name)}</span>
-      <span class="why">${esc(ATT[status].ko)}</span>
+      <span class="why">${esc(status === 'field' ? '체험' : ATT[status].ko)}</span>
       <span class="x">×</span></button>`;
   }).join('');
   const more = away.length > MAX ? `<span class="chip more" title="${esc(away.slice(MAX).map(s => s.name).join(', '))}">+${away.length - MAX}명</span>` : '';
@@ -159,7 +171,7 @@ function attendanceCardHTML(date) {
       </div>
       <div class="chips">
         ${chips}${more}
-        ${away.length ? '' : `<span class="small">${st.total ? '모두 출석' : '명렬표에 학생을 먼저 등록해 주세요'}</span>`}
+        ${away.length ? '' : `<span class="small">${st.total ? '모두 출석' : '학생정보에 학생을 먼저 등록해 주세요'}</span>`}
       </div>
       <div class="att-meta"><span>지각 ${st.late} · 조퇴 ${st.early}</span><button class="btn sm soft" data-goatt="1">월별 보기 →</button></div>
     </div>
@@ -238,7 +250,7 @@ export function openAttendanceSheet(date) {
 /* ───────── 1-2 오늘 일정 ───────── */
 function eventsCardHTML(date) {
   return `<section class="card c13" id="evCard">
-    <div class="card-hd"><h2>🗓 오늘 일정</h2><span class="sub" id="gcalSub">${calConfigured() ? '불러오는 중…' : '캘린더 연결 전'}</span></div>
+    <div class="card-hd"><h2>🗓 오늘 일정</h2><span class="sub" id="gcalSub">${hasCalendar() ? '불러오는 중…' : '캘린더 연결 전'}</span></div>
     <div class="card-bd">
       <div class="evlist" id="evList"></div>
     </div>
@@ -258,14 +270,14 @@ function paintLocalEvents(root, date) {
   if (!box) return;
   const local = eventsOn(date);
   box.innerHTML = local.length ? local.map(evRowLocal).join('')
-    : `<div class="empty" id="gcLoading">${calConfigured() ? '불러오는 중…' : '적어 둔 일정이 없습니다'}</div>`;
+    : `<div class="empty" id="gcLoading">${hasCalendar() ? '불러오는 중…' : '적어 둔 일정이 없습니다'}</div>`;
 }
 
 function evRowLocal(e) {
   const k = ({ school: '학사', work: '업무', due: '마감', counsel: '상담' })[e.kind] || '';
   return `<div class="evrow"><span class="t${e.time ? '' : ' all'}">${esc(e.time || '종일')}</span><span class="ti">${esc(e.title)}</span><span class="k">${esc(k)}</span></div>`;
 }
-function evRowGcal(e) {
+export function evRowGcal(e) {
   const name = e.calendarName || '';
   const cls = name === '학사일정' ? 'sch' : name === '업무' ? 'wrk' : '';
   return `<div class="evrow" title="${esc(name ? name + ' 캘린더' : '구글 캘린더')}"><span class="t${e.allDay ? ' all' : ''}">${esc(eventTimeLabel(e))}</span><span class="ti">${esc(e.title)}</span>${name ? `<span class="k ${cls}">${esc(name)}</span>` : ''}</div>`;
@@ -275,7 +287,7 @@ function evRowGcal(e) {
 function paintGcal(root, date) {
   const box = root.querySelector('#evList');
   const sub = root.querySelector('#gcalSub');
-  if (!box || !calConfigured()) return;
+  if (!box || !hasCalendar()) return;
   listDay(date).then(r => {
     if (!box.isConnected) return;
     if (!r) return;
@@ -333,26 +345,75 @@ function openAddEvent(date) {
   });
 }
 
-/* ───────── 1-3 할 일 ───────── */
+/* ───────── 1-3 할 일 (v1.4 — 자동 이월 + '언제' 달력) ─────────
+   · 그 날 적은 할 일 + 앞선 날의 **미완료** 할 일이 오늘 목록에 이월되어 보인다 (최근 30일).
+   · '언제'로 날짜를 정한 할 일은 **그 날짜까지는 체크해도 계속 보인다** (끝나면 사라짐).
+   · 이월된 항목은 원래 적은 날(day)에 그대로 남아 있고, 여기서 체크·삭제하면 그 날 기록이 바뀐다. */
+const TODO_CARRY_DAYS = 30;
+const isISODate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+/** 화면에 보여 줄 할 일 목록 — {t, src} (src = 원래 적은 날) */
+function todosFor(date) {
+  const own = ((dayOf(date) || {}).todos) || [];
+  const out = own.map(t => ({ t, src: date }));
+  const seen = new Set(own.map(t => t.id));
+  const y = Y();
+  let from = date;
+  for (let i = 0; i < TODO_CARRY_DAYS; i++) {
+    from = addDaysISO(from, -1);
+    const dd = y.days[from];
+    if (!dd || !Array.isArray(dd.todos)) continue;
+    dd.todos.forEach(t => {
+      if (!t || seen.has(t.id)) return;
+      // 미완료는 이월 / 끝냈어도 '언제' 날짜가 아직 오지 않았으면 그 날까지 보인다
+      const keep = !t.done || (isISODate(t.due) && t.due >= date);
+      if (!keep) return;
+      out.push({ t, src: from, carried: true });
+    });
+  }
+  return out;
+}
+
+/** 할 일 하나의 '언제' 표시 — 날짜면 ~12/05, 예전 글자면 그대로 */
+function dueLabel(due) {
+  if (!due) return '';
+  if (isISODate(due)) {
+    const t = todayISO();
+    if (due === t) return '오늘까지';
+    if (due === addDaysISO(t, 1)) return '내일까지';
+    return '~' + shortMD(due);
+  }
+  return String(due);
+}
+
+function todoRowHTML(it) {
+  const t = it.t;
+  const due = dueLabel(t.due);
+  return `<div class="todo ${t.done ? 'on' : ''}" data-td="${t.id}" data-src="${it.src}">
+    <button class="box" data-toggle="${t.id}" data-src="${it.src}" aria-label="완료 체크">${t.done ? '✓' : ''}</button>
+    <span class="lb" title="${esc(t.text)}${it.carried ? ' — ' + esc(shortMD(it.src)) + '에 적은 할 일' : ''}">${esc(t.text)}</span>
+    ${it.carried ? `<span class="carry" title="${esc(shortMD(it.src))}에 적었고 아직 남은 할 일">↪${esc(shortMD(it.src))}</span>` : ''}
+    ${t.due ? `<button class="when on" data-due="${t.id}" data-src="${it.src}" title="언제까지 — 눌러서 날짜 바꾸기">${esc(due)}</button>`
+      : `<button class="when" data-due="${t.id}" data-src="${it.src}" title="언제까지 할 일인지 날짜 고르기">언제</button>`}
+    <button class="del" data-del="${t.id}" data-src="${it.src}" title="삭제">✕</button>
+  </div>`;
+}
+
 function todoCardHTML(date) {
-  const d = dayOf(date);
-  const todos = (d && d.todos) || [];
-  const done = todos.filter(t => t.done).length;
+  const list = todosFor(date);
+  const done = list.filter(x => x.t.done).length;
+  const carried = list.filter(x => x.carried && !x.t.done).length;
   return `<section class="card c13" id="tdCard">
-    <div class="card-hd"><h2>✔️ 할 일</h2><span class="sub"><span class="pill navy">${done} / ${todos.length}</span></span></div>
+    <div class="card-hd"><h2>✔️ 할 일</h2><span class="sub"><span class="pill navy">${done} / ${list.length}</span></span></div>
     <div class="card-bd tight">
       <div class="todos scroll" id="tdList">
-        ${todos.map(t => `<div class="todo ${t.done ? 'on' : ''}" data-td="${t.id}">
-          <button class="box" data-toggle="${t.id}">${t.done ? '✓' : ''}</button>
-          <span class="lb">${esc(t.text)}</span>
-          ${t.due ? `<span class="when">${esc(t.due)}</span>` : ''}
-          <button class="del" data-del="${t.id}" title="삭제">✕</button>
-        </div>`).join('') || '<div class="empty">오늘 할 일을 적어 두세요</div>'}
+        ${list.map(todoRowHTML).join('') || '<div class="empty">오늘 할 일을 적어 두세요</div>'}
       </div>
+      ${carried ? `<div class="tdnote">↪ 표시는 앞선 날에 적고 아직 못 한 할 일이 오늘로 이월된 것입니다</div>` : ''}
     </div>
-    <div class="card-ft"><div class="inline-add">
+    <div class="card-ft"><div class="inline-add todoin">
       <input type="text" id="tdInput" placeholder="할 일 + Enter">
-      <input type="text" id="tdDue" placeholder="언제">
+      <button type="button" class="duebtn" id="tdDue" title="언제까지 할 일인지 날짜 고르기">언제</button>
       <button id="tdAdd">추가</button>
     </div></div>
   </section>`;
@@ -361,33 +422,74 @@ function todoCardHTML(date) {
 function wireTodos(root, date) {
   const card = root.querySelector('#tdCard');
   if (!card) return;
+  let addDue = '';                       // 추가할 때 고른 날짜
+
+  const paintDueBtn = () => {
+    const b = card.querySelector('#tdDue');
+    if (!b) return;
+    b.textContent = addDue ? dueLabel(addDue) : '언제';
+    b.classList.toggle('on', !!addDue);
+  };
+  const pickDue = () => {
+    openDatePicker({
+      value: addDue || '',
+      title: '이 할 일, 언제까지 할까요?',
+      hint: '고른 날짜까지는 체크해도 할 일 목록에 남습니다',
+      onPick: v => { addDue = v; paintDueBtn(); },
+      onClear: () => { addDue = ''; paintDueBtn(); },
+    });
+  };
+  const dueBtn = card.querySelector('#tdDue');
+  if (dueBtn) dueBtn.onclick = pickDue;
+
   const add = () => {
     const inp = card.querySelector('#tdInput');
-    const due = card.querySelector('#tdDue');
     const text = inp.value.trim();
     if (!text) return;
     const d = ensureDay(date);
-    (d.todos = d.todos || []).push({ id: uid('td'), text, due: due.value.trim(), done: false });
-    touch();
+    (d.todos = d.todos || []).push({ id: uid('td'), text, due: addDue || '', done: false });
+    addDue = '';
+    inp.value = '';
+    touch();                             // touch() 가 화면을 다시 그려 새 항목이 바로 보인다
   };
-  card.querySelector('#tdAdd').onclick = add;
-  card.querySelector('#tdInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  const addBtn = card.querySelector('#tdAdd');
+  if (addBtn) addBtn.onclick = add;
+  const inp = card.querySelector('#tdInput');
+  if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+
+  // 이월된 항목까지 원래 적은 날(src)의 기록을 고친다
+  const srcDay = el => ensureDay(el.dataset.src || date);
+  const rowOf = el => (srcDay(el).todos || []).find(x => x.id === el.dataset.toggle || x.id === el.dataset.del || x.id === el.dataset.due);
+
   onClick(card, '[data-toggle]', (e, b) => {
     e.stopPropagation();
-    const d = ensureDay(date);
-    const t = (d.todos || []).find(x => x.id === b.dataset.toggle);
-    if (t) { t.done = !t.done; touch(); }
+    const t = rowOf(b);
+    if (!t) return;
+    t.done = !t.done;
+    if (t.done) t.doneAt = todayISO(); else delete t.doneAt;
+    touch();
   });
   onClick(card, '[data-del]', (e, b) => {
     e.stopPropagation();
-    const d = ensureDay(date);
-    d.todos = (d.todos || []).filter(x => x.id !== b.dataset.del);
+    const day = srcDay(b);
+    day.todos = (day.todos || []).filter(x => x.id !== b.dataset.del);
     touch();
+  });
+  onClick(card, '[data-due]', (e, b) => {
+    e.stopPropagation();
+    const t = rowOf(b);
+    if (!t) return;
+    openDatePicker({
+      value: isISODate(t.due) ? t.due : '',
+      title: '언제까지 할까요?',
+      hint: '이 날짜까지는 체크해도 할 일 목록에 그대로 보입니다',
+      onPick: v => { t.due = v; touch(); },
+      onClear: () => { t.due = ''; touch(); },
+    });
   });
 }
 
-/* ───────── 1-4 알림장 (할 일과 같은 목록형 · 번호 매기기) ───────── */
-/** 알림장 한 줄씩 — 예전 한 칸 알림장(d.notice)은 줄 단위로 나눠 보여 준다 */
+/* ───────── 1-4 알림장 ───────── */
 function noticeItemsOf(date) {
   const d = dayOf(date);
   if (d && Array.isArray(d.noticeItems)) return d.noticeItems.map(it => ({ id: it.id, text: String(it.text || '') }));
@@ -420,7 +522,6 @@ function noticeCardHTML(date) {
   </section>`;
 }
 
-/** 알림장 항목을 저장한다 — 예전 문자열(d.notice)도 함께 맞춰 둔다 */
 function saveNotice(date, items) {
   const d = ensureDay(date);
   d.noticeItems = items
@@ -447,7 +548,6 @@ function wireNotice(root, date) {
       const arr = current();
       if (i < 0 || !arr[i]) return;
       arr[i].text = inp.value;
-      // 고치는 중에는 빈 줄도 그대로 둔다(다시 적을 수 있게). 빈 줄 정리는 추가·삭제 때.
       const d = ensureDay(date);
       d.noticeItems = arr.map(x => ({ id: x.id && !String(x.id).startsWith('legacy-') ? x.id : uid('nt'), text: String(x.text || '') }));
       d.notice = d.noticeItems.map(x => x.text).filter(Boolean).join('\n');
@@ -464,8 +564,7 @@ function wireNotice(root, date) {
     saveNotice(date, arr);
     input.value = '';
     touch();
-    const again = () => { const el = document.querySelector('#ntInput'); if (el) el.focus(); };
-    setTimeout(again, 30);
+    setTimeout(() => { const el = document.querySelector('#ntInput'); if (el) el.focus(); }, 30);
   };
   card.querySelector('#ntAdd').onclick = add;
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
@@ -488,8 +587,19 @@ function wireNotice(root, date) {
   });
 }
 
-/* ───────── 2-1 오늘 시간표 & 진도 ───────── */
+/* ───────── 2-1 오늘 시간표 & 진도 (과목 · 쪽수 · 진도 한 줄) ───────── */
+function airWarnOn(p, date) {
+  if (!p || date !== todayISO()) return false;   // 지난 날·앞날은 지금 미세먼지로 경고하지 않는다
+  const pe = String(p.subject || '').trim() === '체육';
+  return (pe || isPlaygroundPeriod(date, p.no)) && airIsBad();
+}
+function airWhy(p, date) {
+  if (String(p.subject || '').trim() === '체육') return '체육';
+  return isPlaygroundPeriod(date, p.no) ? '운동장 시간' : '체육';
+}
+
 function timetableCardHTML(date) {
+  const off = offDayOf(date);
   const ps = periodsFor(date);
   const custom = isCustomTimetable(date);
   const nowMin = nowMinutes();
@@ -497,37 +607,83 @@ function timetableCardHTML(date) {
   const rows = [];
   ps.forEach((p, i) => {
     const inNow = isToday && minutesOf(p.start) != null && minutesOf(p.end) != null && nowMin >= minutesOf(p.start) && nowMin < minutesOf(p.end);
-    if (i === 4 && ps.length >= 5) rows.push(`<div class="lunch" id="lunchRow"><i></i><span class="ltime" id="lunchText">점심 ${esc(ps[3].end || '12:10')}–${esc(p.start || '13:00')}</span><span class="alrg" id="lunchAl"></span><i></i></div>`);
-    rows.push(`<div class="period ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')} — 눌러서 필기·쪽수 적기">
+    const bad = airWarnOn(p, date);
+    const pg = isPlaygroundPeriod(date, p.no);
+    rows.push(`<div class="period p14 ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : ''} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="body">
-        <div class="sj"><span class="subj">${esc(p.subject || '과목 미정')}</span>${p.page ? `<span class="pagebadge">${esc(p.page)}</span>` : ''}</div>
-        <div class="pr${p.progress ? '' : ' pr-empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
-      </div>
-      <div class="tm">${esc(p.start || '')}~${esc(p.end || '')}</div>
+      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${pg && !bad ? '<span class="pgmark" title="운동장 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">🏃</span>' : ''}</div>
+      <div class="pg14 ${p.page ? '' : 'none'}">${p.page ? esc(p.page) : '쪽수 —'}</div>
+      <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
+      ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
+      <div class="tm14">${esc(p.start || '')}~${esc(p.end || '')}</div>
     </div>`);
+    // 점심 — 4교시와 5교시 사이 (나머지 교시와 같은 크기)
+    if (i === 3 && ps.length >= 5) {
+      const from = ps[3].end || '12:10', to = ps[4].start || '13:00';
+      rows.push(`<button class="period p14 lunch14" data-lunch="1" title="점심 — 눌러서 급식 식단 보기">
+        <div class="no">🍚</div>
+        <div class="sj14"><span class="subj14">점심</span></div>
+        <div class="pg14">${esc(from)}–${esc(to)}</div>
+        <div class="pr14 lunchbody" id="lunchMenu"><span class="lmenu">불러오는 중…</span></div>
+        <div class="go14">급식 →</div>
+      </button>`);
+    }
   });
-  const filled = ps.filter(p => p.page || p.progress).length;
+
+  // 하교 — 마지막 교시 아래 (점심과 같은 모양)
+  if (!off && ps.length) {
+    const q = app.leaveQ || quarterOf(date);
+    const c = leaveCounts(q);
+    const afterSubs = afterSubjectCounts(q);
+    const afterTip = afterSubs.length ? ` · 방과후 ${afterSubs.map(([s, n]) => `${s} ${n}`).join(', ')}` : '';
+    rows.push(`<button class="period p14 leave14" data-leave="1" title="하교 배정 — 눌러서 하교 페이지 열기${esc(afterTip)}">
+      <div class="no">🚸</div>
+      <div class="sj14"><span class="subj14">하교</span></div>
+      <div class="pg14">${q}분기</div>
+      <div class="pr14 leavecounts">
+        ${LEAVE_DESTS.map(d => `<span class="lc ${d.cls}" title="${d.ko}${d.id === 'after' && afterSubs.length ? ' — ' + afterSubs.map(([s, n]) => `${s} ${n}명`).join(' · ') : ''}">${d.ko} <b>${c[d.id] || 0}</b>명</span>`).join('')}
+      </div>
+      <div class="go14">하교 →</div>
+    </button>`);
+  }
+
+  const body = off ? offDayHTML(off, date) : `<div class="tt tt14">${rows.join('')}</div>`;
   return `<section class="card" id="ttCard">
     <div class="card-hd">
       <h2>🕘 오늘 시간표 &amp; 진도</h2>
-      <span class="sub">${custom ? '<span class="pill amber">이 날만 수정함</span>' : '기본 시간표'}</span>
-      <button class="btn sm soft ttedit" data-edittt="1">✏️ 시간표 수정</button>
+      <span class="sub">${off ? '<span class="pill coral">수업 없음</span>' : custom ? '<span class="pill amber">이 날만 수정함</span>' : '기본 시간표'}${off ? '' : playgroundHint(date)}</span>
+      ${off ? '' : '<button class="btn sm soft ttedit" data-edittt="1">✏️ 시간표 수정</button>'}
     </div>
     <div class="card-bd">
-      <div class="tt">${rows.join('') || `<div class="empty">이 요일의 기본 시간표가 없습니다 · [✏️ 시간표 수정]에서 교시를 추가하세요</div>`}</div>
-      <div class="tt-foot">
-        <span>교시를 누르면 오른쪽 수업 필기가 그 교시로 바뀝니다</span>
-        <span class="push" id="ttCount">${ps.length}교시 · ${filled}개 진도 기록</span>
-      </div>
+      ${body}
+      ${off ? '' : `<div class="tt-foot">
+        <span>교시를 누르면 오른쪽 수업 필기가 그 교시로 바뀝니다 · 점심·하교를 누르면 해당 페이지로</span>
+        <span class="push" id="ttCount">${ps.length}교시 · ${ps.filter(p => p.page || p.progress).length}개 진도 기록</span>
+      </div>`}
     </div>
   </section>`;
+}
+
+/** 발바닥 힌트 — 운동장으로 정해 둔 교시가 있으면 제목 옆에 붙인다 */
+function playgroundHint(date) {
+  const nos = playgroundNos(date);
+  if (!nos.length) return '';
+  return ` · <span class="pghint" title="운동장 사용 교시 — 미세먼지 나쁨이면 과목이 체육이 아니어도 경고가 뜹니다">🏃 운동장 ${nos.join('·')}교시</span>`;
+}
+
+function offDayHTML(off, date) {
+  const label = off.kind === 'holiday' ? '공휴일' : off.kind === 'vac' ? '방학' : '주말';
+  return `<div class="offday">
+    <div class="od-ic">${off.kind === 'holiday' ? '🎌' : off.kind === 'vac' ? '🏖' : '🌿'}</div>
+    <div class="od-t">${esc(off.ko)}</div>
+    <div class="od-s">${label}이라 시간표를 채우지 않습니다 · ${esc(shortMD(date))} 수업 없음</div>
+    <div class="od-hint">그 날 일정과 메모는 오른쪽 카드와 주간·월간에서 그대로 볼 수 있어요</div>
+  </div>`;
 }
 
 function wireTimetable(root, date) {
   const card = root.querySelector('#ttCard');
   if (!card) return;
-  // 과목 전환: 화면 전체를 다시 그리지 않고 '수업 필기' 카드만 바꾼다 (오늘 일정 재조회 없음)
   onClick(card, '.period[data-period]', (e, row) => {
     if (e.target.closest('button')) return;
     const i = Number(row.dataset.period);
@@ -538,27 +694,34 @@ function wireTimetable(root, date) {
     repaintMemo(root, date);
   });
   onClick(card, '[data-edittt]', () => openDayTimetable(date));
+  onClick(card, '[data-lunch]', () => { app.mealYM = date.slice(0, 7); app.go('meal'); });
+  onClick(card, '[data-leave]', () => { app.leaveQ = quarterOf(date); app.go('leave'); });
 }
 
-/* ✏️ 시간표 수정 — 이 날만 과목·교시 고치기 */
+/* ✏️ 시간표 수정 — 이 날만 과목·교시 고치기 (+ 운동장 사용 교시) */
 export function openDayTimetable(date) {
   const list = periodsFor(date).map(p => ({ no: p.no, start: p.start || '', end: p.end || '', subject: p.subject || '' }));
   const isCustom = isCustomTimetable(date);
+  const pgList = playgroundNos(date).slice();          // 이 날 쓰이는 운동장 교시 번호
+  let pgTouched = false;                              // 건드렸을 때만 그날 전용으로 저장
   openModal({
     title: '오늘 시간표 수정', sub: `${korDate(date)} · 이 날에만 적용됩니다`, size: 'wide', key: 'dayTT',
     body: `<div id="dttRows"></div>
       <button class="addline" id="dttAdd">+ 교시 추가</button>
-      <div class="hint" style="margin-top:8px">과목·시간을 고치면 이 날짜에만 저장됩니다(다른 날·요일 기본 시간표는 그대로). ↺ 기본으로 되돌리면 이 날 고친 내용과 그 교시 필기가 함께 지워집니다.</div>`,
+      <div class="pghintbox">🏃 <b>운동장</b>을 누른 교시는 <b>운동장 사용 교시</b>가 됩니다 — 오늘 미세먼지·초미세먼지가 ‘나쁨’ 이상이면 과목이 체육이 아니어도(예: 통합) 그 교시에 경고가 뜹니다. 요일별 기본값은 <b>설정 → 시간표</b>에서 정합니다.</div>
+      <div class="hint" style="margin-top:6px">과목·시간을 고치면 이 날짜에만 저장됩니다(다른 날·요일 기본 시간표는 그대로). ↺ 기본으로 되돌리면 이 날 고친 내용과 그 교시 필기가 함께 지워집니다.</div>`,
     footer: `${isCustom ? '<button class="btn danger" data-a="reset">↺ 기본으로 되돌리기</button>' : '<span class="small">기본 시간표를 쓰고 있습니다</span>'}
       <div class="push"><button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
       const rows = el.querySelector('#dttRows');
+      const pgOn = no => pgList.includes(Number(no));
       const draw = () => {
         rows.innerHTML = list.map((p, i) => `<div class="dttrow">
           <input type="number" value="${p.no}" data-i="${i}" data-f="no" class="ttin" style="width:52px" aria-label="교시">
           <input type="time" value="${esc(p.start)}" data-i="${i}" data-f="start" class="ttin" style="width:108px" aria-label="시작">
           <input type="time" value="${esc(p.end)}" data-i="${i}" data-f="end" class="ttin" style="width:108px" aria-label="끝">
           <input type="text" value="${esc(p.subject)}" data-i="${i}" data-f="subject" class="ttin" placeholder="과목" style="flex:1;min-width:0" aria-label="과목">
+          <button class="pgbtn ${pgOn(p.no) ? 'on' : ''}" data-pgrow="${i}" title="${pgOn(p.no) ? '운동장 사용 교시 — 누르면 해제' : '이 교시를 운동장 사용으로'}">🏃</button>
           <button class="btn sm danger" data-del="${i}" title="이 교시 지우기">✕</button>
         </div>`).join('') || '<div class="small">교시가 없습니다 · [+ 교시 추가]</div>';
         rows.querySelectorAll('.ttin').forEach(inp => {
@@ -567,7 +730,19 @@ export function openDayTimetable(date) {
             list[i][f] = f === 'no' ? Number(inp.value) : inp.value;
           };
         });
+        rows.querySelectorAll('[data-pgrow]').forEach(b => b.onclick = () => {
+          const p = list[Number(b.dataset.pgrow)];
+          if (!p) return;
+          const no = Number(p.no);
+          const at = pgList.indexOf(no);
+          if (at >= 0) pgList.splice(at, 1); else pgList.push(no);
+          pgTouched = true;
+          b.classList.toggle('on', at < 0);
+          b.title = at < 0 ? '운동장 사용 교시 — 누르면 해제' : '이 교시를 운동장 사용으로';
+        });
         rows.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+          const gone = list[Number(b.dataset.del)];
+          if (gone) { const at = pgList.indexOf(Number(gone.no)); if (at >= 0) pgList.splice(at, 1); }
           list.splice(Number(b.dataset.del), 1);
           list.forEach((p, i) => { p.no = i + 1; });
           draw();
@@ -584,6 +759,7 @@ export function openDayTimetable(date) {
       if (reset) reset.onclick = async () => {
         if (!(await confirmDlg('이 날만 고친 시간표를 기본 시간표로 되돌릴까요?<br><span class="small">이 날 적어 둔 교시별 필기도 함께 지워집니다.</span>', { ok: '되돌리기', danger: true }))) return;
         saveDay(date, { periods: null, custom: false });
+        clearDayPlayground(date);
         app.selPeriod = null;
         touch();
         close();
@@ -594,6 +770,7 @@ export function openDayTimetable(date) {
         d.periods = list.map((p, i) => ({ no: i + 1, start: p.start, end: p.end, subject: String(p.subject || '').trim() }));
         d.custom = true;
         d.updatedAt = new Date().toISOString();
+        if (pgTouched) setDayPlayground(date, pgList.filter(no => list.some(p => Number(p.no) === Number(no))));
         app.selPeriod = Math.min(app.selPeriod == null ? 0 : app.selPeriod, Math.max(0, d.periods.length - 1));
         touch();
         close();
@@ -608,18 +785,33 @@ function addMin(hhmm, n) {
   return pad2(Math.floor(t / 60)) + ':' + pad2(t % 60);
 }
 
-/* 점심 알레르기 — 급식 탭과 같은 데이터 (어떤 음식 때문인지까지) */
+/* 점심 칸 — 그날 메뉴와 알레르기 해당 학생 */
 async function paintLunch(root, date) {
-  const el = root.querySelector('#lunchAl');
-  if (!el) return;
+  const menuEl = root.querySelector('#lunchMenu');
+  if (!menuEl) return;
   let month = null;
   try { month = await loadMonth(date.slice(0, 7), { background: false }); } catch (e) { return; }
-  if (!el.isConnected || !month) return;
-  const day = month.days ? month.days[date] : null;
-  const line = lunchAllergyLine(day);
-  el.textContent = line ? `⚠ ${line}` : '';
-  el.title = line ? `급식 알레르기 — ${line}` : '';
-  el.classList.toggle('on', !!line);
+  if (!menuEl.isConnected) return;
+  const day = month && month.days ? month.days[date] : null;
+  if (!day || !Array.isArray(day.dishes) || !day.dishes.length) {
+    menuEl.innerHTML = '<span class="lmenu">식단 정보 없음</span>';
+    return;
+  }
+  const menu = day.dishes.map(d => d.name).join(' · ');
+  const hits = allergyHits(day);
+  // 알레르기별로 묶는다 — 우유: 고은우·박지안 · 땅콩: 나윤서
+  const groups = new Map();
+  hits.forEach(h => h.allergens.forEach(al => {
+    const arr = groups.get(al) || [];
+    if (!arr.includes(h.student.name)) arr.push(h.student.name);
+    groups.set(al, arr);
+  }));
+  const line = [...groups.entries()].map(([al, names]) => {
+    const head = names.slice(0, 2).join('·');
+    return `${al} ${head}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`;
+  }).join(' · ');
+  menuEl.innerHTML = `<span class="lmenu" title="${esc(menu)}">${esc(menu)}</span>
+    ${line ? `<span class="lalrg" title="알레르기 해당 학생 — ${esc(line)}">⚠ ${esc(line)}</span>` : ''}`;
 }
 
 /* ───────── 2-2 수업·생활 메모 ───────── */
@@ -645,10 +837,13 @@ function penPanelHTML(date) {
   const p = !isLegacy ? ps[sel] : null;
   const page = isLegacy ? '' : (p.page || '');
   const progress = isLegacy ? '' : (p.progress || '');
+  const subj = isLegacy ? '일지 전체' : (p.subject || `${p.no}교시`);
   return `<div class="penpanel" id="penPanel">
     <div class="prowead">
-      <span class="pwho">${isLegacy ? '📓 일지 전체' : `${esc(p.subject || p.no + '교시')} <b>${p.no}교시</b>`}</span>
-      <span class="small">${isLegacy ? 'v1.0에서 한 장으로 적어 둔 필기' : '과목은 왼쪽 시간표에서 눌러 바꿉니다'}</span>
+      <span class="pwho">${isLegacy ? (offDayOf(date) ? '📓 일지 메모' : '📓 일지 전체') : esc(subj)} ${isLegacy ? '' : `<b>${p.no}교시</b>`}</span>
+      ${isLegacy ? `<span class="small">${offDayOf(date) ? '수업 없는 날 — 한 장에 적습니다' : 'v1.0에서 한 장으로 적어 둔 필기'}</span>` : '<span class="small">왼쪽 시간표에서 과목 변경</span>'}
+      <span class="push"></span>
+      ${isLegacy ? '' : `<button class="btn sm chkadd" data-addchk="1" title="이 교시 내용으로 체크리스트 항목 만들기">＋ 체크리스트</button>`}
     </div>
     ${isLegacy
       ? `<div class="prow"><span class="lifenote">이 날은 시간표가 없어 한 장에 적습니다.</span></div>`
@@ -683,12 +878,12 @@ function lifePanelHTML(date) {
   const life = lifeNotesOf(date);
   return `<div class="lifepanel" id="lifePanel">
     <div class="liferow">
-      <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김민준 발표 적극적으로 함 — 이름이 있으면 명렬표 학생 메모에도 함께 남습니다"></textarea>
+      <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김서윤 발표 적극적으로 함 — 이름이 있으면 학생정보 메모에도 함께 남습니다"></textarea>
       <button id="lifeAdd" class="life-add">기록</button>
     </div>
     <div class="lifehead">
       <span class="blk-t">📝 ${esc(shortMD(date))} 생활 메모</span>
-      <span class="blk-sub">학생 이름이 들어가면 명렬표 메모와 연결됩니다</span>
+      <span class="blk-sub">학생 이름이 들어가면 학생정보 메모와 연결됩니다</span>
       <span class="push"></span>
       <span class="blk-cnt" id="lifeCount">${life.length}개</span>
     </div>
@@ -700,7 +895,7 @@ function lifeItemHTML(n) {
   const at = new Date(n.at);
   const stamp = isNaN(at.getTime()) ? '' : `${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
   const who = n.studentId ? (studentById(n.studentId) || {}) : null;
-  const tag = who && who.id ? `<span class="ltag" title="명렬표 ${who.num}번 ${esc(who.name)} 메모에도 남음">${who.num}번 ${esc(who.name)}</span>` : '';
+  const tag = who && who.id ? `<span class="ltag" title="학생정보 ${who.num}번 ${esc(who.name)} 메모에도 남음">${who.num}번 ${esc(who.name)}</span>` : '';
   return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span>${tag}<button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
 }
 
@@ -790,6 +985,15 @@ function wirePen(root, date) {
     toast(isLegacy ? '일지 필기를 저장했습니다' : '필기·진도를 저장했습니다', 'ok');
   };
 
+  // v1.4 — 과목 오른쪽 빈칸의 [+ 체크리스트]
+  const chk = root.querySelector('[data-addchk]');
+  if (chk) chk.onclick = () => {
+    const p = histPeriod(date, sel);
+    const subj = p && p.subject ? p.subject : '';
+    const def = `${pad2(Number(date.slice(5, 7)))}/${pad2(Number(date.slice(8, 10)))}${subj ? '-' + subj : ''}`;
+    openItemForm(null, { title: def, fromPeriod: p });
+  };
+
   const pg = root.querySelector('#pgInput');
   const pr = root.querySelector('#prInput');
   if (!pg || !pr) return;
@@ -797,16 +1001,15 @@ function wirePen(root, date) {
     const row = root.querySelector(`.period[data-period="${sel}"]`);
     if (!row) return;
     const p = periodsFor(date)[sel] || {};
-    const sj = row.querySelector('.sj');
-    let badge = sj.querySelector('.pagebadge');
-    if (p.page) {
-      if (!badge) { badge = document.createElement('span'); badge.className = 'pagebadge'; sj.appendChild(badge); }
-      badge.textContent = p.page;
-    } else if (badge) badge.remove();
-    const prEl = row.querySelector('.pr');
+    const pgEl = row.querySelector('.pg14');
+    if (pgEl) {
+      pgEl.textContent = p.page || '쪽수 —';
+      pgEl.classList.toggle('none', !p.page);
+    }
+    const prEl = row.querySelector('.pr14');
     if (prEl) {
       prEl.textContent = p.progress || '진도 미입력 · 눌러서 적기';
-      prEl.classList.toggle('pr-empty', !p.progress);
+      prEl.classList.toggle('empty', !p.progress);
     }
     row.classList.add('just');
     clearTimeout(row._t);
@@ -821,7 +1024,15 @@ function wirePen(root, date) {
   pr.addEventListener('input', () => { setPeriodField(date, sel, 'progress', pr.value.trim()); syncRow(); touch({ silent: true }); });
 }
 
-/* ───────── 생활 메모 → 명렬표 학생 메모 ───────── */
+/** 체크리스트 기본 이름에 쓸 '그 교시' 정보 */
+function histPeriod(date, sel) {
+  if (sel < 0) return null;
+  const p = periodsFor(date)[sel];
+  if (!p) return null;
+  return { subject: p.subject || '', no: p.no, page: p.page || '', progress: p.progress || '' };
+}
+
+/* ───────── 생활 메모 → 학생정보 학생 메모 ───────── */
 async function pickStudent(name, matches) {
   return new Promise(resolve => {
     let done = false;
@@ -847,7 +1058,6 @@ async function pickStudent(name, matches) {
   });
 }
 
-/** 메모 문장에서 학생 이름 찾기 */
 function findNameMatches(text) {
   const t = String(text || '');
   const out = [];
@@ -869,7 +1079,8 @@ function wireLife(root, date) {
     list.innerHTML = life.length ? life.map(n => lifeItemHTML(n).replace('class="litem"', `class="litem${n.id === newId ? ' new' : ''}"`)).join('')
       : '<div class="empty" style="font-size:12px">아직 적어 둔 생활 메모가 없습니다</div>';
     if (count) count.textContent = life.length + '개';
-    if (meta) meta.textContent = life.length + '개';    list.scrollTop = list.scrollHeight;
+    if (meta) meta.textContent = life.length + '개';
+    list.scrollTop = list.scrollHeight;
   };
   paint(null);
   list.addEventListener('click', e => {

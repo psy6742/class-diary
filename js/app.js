@@ -1,21 +1,23 @@
 /* ══════════════════════════════════════════════════════════════
-   app.js — 시작 · 머리말 · 탭 이동 (v1.3)
+   app.js — 시작 · 머리말 · 탭 이동 (v1.4)
    · renderBody()는 매번 새 루트 노드를 만들어 넣는다 →
      화면을 다시 그려도 예전 클릭 리스너가 쌓이지 않는다.
    ══════════════════════════════════════════════════════════════ */
 import * as store from './store.js';
-import { S, students, studentById } from './store.js';
-import { app, TABS } from './runtime.js';
-import { esc, korDate, todayISO, addDaysISO } from './util.js';
+import { S, students, studentById, prevClassDay, nextClassDay, upcomingClassDay } from './store.js';
+import { app, TABS, SUBPAGES } from './runtime.js';
+import { esc, korDate, todayISO } from './util.js';
 import { openModal, toast, confirmDlg, onClick } from './ui.js';
-import { renderToday } from './views/today.js';
+import { renderToday, periodStatus } from './views/today.js';
 import { renderWeekMonth } from './views/weekmonth.js';
 import { renderAttendance } from './views/attendance.js';
-import { renderRoster } from './views/roster.js';
+import { renderStudents } from './views/students.js';
 import { renderCounsel } from './views/counsel.js';
 import { renderChecklist } from './views/checklist.js';
 import { renderInfo } from './views/info.js';
 import { renderMeal } from './views/meal.js';
+import { renderLeave } from './views/leave.js';
+import { renderEvaluation } from './views/evaluation.js';
 import { openSettings } from './views/settings.js';
 import * as backup from './backup.js';
 import { seedSample, isSampleMode } from './seed.js';
@@ -25,10 +27,12 @@ const RENDERERS = {
   today: renderToday,
   weekmonth: renderWeekMonth,
   attendance: renderAttendance,
-  roster: renderRoster,
-  counsel: renderCounsel,
   checklist: renderChecklist,
+  evaluation: renderEvaluation,
+  students: renderStudents,
+  counsel: renderCounsel,
   info: renderInfo,
+  leave: renderLeave,
   meal: renderMeal,
 };
 
@@ -49,7 +53,7 @@ async function boot() {
     try { await seedSample(); } catch (e) { console.warn('샘플 생성 실패', e); }
   }
 
-  app.date = todayISO();
+  app.date = upcomingClassDay(todayISO());   // v1.4-2 — 수업 없는 날이면 가장 가까운 수업일부터
   app.attDate = todayISO();
   app.attYM = todayISO().slice(0, 7);
   app.wmDate = todayISO();
@@ -110,9 +114,9 @@ async function boot() {
     if (e.target.matches('input,textarea,select')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
     if (app.tab === 'today' && !document.querySelector('.modal-bg')) {
-      if (e.key === 'ArrowLeft') { app.date = addDaysISO(app.date, -1); app.render(); }
-      if (e.key === 'ArrowRight') { app.date = addDaysISO(app.date, 1); app.render(); }
-      if (e.key.toLowerCase() === 't') { app.date = todayISO(); app.render(); }
+      if (e.key === 'ArrowLeft') { app.date = prevClassDay(app.date); app.render(); }
+      if (e.key === 'ArrowRight') { app.date = nextClassDay(app.date); app.render(); }
+      if (e.key.toLowerCase() === 't') { app.date = upcomingClassDay(todayISO()); app.render(); }
     }
   });
 
@@ -131,7 +135,8 @@ function renderHeader() {
 
   const tabs = $('tabs');
   if (tabs) {
-    tabs.innerHTML = TABS.map(t => `<button data-tab="${t.id}" class="${app.tab === t.id ? 'on' : ''}">${t.label}</button>`).join('');
+    const active = SUBPAGES[app.tab] ? 'today' : app.tab;
+    tabs.innerHTML = TABS.map(t => `<button data-tab="${t.id}" class="${active === t.id ? 'on' : ''}">${t.label}</button>`).join('');
     tabs.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => app.go(b.dataset.tab));
   }
 
@@ -190,15 +195,15 @@ function openSearch() {
       const run = () => {
         const v = q.value.trim();
         if (!v) { box.innerHTML = '<div class="small">이름이나 낱말을 넣어 보세요.</div>'; return; }
-        const st = students().filter(s => s.name.includes(v) || String(s.note || '').includes(v) || String(s.afterSchool || '').includes(v));
+        const st = students().filter(s => s.name.includes(v) || String(s.note || '').includes(v));
         const cs = (S.years[S.year].counsel || []).filter(c => String(c.summary || '').includes(v));
         const ck = (S.years[S.year].checklists || []).filter(c => String(c.title || '').includes(v));
         box.innerHTML = `
-          ${st.length ? `<div class="small" style="margin-bottom:4px">학생 ${st.length}</div>${st.map(s => `<div class="citem" data-s="${s.id}" style="margin-bottom:5px"><div class="top"><span class="who">${esc(s.name)}</span><span class="dt">${s.num}번</span></div><div class="tx">${esc(s.note || s.afterSchool || '')}</div></div>`).join('')}` : ''}
+          ${st.length ? `<div class="small" style="margin-bottom:4px">학생 ${st.length}</div>${st.map(s => `<div class="citem" data-s="${s.id}" style="margin-bottom:5px"><div class="top"><span class="who">${esc(s.name)}</span><span class="dt">${s.num}번</span></div><div class="tx">${esc(s.note || '')}</div></div>`).join('')}` : ''}
           ${cs.length ? `<div class="small" style="margin:8px 0 4px">상담 ${cs.length}</div>${cs.map(c => `<div class="citem" data-c="${c.id}" style="margin-bottom:5px"><div class="top"><span class="who">${esc(studentById(c.studentId)?.name || '학생')}</span><span class="dt">${esc(String(c.date).slice(0, 10))}</span></div><div class="tx">${esc(String(c.summary || '').slice(0, 70))}</div></div>`).join('')}` : ''}
           ${ck.length ? `<div class="small" style="margin:8px 0 4px">체크리스트</div>${ck.map(c => `<div class="citem" data-k="${c.id}" style="margin-bottom:5px"><div class="top"><span class="who">${esc(c.title)}</span><span class="dt">${esc(c.due || '')}</span></div></div>`).join('')}` : ''}
           ${!st.length && !cs.length && !ck.length ? '<div class="small">찾는 기록이 없습니다.</div>' : ''}`;
-        box.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { app.rosterId = x.dataset.s; close(); app.go('roster'); });
+        box.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { app.rosterId = x.dataset.s; close(); app.go('students'); });
         box.querySelectorAll('[data-c]').forEach(x => x.onclick = () => { app.counselId = x.dataset.c; close(); app.go('counsel'); });
         box.querySelectorAll('[data-k]').forEach(x => x.onclick = () => { close(); app.go('checklist'); });
       };

@@ -1,9 +1,11 @@
 /* ══════════════════════════════════════════════════════════════
-   air.js — 학교 동네 미세먼지 · 초미세먼지 (v1.3)
+   air.js — 학교 동네 미세먼지 · 초미세먼지 (v1.4)
    · 흐름: 일지를 켤 때 1회 → 그 뒤 매시 정각마다 자동 갱신
    · 설정(미세먼지 탭)에서 동네 이름과 중계 주소·동네 코드를 정한다.
      중계 주소가 없으면 등원 대시보드와 같은 날씨 중계(답십리1동)를 쓴다.
      중계가 응답하지 않으면 마지막 값을, 그것도 없으면 예시 값을 보여 준다.
+   · v1.4 — 예시 값은 '예시 학급(샘플)'에서만 '나쁨'으로 보여 준다.
+     실제 내 반에서는 예시 값으로 체육·운동장 경고를 띄우지 않는다(거짓 경고 방지).
    · 값은 IndexedDB('air:<동네>')에 남겨 앱을 껐다 켜도 바로 보인다.
    ══════════════════════════════════════════════════════════════ */
 import { S } from './store.js';
@@ -28,6 +30,53 @@ export function airGrades() {
   const g25 = state.pm25 == null ? null : pm25Grade(state.pm25);
   return { pm10: g10, pm25: g25 };
 }
+
+/* 예시 학급(샘플)인가 — 예시 값·경고를 어디까지 보여 줄지 정한다 */
+function sampleMode() { return !!(S.settings && S.settings.sample); }
+/* 지금 보이는 값이 예시인가 — 화면에 '예시' 배지를 붙인다 */
+export function airIsExample() { return state.source === 'example'; }
+
+/** 경고에 써도 되는 값인가 — 실제 내 반의 예시 값으로는 경고하지 않는다 */
+function badAllowed() { return !(state.source === 'example' && !sampleMode()); }
+
+/** 미세먼지·초미세먼지 중 하나라도 '나쁨' 이상인가 — 체육·운동장 경고에 쓴다
+ *  · 실제 내 반에서 예시 값(source='example')이면 경고하지 않는다 (예시 학급에서는 보여 준다) */
+export function airIsBad() {
+  if (!badAllowed()) return false;
+  const g = airGrades();
+  return (g.pm10 && (g.pm10.cls === 'bad' || g.pm10.cls === 'worst'))
+    || (g.pm25 && (g.pm25.cls === 'bad' || g.pm25.cls === 'worst'));
+}
+/** 교시 칸 툴팁·문구에 쓸 긴 이름 — 나쁨 이상인 항목만 */
+export function airBadLabel() {
+  if (!badAllowed()) return '';
+  const g = airGrades();
+  const parts = [];
+  if (g.pm10 && (g.pm10.cls === 'bad' || g.pm10.cls === 'worst')) parts.push(`미세먼지 ${g.pm10.ko}`);
+  if (g.pm25 && (g.pm25.cls === 'bad' || g.pm25.cls === 'worst')) parts.push(`초미세먼지 ${g.pm25.ko}`);
+  return parts.join(' · ');
+}
+/** 교시 칸 배지에 쓸 짧은 문구 — 나쁨 이상인 항목만 (초미세만 나쁨일 때도 초미세로) */
+export function airBadShort() {
+  if (!badAllowed()) return '';
+  const g = airGrades();
+  const b10 = !!(g.pm10 && (g.pm10.cls === 'bad' || g.pm10.cls === 'worst'));
+  const b25 = !!(g.pm25 && (g.pm25.cls === 'bad' || g.pm25.cls === 'worst'));
+  if (!b10 && !b25) return '';
+  const very = (b10 && g.pm10.ko === '매우나쁨') || (b25 && g.pm25.ko === '매우나쁨');
+  if (b10 && b25) return `미세·초미세 ${very ? '매우나쁨' : '나쁨'}`;
+  if (b10) return `미세먼지 ${g.pm10.ko}`;
+  return `초미세 ${g.pm25.ko}`;
+}
+/** 나쁨 이상인 항목 이름 — 토스트·문구에 쓴다 */
+export function airBadNames() {
+  if (!badAllowed()) return [];
+  const g = airGrades();
+  const names = [];
+  if (g.pm10 && (g.pm10.cls === 'bad' || g.pm10.cls === 'worst')) names.push('미세먼지');
+  if (g.pm25 && (g.pm25.cls === 'bad' || g.pm25.cls === 'worst')) names.push('초미세먼지');
+  return names;
+}
 export function pm10Grade(v) {
   if (v <= 30) return { ko: '좋음', cls: 'good' };
   if (v <= 80) return { ko: '보통', cls: 'normal' };
@@ -42,11 +91,16 @@ export function pm25Grade(v) {
 }
 
 function example(region) {
-  // 중계가 응답하지 않을 때 보여 줄 예시 값 — 날짜로 정해져서 새로 고쳐도 같은 값이 나온다
+  // 예시 학급에서는 체육·운동장 경고를 보여 줄 수 있게 '나쁨' 값을 고정으로 쓴다.
+  // 실제 내 반에서는 중계가 없거나 응답하지 않아도 '나쁨'을 지어내지 않는다 — 거짓 경고가 뜨면 안 된다.
+  if (sampleMode()) {
+    return { region, pm10: 84, pm25: 41, station: (region || '답십리1동') + ' 측정소', at: nowHHMM(), source: 'example' };
+  }
+  // 날짜로 정해지는 옅은 값(좋음~보통) — 새로 고쳐도 같은 값이 나온다
   const d = new Date();
   const seed = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate();
-  const base10 = 18 + (seed * 7) % 46;
-  const base25 = 9 + (seed * 5) % 28;
+  const base10 = 18 + (seed * 7) % 46;      // 18~63
+  const base25 = 9 + (seed * 5) % 28;       // 9~36
   return { region, pm10: base10, pm25: base25, station: (region || '답십리1동') + ' 측정소', at: nowHHMM(), source: 'example' };
 }
 
@@ -135,6 +189,6 @@ export function airHTML() {
     <span class="aplace">${s.region || '동네'}</span>
     ${one('미세', s.pm10, g.pm10)}
     ${one('초미세', s.pm25, g.pm25)}
-    ${s.source === 'example' ? '<span class="aex">예시</span>' : ''}
+    ${s.source === 'example' ? `<span class="aex" title="${sampleMode() ? '예시 학급의 예시 값입니다' : '실제 미세먼지가 아닙니다 — 설정 → 미세먼지의 중계 주소와 동네 코드를 확인해 주세요'}">예시</span>` : ''}
   </div>`;
 }

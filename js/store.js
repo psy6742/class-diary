@@ -39,9 +39,11 @@ export function defaultSettings(year) {
     teacherName: '김',
     baseWorkdays: 15,
     timetable: { [year]: defaultTimetable() },
+    playground: { [year]: {} },        // v1.4-2 — 요일·교시별 운동장 사용 (예: { thu: [6] })
     holidays: { [year]: [] },
     vacations: { [year]: [] },
     calendarUrl: '',
+    semesterEnd: { [year]: `${year + 1}-02-26` },
     // v1.3 — 학교 정보(NEIS) · 급식 · 미세먼지 동네
     school: { officeCode: '', officeName: '', schoolCode: '', schoolName: '', kind: '초등학교' },
     meal: { key: '', useExample: true },
@@ -54,7 +56,8 @@ export function defaultSettings(year) {
 export function emptyYear(year) {
   return {
     year, students: [], days: {}, events: [], counsel: [], checklists: [], todos: [],
-    infos: [], checkTabs: null, updatedAt: new Date().toISOString()
+    infos: [], checkTabs: null, evals: [], leave: {}, leaveSubject: {}, leaveSubjects: {}, afterPrograms: {},
+    updatedAt: new Date().toISOString()
   };
 }
 
@@ -126,14 +129,23 @@ export async function bootStore() {
     if (!Array.isArray(S.years[y].checklists)) S.years[y].checklists = [];
     if (!Array.isArray(S.years[y].todos)) S.years[y].todos = [];
     if (!Array.isArray(S.years[y].infos)) S.years[y].infos = [];
+    if (!Array.isArray(S.years[y].evals)) S.years[y].evals = [];
+    if (!S.years[y].leave || typeof S.years[y].leave !== 'object') S.years[y].leave = {};
+    if (!S.years[y].leaveSubject || typeof S.years[y].leaveSubject !== 'object') S.years[y].leaveSubject = {};
+    if (!S.years[y].leaveSubjects || typeof S.years[y].leaveSubjects !== 'object') S.years[y].leaveSubjects = {};
+    if (!S.years[y].afterPrograms || typeof S.years[y].afterPrograms !== 'object') S.years[y].afterPrograms = {};
     if (!Array.isArray(S.years[y].checkTabs) || !S.years[y].checkTabs.length) S.years[y].checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
     (S.years[y].students || []).forEach(st => { if (!Array.isArray(st.allergies)) st.allergies = []; });
   }
   if (!S.settings.school) S.settings.school = defaultSettings(year).school;
   if (!S.settings.meal) S.settings.meal = defaultSettings(year).meal;
   if (!S.settings.air) S.settings.air = defaultSettings(year).air;
-  ['timetable', 'holidays', 'vacations'].forEach(k => {
+  ['timetable', 'holidays', 'vacations', 'playground'].forEach(k => {
     if (!S.settings[k]) S.settings[k] = {};
+  });
+  yearList.forEach(y => {
+    if (!S.settings.playground[y] || typeof S.settings.playground[y] !== 'object') S.settings.playground[y] = {};
+    if (!S.settings.timetable[y]) S.settings.timetable[y] = defaultTimetable();
   });
   if (!S.settings.backup) S.settings.backup = defaultSettings(year).backup;
   S.ready = true;
@@ -176,6 +188,7 @@ export function ensureDay(date) {
   if (!y.days[date]) {
     y.days[date] = {
       date, year: S.year, attendance: {}, docs: {}, periods: null, memo: { strokes: [], text: '' },
+      memo2: { text: '', strokes: [] },
       notice: '', todos: [], updatedAt: new Date().toISOString()
     };
   }
@@ -385,6 +398,38 @@ export function isSchoolDay(date) {
   return true;
 }
 
+/* ══════════════════════════════════════════════════════════════
+   v1.4-2 — 수업 없는 날 건너뛰기
+   주말 · 공휴일(성탄절 등) · 방학 · 자율휴업일(공휴일로 등록) · 시간표가 빈 날
+   ══════════════════════════════════════════════════════════════ */
+export function hasClasses(date) {
+  return isSchoolDay(date) && periodsFor(date).length > 0;
+}
+/** dir 만큼 움직여 가장 가까운 수업일 (없으면 그대로) */
+export function stepClassDay(date, dir, limit = 200) {
+  let d = date;
+  for (let i = 0; i < limit; i++) {
+    d = addDaysISO(d, dir);
+    if (hasClasses(d)) return d;
+  }
+  return date;
+}
+export const prevClassDay = date => stepClassDay(date, -1);
+export const nextClassDay = date => stepClassDay(date, 1);
+/** 오늘처럼 '지금 열 날' — 수업일이면 그대로, 아니면 앞으로 가장 가까운 수업일(없으면 뒤로) */
+export function upcomingClassDay(date, limit = 120) {
+  if (hasClasses(date)) return date;
+  for (let i = 1; i <= limit; i++) {
+    const n = addDaysISO(date, i);
+    if (hasClasses(n)) return n;
+  }
+  for (let i = 1; i <= limit; i++) {
+    const p = addDaysISO(date, -i);
+    if (hasClasses(p)) return p;
+  }
+  return date;
+}
+
 /* ───────── 저장 ───────── */
 const pending = new Map();
 let flushTimer = null;
@@ -427,6 +472,11 @@ export function createYear(year, copyFrom) {
   } else if (!S.settings.timetable[year]) {
     S.settings.timetable[year] = defaultTimetable();
   }
+  if (copyFrom && S.settings.playground && S.settings.playground[copyFrom]) {
+    S.settings.playground[year] = JSON.parse(JSON.stringify(S.settings.playground[copyFrom]));
+  } else if (!S.settings.playground[year]) {
+    S.settings.playground[year] = {};
+  }
   if (!S.settings.holidays[year]) S.settings.holidays[year] = [];
   if (!S.settings.vacations[year]) S.settings.vacations[year] = [];
   scheduleWrite('year:' + year, S.years[year]);
@@ -451,6 +501,7 @@ export function deleteYear(year) {
   S.settings.years = S.settings.years.filter(y => y !== year);
   delete S.years[year];
   delete S.settings.timetable[year];
+  delete S.settings.playground[year];
   delete S.settings.holidays[year];
   delete S.settings.vacations[year];
   if (S.year === year) S.year = S.settings.years[S.settings.years.length - 1];
@@ -604,4 +655,344 @@ export function addInfo(data) {
 }
 export function removeInfo(id) {
   Y().infos = (Y().infos || []).filter(x => x.id !== id);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 하교 배정 (분기별)
+   ══════════════════════════════════════════════════════════════ */
+export const LEAVE_DESTS = [
+  { id: 'gate', ko: '정문', cls: 'gate', icon: '🚪' },
+  { id: 'care', ko: '돌봄교실', cls: 'care', icon: '🏫' },
+  { id: 'neul', ko: '늘봄교실', cls: 'neul', icon: '🌤' },
+  { id: 'after', ko: '방과후교실', cls: 'after', icon: '🎒' },
+];
+export const QUARTERS = [
+  { q: 1, label: '1분기', range: '3월 – 5월' },
+  { q: 2, label: '2분기', range: '6월 – 8월' },
+  { q: 3, label: '3분기', range: '9월 – 11월' },
+  { q: 4, label: '4분기', range: '12월 – 2월' },
+];
+export function quarterOf(date) {
+  const m = Number(String(date || todayISO()).slice(5, 7));
+  if (m >= 3 && m <= 5) return 1;
+  if (m >= 6 && m <= 8) return 2;
+  if (m >= 9 && m <= 11) return 3;
+  return 4;
+}
+export function leaveFor(q) {
+  const y = Y();
+  y.leave = y.leave || {};
+  return y.leave[String(q)] || {};
+}
+export function leaveOf(studentId, q) {
+  return leaveFor(q)[studentId] || 'gate';
+}
+export function setLeave(studentId, dest, q) {
+  const y = Y();
+  y.leave = y.leave || {};
+  const key = String(q);
+  if (!y.leave[key]) y.leave[key] = {};
+  if (dest === 'gate') delete y.leave[key][studentId];   // 기본값은 저장하지 않는다
+  else y.leave[key][studentId] = dest;
+  y.updatedAt = new Date().toISOString();
+  return dest;
+}
+export function leaveCounts(q) {
+  const out = { gate: 0, care: 0, neul: 0, after: 0, total: 0 };
+  (Y().students || []).forEach(s => {
+    const d = leaveOf(s.id, q);
+    out[d] = (out[d] || 0) + 1;
+    out.total++;
+  });
+  return out;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 그 날 메모 (월간·주간 오른쪽 칸 · 손글씨 + 글)
+   ══════════════════════════════════════════════════════════════ */
+export function dayMemoOf(date) {
+  const d = ensureDay(date);
+  if (!d.memo2 || typeof d.memo2 !== 'object') d.memo2 = { text: '', strokes: [] };
+  if (!Array.isArray(d.memo2.strokes)) d.memo2.strokes = [];
+  if (typeof d.memo2.text !== 'string') d.memo2.text = '';
+  return d.memo2;
+}
+export function setDayMemoText(date, text) {
+  const m = dayMemoOf(date);
+  m.text = String(text || '');
+  ensureDay(date).updatedAt = new Date().toISOString();
+  return m;
+}
+export function setDayMemoStrokes(date, strokes) {
+  const m = dayMemoOf(date);
+  m.strokes = Array.isArray(strokes) ? strokes : [];
+  ensureDay(date).updatedAt = new Date().toISOString();
+  return m;
+}
+export function dayMemoHas(date) {
+  const d = dayOf(date);
+  const m = d && d.memo2;
+  return !!(m && ((m.text || '').trim() || (m.strokes || []).length));
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 평가 (단원평가 · 수행평가)
+   ══════════════════════════════════════════════════════════════ */
+export const EVAL_SUBJECTS = ['국어', '수학', '사회', '과학', '영어', '도덕', '실과', '음악', '미술', '체육', '창체'];
+export const EVAL_LEVELS = [
+  { id: 'very', mark: '◎', ko: '매우잘함' },
+  { id: 'well', mark: '○', ko: '잘함' },
+  { id: 'normal', mark: '△', ko: '보통' },
+  { id: 'effort', mark: '×', ko: '노력요함' },
+];
+export function evals() { return (Y().evals || []); }
+export function evalOf(id) { return evals().find(e => e.id === id) || null; }
+export function evalLevelOf(e, studentId) {
+  const v = (e.students || {})[studentId];
+  return v && EVAL_LEVELS.some(l => l.id === v.level) ? v.level : '';
+}
+export function evalScoreOf(e, studentId) {
+  const v = (e.students || {})[studentId];
+  return v && v.score != null ? String(v.score) : '';
+}
+export function setEvalLevel(e, studentId, level) {
+  e.students = e.students || {};
+  const prev = e.students[studentId] || {};
+  if (!level) delete prev.level;
+  else prev.level = level;
+  e.students[studentId] = prev;
+  Y().updatedAt = new Date().toISOString();
+}
+export function setEvalScore(e, studentId, score) {
+  e.students = e.students || {};
+  const prev = e.students[studentId] || {};
+  prev.score = score === '' ? null : score;
+  e.students[studentId] = prev;
+  Y().updatedAt = new Date().toISOString();
+}
+/** 달성률 통계 — ◎○△× 인원, 점수 합·평균·달성률 */
+export function evalStats(e) {
+  const list = students();
+  const cnt = { very: 0, well: 0, normal: 0, effort: 0, none: 0 };
+  let sum = 0, scored = 0;
+  list.forEach(s => {
+    const lv = evalLevelOf(e, s.id);
+    if (lv) cnt[lv]++; else cnt.none++;
+    const sc = Number(evalScoreOf(e, s.id));
+    if (evalScoreOf(e, s.id) !== '' && isFinite(sc)) { sum += sc; scored++; }
+  });
+  const marked = list.length - cnt.none;
+  const pct = marked ? Math.round(((cnt.very + cnt.well * 0.75 + cnt.normal * 0.5) / marked) * 1000) / 10 : 0;
+  const avg = scored ? Math.round(sum / scored * 10) / 10 : 0;
+  return { cnt, marked, total: list.length, pct, sum, scored, avg };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 학기말까지 남은 수업시수
+   ══════════════════════════════════════════════════════════════ */
+export function semesterEndOf(year) {
+  const se = S.settings.semesterEnd || {};
+  return se[year] || `${Number(year) + 1}-02-26`;
+}
+/** 내일부터 학기말까지 — 수업일수와 과목별 시간표 기준 시수 */
+export function remainingHours(fromISO) {
+  const from = fromISO || addDaysISO(todayISO(), 1);
+  const to = semesterEndOf(S.year);
+  const tt = (S.settings.timetable && S.settings.timetable[S.year]) || {};
+  const by = new Map();
+  let days = 0, total = 0;
+  for (let d = from; d <= to; d = addDaysISO(d, 1)) {
+    if (!isSchoolDay(d)) continue;
+    days++;
+    const ps = tt[wdKey(d)] || [];
+    ps.forEach(p => {
+      const subj = String(p.subject || '').trim() || '미정';
+      by.set(subj, (by.get(subj) || 0) + 1);
+      total++;
+    });
+  }
+  const bySubject = [...by.entries()].map(([subject, n]) => ({ subject, n }))
+    .sort((a, b) => b.n - a.n || a.subject.localeCompare(b.subject));
+  return { from, to, days, total, bySubject };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4 — 주간학습계획 채우기 · 학사일정 파일 반영
+   ══════════════════════════════════════════════════════════════ */
+/** 주간학습계획 → 그 주 월~금의 시간표·진도·쪽수 */
+export function applyWeekPlan(days, plan) {
+  let n = 0;
+  days.forEach(d => {
+    const row = plan[d];
+    if (!Array.isArray(row) || !row.length) return;
+    const base = periodsFor(d);
+    const merged = row.map((p, i) => ({
+      no: p.no || i + 1,
+      start: p.start || (base[i] && base[i].start) || '',
+      end: p.end || (base[i] && base[i].end) || '',
+      subject: String(p.subject || (base[i] && base[i].subject) || '').trim(),
+      page: String(p.page || '').trim(),
+      progress: String(p.progress || '').trim(),
+      strokes: (base[i] && base[i].strokes) || [],
+    }));
+    const day = ensureDay(d);
+    day.periods = merged;
+    day.custom = true;
+    day.updatedAt = new Date().toISOString();
+    n++;
+  });
+  return n;
+}
+/** 학사일정 파일에서 읽은 줄 → 학급일지 일정 (같은 날 같은 이름은 건너뛴다) */
+export function addScheduleItems(items) {
+  let added = 0, skipped = 0;
+  (items || []).forEach(it => {
+    const date = String(it.date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !it.title) { skipped++; return; }
+    const dup = (Y().events || []).some(e => e.date === date && e.title === it.title);
+    if (dup) { skipped++; return; }
+    addEvent({ date, title: String(it.title).trim(), kind: it.kind || 'school', time: it.time || '', desc: it.desc || '학사일정 파일에서 가져옴' });
+    added++;
+  });
+  return { added, skipped };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4-2 — 운동장 사용 스케줄 (요일·교시)
+   · 저학년은 '체육' 교과 대신 '통합' 안의 체육 차시로 운동장을 쓴다.
+   · 요일·교시를 운동장 시간으로 정해 두면, 과목 이름과 상관없이
+     미세먼지 '나쁨' 이상일 때 체육과 똑같은 경고가 뜬다.
+   ══════════════════════════════════════════════════════════════ */
+export function playgroundBase(year) {
+  if (!S.settings.playground) S.settings.playground = {};
+  const y = Number(year || S.year);
+  if (!S.settings.playground[y] || typeof S.settings.playground[y] !== 'object') S.settings.playground[y] = {};
+  return S.settings.playground[y];
+}
+/** 요일 기본값 — 교시 번호 배열 */
+export function setPlaygroundBase(wd, nos) {
+  const base = playgroundBase();
+  const clean = [...new Set((nos || []).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
+  if (clean.length) base[wd] = clean;
+  else delete base[wd];
+  return clean;
+}
+/** 그 날 운동장 교시 — 그날 직접 정한 것이 있으면 그것, 없으면 요일 기본값 */
+export function playgroundNos(date) {
+  const d = dayOf(date);
+  if (d && Array.isArray(d.playground)) return d.playground.map(Number);
+  const base = playgroundBase();
+  return (base[wdKey(date)] || []).map(Number);
+}
+export function isPlaygroundPeriod(date, no) {
+  return playgroundNos(date).includes(Number(no));
+}
+export function setDayPlayground(date, nos) {
+  const d = ensureDay(date);
+  d.playground = [...new Set((nos || []).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
+  d.updatedAt = new Date().toISOString();
+  return d.playground;
+}
+export function clearDayPlayground(date) {
+  const d = dayOf(date);
+  if (!d) return;
+  delete d.playground;
+  d.updatedAt = new Date().toISOString();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4-2 — 하교 · 방과후교실 과목
+   v1.4-3 — 하루 2과목(여러 과목) + 과목별 교실·수업시간·강사님 안내
+   ══════════════════════════════════════════════════════════════ */
+export const AFTER_SUBJECTS = ['영어', '주산암산', '로봇과학', '미술', '바이올린', '코딩', '요리', '독서논술', '축구', '피아노'];
+
+/** 방과후 과목별 기본 안내 — 한 번도 고치지 않았어도 예시로 보이는 값 (v1.4-3) */
+export const AFTER_PROGRAMS_DEFAULT = {
+  '영어': { room: '본관 2층 어학실', time: '14:10~15:00', teacher: '김선생님' },
+  '주산암산': { room: '본관 3층 3-1교실', time: '14:10~15:00', teacher: '이선생님' },
+  '로봇과학': { room: '별관 3층 과학실', time: '14:10~15:00', teacher: '박선생님' },
+  '미술': { room: '별관 2층 미술실', time: '15:10~16:00', teacher: '최선생님' },
+  '바이올린': { room: '음악실', time: '15:10~16:00', teacher: '정선생님' },
+  '코딩': { room: '본관 4층 컴퓨터실', time: '15:10~16:00', teacher: '한선생님' },
+  '요리': { room: '가사실', time: '15:10~16:00', teacher: '오선생님' },
+  '독서논술': { room: '도서관', time: '14:10~15:00', teacher: '윤선생님' },
+  '축구': { room: '운동장', time: '15:10~16:00', teacher: '강선생님' },
+  '피아노': { room: '음악실 2', time: '16:10~17:00', teacher: '서선생님' },
+};
+
+/** 과목별 안내 — 기본값 위에 저장된 값을 덮어 [{ name, room, time, teacher }] */
+export function afterProgramList() {
+  const y = Y();
+  y.afterPrograms = y.afterPrograms || {};
+  const names = [...AFTER_SUBJECTS];
+  Object.keys(y.afterPrograms).forEach(n => { if (!names.includes(n)) names.push(n); });
+  return names.map(n => {
+    const base = AFTER_PROGRAMS_DEFAULT[n] || { room: '', time: '', teacher: '' };
+    const mine = y.afterPrograms[n] || {};
+    return {
+      name: n,
+      room: mine.room != null ? mine.room : base.room,
+      time: mine.time != null ? mine.time : base.time,
+      teacher: mine.teacher != null ? mine.teacher : base.teacher,
+    };
+  });
+}
+export function afterProgramOf(name) {
+  return afterProgramList().find(p => p.name === name) || { name: String(name || ''), room: '', time: '', teacher: '' };
+}
+export function setAfterProgram(name, info) {
+  const n = String(name || '').trim();
+  if (!n) return;
+  const y = Y();
+  y.afterPrograms = y.afterPrograms || {};
+  const cur = y.afterPrograms[n] || {};
+  y.afterPrograms[n] = {
+    room: info.room != null ? String(info.room).trim() : (cur.room || ''),
+    time: info.time != null ? String(info.time).trim() : (cur.time || ''),
+    teacher: info.teacher != null ? String(info.teacher).trim() : (cur.teacher || ''),
+  };
+  y.updatedAt = new Date().toISOString();
+  return y.afterPrograms[n];
+}
+
+/** 한 학생의 방과후 과목들 (1~2과목 이상) */
+export function leaveSubjectsOf(studentId, q) {
+  const y = Y();
+  const arr = ((y.leaveSubjects || {})[String(q)] || {})[studentId];
+  if (Array.isArray(arr)) return arr.filter(Boolean);
+  const old = (y.leaveSubject || {})[String(q)] || {};   // v1.4-2의 한 과목 저장값
+  return old[studentId] ? [old[studentId]] : [];
+}
+export function setLeaveSubjects(studentId, subjects, q) {
+  const y = Y();
+  y.leaveSubjects = y.leaveSubjects || {};
+  const k = String(q);
+  if (!y.leaveSubjects[k]) y.leaveSubjects[k] = {};
+  const arr = [...new Set((Array.isArray(subjects) ? subjects : [subjects]).map(s => String(s || '').trim()).filter(Boolean))];
+  if (arr.length) y.leaveSubjects[k][studentId] = arr;
+  else delete y.leaveSubjects[k][studentId];
+  if (y.leaveSubject && y.leaveSubject[k]) delete y.leaveSubject[k][studentId];
+  y.updatedAt = new Date().toISOString();
+  return arr;
+}
+export function leaveSubjectOf(studentId, q) {
+  return leaveSubjectsOf(studentId, q)[0] || '';
+}
+export function setLeaveSubject(studentId, subject, q) {
+  const v = String(subject || '').trim();
+  return setLeaveSubjects(studentId, v ? [v] : [], q);
+}
+/** 방과후교실 학생들의 과목별 인원 — [['영어', 2], …] (한 학생이 2과목이면 둘 다 센다) */
+export function afterSubjectCounts(q) {
+  const out = new Map();
+  (Y().students || []).forEach(s => {
+    if (leaveOf(s.id, q) !== 'after') return;
+    const subs = leaveSubjectsOf(s.id, q);
+    if (!subs.length) { out.set('과목 미정', (out.get('과목 미정') || 0) + 1); return; }
+    subs.forEach(sub => out.set(sub, (out.get(sub) || 0) + 1));
+  });
+  return [...out.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+}
+export function afterSubjectText(q) {
+  return afterSubjectCounts(q).map(([s, n]) => `${s} ${n}`).join(' · ');
 }

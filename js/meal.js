@@ -1,12 +1,16 @@
 /* ══════════════════════════════════════════════════════════════
    meal.js — 급식 (NEIS 교육정보 개방 포털 mealServiceDietInfo)
    · 구조는 실제 API(NEIS)에 맞추고, 키가 없으면 '예시 식단'을 만든다.
+   · v1.4 — 나이스는 설정에 넣은 날씨 Worker 의 /neis 중계를 거쳐 부른다.
+     (중계가 없거나 응답하지 않으면 나이스로 직접 부른다 — 나이스는 CORS 를 열어 둔다)
+   · v1.4 — `SD_SCH_ID` → `SD_SCHUL_CODE`, `MLSV_YMD_TO` → `MLSV_FROM_YMD`·`MLSV_TO_YMD` 수정
    · 받아 온 달은 IndexedDB('meal:<교육청>:<학교>:<YYYY-MM>')에 남겨
      달이 지나도 지워지지 않는다 (◀ ▶로 언제든 다시 본다).
    ══════════════════════════════════════════════════════════════ */
 import { S, students, studentAllergies, allergenOf } from './store.js';
 import { dbGet, dbSet } from './db.js';
 import { ALLERGENS } from './store.js';
+import { DEFAULT_AIR_PROXY } from './air.js';
 import { monthDays, isWeekend, pad2 } from './util.js';
 
 const NEIS = 'https://open.neis.go.kr/hub';
@@ -25,9 +29,16 @@ function cacheKey(ym) {
   return `meal:${s.officeCode || '-'}:${s.schoolCode || '-'}:${ym}`;
 }
 
-/* ───────── NEIS 호출 (구조 반영) ───────── */
-function neisUrl(path, params) {
-  const u = new URL(`${NEIS}/${path}`);
+/* ───────── 나이스 호출 (구조 반영 · v1.4 /neis 중계) ───────── */
+/** 나이스 중계 주소 — 설정 → 미세먼지의 날씨 Worker 주소(비우면 등원 대시보드와 같은 Worker) */
+export function neisProxyBase() {
+  const a = S.settings.air || {};
+  return String(a.url || DEFAULT_AIR_PROXY).trim().replace(/\/+$/, '');
+}
+
+function neisQuery(path, params, viaProxy) {
+  const u = viaProxy ? new URL(`${neisProxyBase()}/neis`) : new URL(`${NEIS}/${path}`);
+  if (viaProxy) u.searchParams.set('path', path);
   u.searchParams.set('Type', 'json');
   u.searchParams.set('pIndex', '1');
   u.searchParams.set('pSize', '100');
@@ -37,15 +48,59 @@ function neisUrl(path, params) {
   return u.toString();
 }
 
+/** 나이스가 돌려준 오류(RESULT)를 사람이 읽을 문장으로 */
+function neisErrorOf(j) {
+  const r = j && j.RESULT;
+  if (!r) return '';
+  const msg = String(r.MESSAGE || '').trim();
+  if (r.CODE === 'INFO-200') return '해당하는 자료가 없습니다';
+  if (r.CODE === 'ERROR-290') return '나이스 인증키가 올바르지 않습니다';
+  if (/인증키/.test(msg)) return '나이스 인증키를 확인해 주세요 — ' + msg;
+  return msg || `나이스 오류 ${r.CODE}`;
+}
+
+/** 나이스 한 번 부르기 — 중계(/neis) → 안 되면 나이스 직접 */
+async function neisGet(path, params) {
+  const tried = [];
+  for (const viaProxy of [true, false]) {
+    if (viaProxy && !neisProxyBase()) continue;
+    try {
+      const res = await fetch(neisQuery(path, params, viaProxy), { cache: 'no-store' });
+      let j = null;
+      try { j = await res.json(); } catch (e) { j = null; }
+      // 옛 Worker(중계 없음)는 /neis 로 와도 날씨 JSON 을 돌려준다
+      if (!j || j.source === 'naver') { tried.push(viaProxy ? '중계(/neis) 없음' : '나이스 응답 형식 오류'); continue; }
+      if (!j[path]) {
+        if (j.RESULT && j.RESULT.CODE !== 'INFO-000') return { ok: false, error: neisErrorOf(j), rows: [] };
+        tried.push(viaProxy ? '중계 응답에 나이스 자료 없음' : '나이스 자료 없음');
+        continue;
+      }
+      return { ok: true, json: j };
+    } catch (e) {
+      tried.push((viaProxy ? '중계: ' : '나이스: ') + (e.message || e));
+    }
+  }
+  return { ok: false, error: tried.join(' / ') || '나이스에 연결하지 못했습니다', rows: [] };
+}
+
 /** 학교 검색 — 교육청 코드 + 학교명 */
 export async function searchSchool(name, officeCode) {
   const key = String((S.settings.meal && S.settings.meal.key) || '').trim();
-  if (!key) return { ok: false, error: 'NEIS 인증키가 없습니다', rows: [] };
   try {
-    const res = await fetch(neisUrl('schoolInfo', { ATPT_OFCDC_SC_CODE: officeCode, SCHUL_NM: name }), { cache: 'no-store' });
-    const j = await res.json();
-    const row = j.schoolInfo && j.schoolInfo[1] && j.schoolInfo[1].row;
-    return { ok: !!row, rows: (row || []).map(r => ({ officeCode: r.ATPT_OFCDC_SC_CODE, officeName: r.ATPT_OFCDC_SC_NM, schoolCode: r.SD_SCHUL_CODE, schoolName: r.SCHUL_NM, kind: r.SCHUL_KND_SC_NM, address: r.ORG_RDNMA })) };
+    const r = await neisGet('schoolInfo', { ATPT_OFCDC_SC_CODE: officeCode, SCHUL_NM: name });
+    if (!r.ok) {
+      const e = r.error === '해당하는 자료가 없습니다' && !key ? 'NEIS 인증키가 없습니다' : r.error;
+      return { ok: false, error: e, rows: [] };
+    }
+    const row = r.json.schoolInfo && r.json.schoolInfo[1] && r.json.schoolInfo[1].row;
+    return {
+      ok: !!row,
+      error: row ? '' : '학교를 찾지 못했습니다',
+      rows: (row || []).map(x => ({
+        officeCode: x.ATPT_OFCDC_SC_CODE, officeName: x.ATPT_OFCDC_SC_NM,
+        schoolCode: x.SD_SCHUL_CODE, schoolName: x.SCHUL_NM, kind: x.SCHUL_KND_SC_NM, address: x.ORG_RDNMA,
+      })),
+    };
   } catch (e) {
     return { ok: false, error: e.message, rows: [] };
   }
@@ -57,23 +112,31 @@ export async function fetchMonth(ym) {
   const s = S.settings.school;
   const [y, m] = ym.split('-').map(Number);
   const last = new Date(y, m, 0).getDate();
-  const key = String((S.settings.meal && S.settings.meal.key) || '').trim();
-  if (!key) return { ok: false, error: 'NEIS 인증키가 없습니다' };
   try {
-    const res = await fetch(neisUrl('mealServiceDietInfo', {
-      ATPT_OFCDC_SC_CODE: s.officeCode, SD_SCH_ID: s.schoolCode,
-      MLSV_YMD: `${ym.replace('-', '')}01`, MLSV_YMD_TO: `${ym.replace('-', '')}${pad2(last)}`,
-    }), { cache: 'no-store' });
-    const j = await res.json();
+    const r = await neisGet('mealServiceDietInfo', {
+      ATPT_OFCDC_SC_CODE: s.officeCode,
+      SD_SCHUL_CODE: s.schoolCode,                        // v1.4 — SD_SCH_ID 오타 수정
+      MLSV_FROM_YMD: `${ym.replace('-', '')}01`,           // v1.4 — 시작·끝 날짜 파라미터
+      MLSV_TO_YMD: `${ym.replace('-', '')}${pad2(last)}`,
+    });
+    if (!r.ok) return { ok: false, error: r.error };
+    const j = r.json;
     const rows = (j.mealServiceDietInfo && j.mealServiceDietInfo[1] && j.mealServiceDietInfo[1].row) || [];
     if (!rows.length) return { ok: false, error: '급식 정보가 없습니다' };
     const days = {};
-    rows.forEach(r => {
-      const date = `${String(r.MLSV_YMD).slice(0, 4)}-${String(r.MLSV_YMD).slice(4, 6)}-${String(r.MLSV_YMD).slice(6, 8)}`;
-      const kind = r.MMEAL_SC_NM || '중식';
+    rows.forEach(row => {
+      const date = `${String(row.MLSV_YMD).slice(0, 4)}-${String(row.MLSV_YMD).slice(4, 6)}-${String(row.MLSV_YMD).slice(6, 8)}`;
+      const kind = row.MMEAL_SC_NM || '중식';
       if (kind !== '중식') return;
-      days[date] = { dishes: parseDishes(r.DDISH_NM), cal: String(r.CAL_INFO || '').replace(/\s+/g, ' ').trim(), kind, origin: r.ORPLC_INFO, nutrition: String(r.NTR_INFO || '').split(' ').slice(0, 6).join(' ') };
+      days[date] = {
+        dishes: parseDishes(row.DDISH_NM),
+        cal: String(row.CAL_INFO || '').replace(/\s+/g, ' ').trim(),
+        kind,
+        origin: row.ORPLC_INFO,
+        nutrition: String(row.NTR_INFO || '').split(' ').slice(0, 6).join(' '),
+      };
     });
+    if (!Object.keys(days).length) return { ok: false, error: '급식 정보가 없습니다' };
     return { ok: true, ym, days, source: 'neis' };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -83,6 +146,7 @@ export async function fetchMonth(ym) {
 /** "콩나물국(5.6)<br/>제육볶음(10)" → [{name, codes:[5,6]}] */
 export function parseDishes(raw) {
   return String(raw || '').replace(/<br\s*\/?>/gi, '\n').split(/\n|,/).map(s => s.trim()).filter(Boolean).map(s => {
+    s = s.replace(/^[`'"·•\s]+/, '').trim();          // 나이스는 메뉴 앞에 ` 를 붙여 준다
     const codes = [];
     const m = s.match(/\(([\d.\s]+)\)\s*$/);
     let name = s;
@@ -132,7 +196,8 @@ export async function loadMonth(ym, opts = {}) {
   }
   let cached = null;
   try { cached = await dbGet(cacheKey(ym)); } catch (e) { cached = null; }
-  const useExample = !schoolConfigured() || !(S.settings.meal && S.settings.meal.key) || (S.settings.meal && S.settings.meal.useExample);
+  // v1.4 — 학교가 등록되고 '예시 식단'을 켜지 않았으면 실제 나이스로 부른다 (키는 있어도 없어도)
+  const useExample = !schoolConfigured() || !!(S.settings.meal && S.settings.meal.useExample);
 
   if (opts.force && !useExample) {
     const r = await fetchMonth(ym);
@@ -192,7 +257,7 @@ function matchStudent(s, dishes) {
   if (!al.length) return null;
   const pairs = [], allergens = [];
   al.forEach(a => {
-    // 명렬표에 적어 둔 그대로(예: '계란')를 보여 준다 — 번호로 적었으면 공식 이름
+    // 학생정보에 적어 둔 그대로(예: '계란')를 보여 준다 — 번호로 적었으면 공식 이름
     const raw = (s.allergies || []).find(v => { const o = allergenOf(v); return o && o.code === a.code; });
     const label = raw && !/^\d+$/.test(String(raw)) ? String(raw) : a.name;
     let hit = false;

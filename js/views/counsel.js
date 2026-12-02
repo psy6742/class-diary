@@ -83,7 +83,7 @@ function detailCard(id) {
     <div class="card-bd">
       <div class="row" style="gap:5px;margin-bottom:4px">
         <button class="btn sm soft" data-edit="${c.id}">✏️ 수정</button>
-        ${s ? `<button class="btn sm soft" data-openstu="${s.id}">명렬표에서 보기</button>` : ''}
+        ${s ? `<button class="btn sm soft" data-openstu="${s.id}">학생정보에서 보기</button>` : ''}
         <button class="btn sm danger" style="margin-left:auto" data-del="${c.id}">삭제</button>
       </div>
       <div class="sec-t2">📝 상담 내용</div>
@@ -128,7 +128,7 @@ function wire(root) {
     app.counselId = null;
     touch(); toast('상담 기록을 지웠습니다');
   });
-  onClick(root, '[data-openstu]', (e, b) => { app.rosterId = b.dataset.openstu; app.go('roster'); });
+  onClick(root, '[data-openstu]', (e, b) => { app.rosterId = b.dataset.openstu; app.go('students'); });
   onClick(root, '[data-fu]', (e, b) => {
     const c = records().find(x => x.id === app.counselId);
     if (!c) return;

@@ -17,6 +17,7 @@ export class PenPad {
     this.penOnly = !!opts.penOnly;
     this.onChange = opts.onChange || (() => { });
     this.minWidth = opts.minWidth || 900;   // 획 굵기 기준 판 너비
+    this.minStrokePx = opts.minStrokePx || 1;  // 작은 판(썸네일)에서도 보이게 하는 최소 굵기
     this.drawing = false;
     this.last = null;
     this.erase = null;      // 지우개로 긁는 좌표들
@@ -132,7 +133,7 @@ export class PenPad {
   _style(ctx, stroke) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const w = Math.max(1, stroke.w * this.canvas.width);
+    const w = Math.max(this.minStrokePx, stroke.w * this.canvas.width);
     if (stroke.tool === 'highlighter') {
       ctx.globalAlpha = 0.32;
       ctx.lineWidth = w * 2.1;
@@ -148,7 +149,7 @@ export class PenPad {
     const ctx = this.ctx;
     this._style(ctx, stroke);
     const x = p[0] * this.canvas.width, y = p[1] * this.canvas.height;
-    const w = Math.max(1, stroke.w * this.canvas.width) * (stroke.tool === 'highlighter' ? 2.1 : 1);
+    const w = Math.max(this.minStrokePx, stroke.w * this.canvas.width) * (stroke.tool === 'highlighter' ? 2.1 : 1);
     ctx.beginPath();
     ctx.arc(x, y, w / 2, 0, Math.PI * 2);
     ctx.fillStyle = stroke.color;
@@ -175,7 +176,7 @@ export class PenPad {
       this._style(ctx, s);
       if (s.points.length === 1) {
         const p = s.points[0];
-        const w = Math.max(1, s.w * this.canvas.width) * (s.tool === 'highlighter' ? 2.1 : 1);
+        const w = Math.max(this.minStrokePx, s.w * this.canvas.width) * (s.tool === 'highlighter' ? 2.1 : 1);
         ctx.beginPath();
         ctx.arc(p[0] * this.canvas.width, p[1] * this.canvas.height, w / 2, 0, Math.PI * 2);
         ctx.fillStyle = s.color;

@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   views/meal.js — ⑧ 급식 (v1.3)
+   views/meal.js — ⑧ 급식
    · 오른쪽 사이드 패널을 없애고 **달력이 화면 가로 전체(1140px)**
    · 위에 한 줄 요약 바(알레르기 학생 칩 + 범례)
    · 칸 안은 메뉴를 작은 칩으로 붙이지 않고 **1줄 1메뉴 세로 줄글(12px)**
@@ -21,7 +21,8 @@ export function renderMeal(root) {
   const view = app.mealView === 'list' ? 'list' : 'cal';
   root.innerHTML = `
     <div class="view v13meal">
-      <div class="daybar">
+      <div class="daybar mealbar">
+        <button class="backbtn" data-back="1">← 오늘 일지로 돌아가기</button>
         <div class="nav"><button data-mnav="-1" title="이전 달">◀</button><button data-mnav="1" title="다음 달">▶</button></div>
         <div class="datetitle">${y}년 ${m}월 급식</div>
         <span class="wd" id="mealSub">불러오는 중…</span>
@@ -34,7 +35,7 @@ export function renderMeal(root) {
         <div class="mealbar" id="mealBar">
           <span class="mbhd">⚠️ 알레르기</span>
           <div class="mchips" id="alChips"></div>
-          <span class="mnote" title="받아 온 달은 기기에 저장됩니다 · 알레르기 표시는 명렬표 기준 · 단독 우유(우유 한 품목)는 빼고, 우유가 든 요리·반찬만 알립니다 · 칸을 누르면 그 날 오늘 일지">붉은 줄 = 알레르기 음식 · 단독 우유는 뺌</span>
+          <span class="mnote" title="받아 온 달은 기기에 저장됩니다 · 알레르기 표시는 학생정보 기준 · 단독 우유(우유 한 품목)는 빼고, 우유가 든 요리·반찬만 알립니다 · 칸을 누르면 그 날 오늘 일지">붉은 줄 = 알레르기 음식 · 단독 우유는 뺌</span>
           <span class="mcount" id="mealHit">오늘 알레르기 —</span>
         </div>
         <section class="card mealcard">
@@ -57,6 +58,7 @@ export function renderMeal(root) {
 }
 
 function wire(root, ym) {
+  onClick(root, '[data-back]', () => app.go('today'));
   root.querySelectorAll('[data-mnav]').forEach(b => b.onclick = () => {
     app.mealYM = addMonthsISO(`${ym}-01`, Number(b.dataset.mnav)).slice(0, 7);
     app.render();
@@ -187,7 +189,7 @@ function paintBar(root, days) {
       const on = todayHit.some(h => h.student.id === s.id);
       return `<span class="mchip ${on ? 'today' : ''}" title="${esc(s.name)} · ${esc(names)}${on ? ' · 오늘 급식에 해당 음식' : ''}"><b>${esc(s.name)}</b><em>${esc(names)}</em></span>`;
     }).join('')
-    : '<span class="mchip none">명렬표에 적어 둔 알레르기가 없습니다</span>';
+    : '<span class="mchip none">학생정보에 적어 둔 알레르기가 없습니다</span>';
   if (hitEl) {
     const n = todayHit.length;
     hitEl.textContent = n ? `오늘 알레르기 ${n}명` : '오늘 알레르기 없음';

@@ -4,12 +4,19 @@
    · 연결이 없으면 조용히 null 을 돌려주고, 학급일지는 그대로 동작한다.
    ══════════════════════════════════════════════════════════════ */
 import { S } from './store.js';
+import { sampleDay, sampleMonth } from './gcal-sample.js';
 
 export function calUrl() { return String((S.settings.calendarUrl || '')).trim(); }
 export function isConfigured() {
   const u = calUrl();
   return /^https:\/\/script\.google\.com\//.test(u) || /^http:\/\/127\.0\.0\.1[:/]/.test(u);
 }
+/** 예시 모드에서는 연결 전에도 학사일정·업무 캘린더 모양으로 보여 준다 */
+export function isSampleCalendar() {
+  return !isConfigured() && !!(S.settings && S.settings.sample);
+}
+/** 화면이 캘린더를 그려도 되는가 — 실제 연결이거나 예시 모드 */
+export function hasCalendar() { return isConfigured() || isSampleCalendar(); }
 
 let cbSeq = 0;
 
@@ -46,7 +53,10 @@ function jsonp(base, params, timeout = 9000) {
 }
 
 export async function listDay(date, opts = {}) {
-  if (!isConfigured()) return null;
+  if (!isConfigured()) {
+    if (isSampleCalendar()) return { ok: true, events: sampleDay(date), sample: true };
+    return null;
+  }
   if (!opts.force) {
     const hit = cachedDay(date);
     if (hit) return hit;
@@ -64,7 +74,10 @@ export async function listDay(date, opts = {}) {
 }
 
 export async function listMonth(ym, opts = {}) {
-  if (!isConfigured()) return null;
+  if (!isConfigured()) {
+    if (isSampleCalendar()) return { ok: true, events: sampleMonth(ym), sample: true };
+    return null;
+  }
   if (!opts.force) {
     const c = monthCache.get(ym);
     if (c && Date.now() - c.at < MONTH_TTL) return c.r;

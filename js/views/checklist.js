@@ -1,13 +1,13 @@
 /* ══════════════════════════════════════════════════════════════
-   views/checklist.js — ⑥ 체크리스트 (v1.3)
+   views/checklist.js — ⑥ 체크리스트
    · 카드 위에 안쪽 탭(서류제출 · 일기 · 평가 + 탭 추가/이름/삭제)
    · 칸: 미완료 → 완료 → 해당없음 → 미완료 (해당없음은 통계 분모에서 뺀다)
    · 항목마다 '3단계 체크' 또는 '기록 모드'(텍스트·점수)
    ══════════════════════════════════════════════════════════════ */
 import { Y, students, touch, checkTabs, itemsOfTab, addCheckTab, renameCheckTab, deleteCheckTab } from '../store.js';
 import { app } from '../runtime.js';
-import { esc, uid, todayISO, shortMD, korDate } from '../util.js';
-import { openModal, toast, onClick, copyText, confirmDlg, promptDlg } from '../ui.js';
+import { esc, uid, todayISO, shortMD, korDate, addDaysISO } from '../util.js';
+import { openModal, toast, onClick, copyText, confirmDlg, promptDlg, openDatePicker } from '../ui.js';
 
 const CYCLE = { none: 'done', done: 'na', na: 'none' };   // 미완료 → 완료 → 해당없음 → 미완료
 const LABEL = { none: '미완료', done: '✓ 완료', na: '해당없음' };
@@ -167,18 +167,27 @@ function teacherTodoCard() {
       <div class="todos scroll">
         ${todos.map(t => `<div class="todo ${t.done ? 'on' : ''}">
           <button class="box" data-ytoggle="${t.id}">${t.done ? '✓' : ''}</button>
-          <span class="lb">${esc(t.text)}</span>
-          ${t.due ? `<span class="when">${esc(t.due)}</span>` : ''}
+          <span class="lb" title="${esc(t.text)}">${esc(t.text)}</span>
+          <button class="when ${t.due ? 'on' : ''}" data-ydue="${t.id}" title="언제까지 — 눌러서 날짜 고르기">${esc(t.due ? todoDueText(t.due) : '언제')}</button>
           <button class="del" data-ydel="${t.id}">✕</button>
         </div>`).join('') || '<div class="empty">이번 주 할 일을 적어 두세요</div>'}
       </div>
       <div class="inline-add">
         <input type="text" id="ytInput" placeholder="할 일을 입력하고 Enter">
-        <input type="text" id="ytDue" placeholder="언제" style="flex:0 0 78px">
+        <button type="button" class="duebtn" id="ytDue" style="flex:0 0 auto" title="언제까지 할 일인지 날짜 고르기">언제</button>
         <button id="ytAdd">추가</button>
       </div>
     </div>
   </section>`;
+}
+
+/** '언제' 표시 — 날짜면 ~12/05, 예전에 글자로 적은 값은 그대로 */
+function todoDueText(due) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(due || ''))) return String(due || '');
+  const t = todayISO();
+  if (due === t) return '오늘까지';
+  if (due === addDaysISO(t, 1)) return '내일까지';
+  return '~' + shortMD(due);
 }
 
 function announceText(list) {
@@ -284,7 +293,14 @@ function wire(root) {
     });
   });
 
-  // 할 일 (연간)
+  // 할 일 (연간) — '언제'는 날짜 달력으로 고른다 (v1.4)
+  let addYDue = '';
+  const yDueBtn = root.querySelector('#ytDue');
+  const paintYDue = () => {
+    if (!yDueBtn) return;
+    yDueBtn.textContent = addYDue ? todoDueText(addYDue) : '언제';
+    yDueBtn.classList.toggle('on', !!addYDue);
+  };
   root.querySelectorAll('[data-ytoggle]').forEach(b => b.onclick = () => {
     const t = (Y().todos || []).find(x => x.id === b.dataset.ytoggle);
     if (t) { t.done = !t.done; touch(); }
@@ -293,14 +309,32 @@ function wire(root) {
     Y().todos = (Y().todos || []).filter(x => x.id !== b.dataset.ydel);
     touch();
   });
+  root.querySelectorAll('[data-ydue]').forEach(b => b.onclick = () => {
+    const t = (Y().todos || []).find(x => x.id === b.dataset.ydue);
+    if (!t) return;
+    openDatePicker({
+      value: /^\d{4}-\d{2}-\d{2}$/.test(String(t.due || '')) ? t.due : '',
+      title: '언제까지 할까요?',
+      hint: '이 날짜까지는 체크해도 할 일 목록에 그대로 보입니다',
+      onPick: v => { t.due = v; touch(); },
+      onClear: () => { t.due = ''; touch(); },
+    });
+  });
+  if (yDueBtn) yDueBtn.onclick = () => openDatePicker({
+    value: addYDue,
+    title: '이 할 일, 언제까지 할까요?',
+    hint: '고른 날짜까지는 체크해도 할 일 목록에 남습니다',
+    onPick: v => { addYDue = v; paintYDue(); },
+    onClear: () => { addYDue = ''; paintYDue(); },
+  });
   const addY = root.querySelector('#ytAdd');
   if (addY) addY.onclick = () => {
     const inp = root.querySelector('#ytInput');
-    const due = root.querySelector('#ytDue');
     const text = inp.value.trim();
     if (!text) return;
     Y().todos = Y().todos || [];
-    Y().todos.push({ id: uid('td'), text, due: due.value.trim(), done: false });
+    Y().todos.push({ id: uid('td'), text, due: addYDue || '', done: false });
+    addYDue = '';
     touch();
   };
   const yi = root.querySelector('#ytInput');
@@ -330,15 +364,26 @@ function paintMissing(root) {
   box.replaceWith(tmp.firstElementChild);
 }
 
-/* ───────── 새 항목 / 항목 수정 ───────── */
-export function openItemForm(item) {
+/* ───────── 새 항목 / 항목 수정 ─────────
+   v1.4 — opts: { title, tabId, fromPeriod }
+   · 오늘 일지 수업 필기의 [+ 체크리스트]에서 열면 제목 기본값(12/03-체육)과
+     넣을 탭을 고를 수 있는 칸이 함께 나온다. */
+export function openItemForm(item, opts = {}) {
   const isNew = !item;
-  const c = item || { title: '', due: '', mode: 'cycle' };
+  const c = item || { title: opts.title || '', due: '', mode: 'cycle' };
+  let pickTab = opts.tabId || activeTabId();
+  const tabChips = () => tabs().map(t => `<button type="button" class="tabpick ${t.id === pickTab ? 'on' : ''}" data-tabpick="${t.id}">${esc(t.name)}</button>`).join('');
+  const from = opts.fromPeriod;
   openModal({
     key: 'itemForm',
-    title: isNew ? '새 항목 추가' : '항목 수정',
-    sub: isNew ? `${(tabs().find(t => t.id === activeTabId()) || {}).name || ''} 탭에 추가됩니다` : `${counts(c).done}/${counts(c).total} 기록`,
+    title: isNew ? '새 체크리스트 항목' : '항목 수정',
+    sub: isNew
+      ? (from ? `${esc(korDate(app.date, false))} ${from.no}교시 ${esc(from.subject || '')} — 어느 탭에 넣을지 고르세요` : '어느 탭에 넣을지 고르고 항목을 만드세요')
+      : `${counts(c).done}/${counts(c).total} 기록`,
     body: `<div class="field"><label>항목 이름</label><input type="text" id="i-title" value="${esc(c.title)}" placeholder="예: 12월 급식 신청서"></div>
+      <div class="field"><label>넣을 탭</label>
+        <div class="tabpicks" id="i-tabs">${tabChips()}</div>
+      </div>
       <div class="field"><label>마감일</label><input type="date" id="i-due" value="${esc(c.due || '')}"></div>
       <div class="field"><label>기록 방식</label>
         <div class="radios">
@@ -346,11 +391,16 @@ export function openItemForm(item) {
           <label class="radio ${c.mode === 'text' ? 'on' : ''}"><input type="radio" name="i-mode" value="text" ${c.mode === 'text' ? 'checked' : ''}><b>기록 모드 · 글자</b><span>학생마다 짧은 메모</span></label>
           <label class="radio ${c.mode === 'score' ? 'on' : ''}"><input type="radio" name="i-mode" value="score" ${c.mode === 'score' ? 'checked' : ''}><b>기록 모드 · 점수</b><span>학생마다 숫자 기록</span></label>
         </div>
-      </div>`,
+      </div>
+      ${from && (from.page || from.progress) ? `<div class="hint" style="margin-top:2px">오늘 적어 둔 진도: ${esc([from.page, from.progress].filter(Boolean).join(' · '))}</div>` : ''}`,
     footer: `${isNew ? '' : '<button class="btn danger" data-a="del">삭제</button>'}<div class="push">
       <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelectorAll('[data-tabpick]').forEach(b => b.onclick = () => {
+        pickTab = b.dataset.tabpick;
+        el.querySelectorAll('[data-tabpick]').forEach(x => x.classList.toggle('on', x === b));
+      });
       el.querySelectorAll('input[name=i-mode]').forEach(r => r.onchange = () => {
         el.querySelectorAll('.radio').forEach(x => x.classList.toggle('on', x.contains(r) && r.checked));
       });
@@ -366,15 +416,15 @@ export function openItemForm(item) {
         const due = el.querySelector('#i-due').value;
         const mode = (el.querySelector('input[name=i-mode]:checked') || {}).value || 'cycle';
         if (isNew) {
-          Y().checklists.push({ id: uid('ck'), tabId: activeTabId(), title, due, mode, cells: {}, createdAt: new Date().toISOString() });
+          Y().checklists.push({ id: uid('ck'), tabId: pickTab, title, due, mode, cells: {}, fromPeriod: from ? { date: app.date, subject: from.subject, no: from.no } : null, createdAt: new Date().toISOString() });
+          app.checkTabId = pickTab;
         } else {
-          c.title = title; c.due = due; c.mode = mode;
+          c.title = title; c.due = due; c.mode = mode; c.tabId = pickTab;
           if (mode !== 'text' && mode !== 'score') {
-            // 기록 모드 → 3단계로 바꾸면 글자 값은 버린다
             Object.keys(c.cells || {}).forEach(sid => { if (!['done', 'na'].includes(c.cells[sid])) delete c.cells[sid]; });
           }
         }
-        touch(); close(); toast('저장했습니다', 'ok');
+        touch(); close(); toast(isNew ? `${(tabs().find(t => t.id === pickTab) || {}).name || ''} 탭에 넣었습니다` : '저장했습니다', 'ok');
       };
     }
   });

@@ -986,7 +986,7 @@ table.t td{padding:3px 6px}
 }
 /* ─────────────── v1.2 compact block end ─────────────── */
 
-/* ─────────────── v1.3 시안 block start ─────────────── */
+/* ─────────────── v1.3 block start ─────────────── */
 /* 새 루트: 레이아웃에 상자로 끼어들지 않으면서 리스너는 함께 사라진다 */
 .viewroot{display:contents}
 
@@ -1265,7 +1265,7 @@ nav.tabs button{font-size:12.5px;padding:0 10px}
 .mealcard .card-hd .sub{margin-left:0;font-size:10.5px}
 .mealcard .card-hd .push{margin-left:auto}
 
-/* 달력형 / 리스트형 전환 (시안용) */
+/* 달력형 / 리스트형 전환 */
 .mviewtabs{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:#F6F2E9;border:1px solid #EDE6DA}
 .mviewtabs button{height:22px;padding:0 9px;border-radius:6px;font-size:10.5px;font-weight:800;color:#8A8F9C;white-space:nowrap}
 .mviewtabs button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px -1px rgba(34,48,74,.4)}
@@ -1397,4 +1397,36 @@ nav.tabs button{font-size:12.5px;padding:0 10px}
 .daycard .period .pr{font-size:10.5px}
 .filters button{font-size:11.5px}
 .todo{font-size:11.5px}
-/* ─────────────── v1.3 시안 block end ─────────────── */
+
+/* ══════════ ② 주간 보기 — 주요 학사일정 카드 (4차) ══════════
+   왼쪽 카드 아래에 붙어 있던 주요 학사일정을 오른쪽 아래 독립 카드로 옮기고
+   월간의 `이번 달 한눈에` 카드와 같은 자리·같은 높이(176px)로 맞춘다. */
+.wmevcard{flex:0 0 auto;height:176px}
+.wmevcard .card-hd{padding:8px 12px 0}
+.wmevcard .card-bd{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 10px 7px}
+.wmevcard .empty{font-size:12px;padding:8px 2px}
+.wmevlist{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px}
+.wmevlist.is-empty{justify-content:center}
+.wmevhint{font-size:11px;font-weight:600;color:#ADA79A;line-height:1.5;padding:1px 2px}
+.wmevhint b{color:#8E8574;font-weight:800}
+.wmevfoot{flex:0 0 auto;font-size:10px;font-weight:700;color:#B0AA9C;padding-top:4px;margin-top:3px;
+          border-top:1px dashed #EFE8DC;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wev{display:flex;align-items:baseline;gap:8px;padding:4px 8px 4px 9px;border-radius:9px;
+     background:#FDFBF6;border:1px solid #F2ECDF;border-left:3px solid #E0CFA6}
+.wev.school{background:#FEFCF5;border-left-color:#D8B25E}
+.wev.due{background:#FEF9F8;border-left-color:#D98B82;border-right-color:#F4E2DE}
+.wev.counsel{background:#FAFDFB;border-left-color:#7FBFAA}
+.wev.work{background:#FAFBFE;border-left-color:#8FA9D6}
+.wev .wd{flex:0 0 54px;font-size:13px;font-weight:800;color:#4A5468;letter-spacing:-0.02em;
+         font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.5}
+.wev .wd i{font-style:normal;font-size:11px;font-weight:700;color:#9AA0AD;margin-left:1px}
+.wev .wt{flex:1 1 auto;min-width:0;font-size:13.5px;font-weight:700;color:#3B342A;line-height:1.45;word-break:keep-all}
+.wev .wk{display:inline-block;font-size:10px;font-weight:800;line-height:1.5;padding:0 4px;border-radius:4px;
+         margin-right:5px;vertical-align:1px;background:#F5EEDC;color:#8A7440;white-space:nowrap}
+.wev .wk.due{background:#FBEDEA;color:#B0463F}
+.wev .wk.counsel{background:#E9F5F0;color:#3E7F6A}
+.wev .wk.work{background:#EAF0FA;color:#3F68AE}
+.wev .wtime{flex:0 0 auto;font-size:11.5px;font-weight:800;color:#A79C86;font-variant-numeric:tabular-nums;line-height:1.6}
+.weekcard .card-bd{padding-bottom:10px}
+
+/* ─────────────── v1.3 block end ─────────────── */

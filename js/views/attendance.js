@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   views/attendance.js — ③ 출결 (v1.3)
+   views/attendance.js — ③ 출결
    · 달력 2/3 폭, 칸 안에 '김민준 결석'처럼 이름 + 사유를 그대로
    · 오른쪽 그 날 출결: 결석·체험학습 줄에 [서류 미제출] → [서류 제출]
    · 학년도 누계 표는 없애고 이번 달 현황만
@@ -166,7 +166,7 @@ function dayDetailCard(date) {
           <input class="areason" type="text" data-reason="${s.id}" placeholder="사유" value="${esc(attReason(date, s.id))}" ${status === 'present' ? 'disabled' : ''}>
           <span class="docslot">${needsDoc ? `<button class="docbtn ${submitted ? 'on' : ''}" data-doc="${s.id}" title="결석계·체험학습 신청서 제출 여부">${submitted ? '서류 제출' : '서류 미제출'}</button>` : ''}</span>
         </div>`;
-  }).join('') : `<div style="padding:14px 6px;text-align:center"><div class="small">명렬표에 학생을 먼저 등록해 주세요</div><button class="btn primary sm" style="margin-top:8px" data-goroster="1">명렬표로 가기</button></div>`}
+  }).join('') : `<div style="padding:14px 6px;text-align:center"><div class="small">학생정보에 학생을 먼저 등록해 주세요</div><button class="btn primary sm" style="margin-top:8px" data-goroster="1">학생정보로 가기</button></div>`}
       </div>
       <div class="docsum" id="docSum">${awayCount.length ? `결석·체험학습 <b>${awayCount.length}명</b> · 서류 제출 <b>${submittedN}명</b> · 미제출 <b class="coral">${awayCount.length - submittedN}명</b>` : '결석·체험학습이 없으면 서류 단추가 나오지 않습니다'}</div>
     </div>
@@ -198,7 +198,7 @@ function wire(root) {
     app.attDate = d;
     app.render();
   });
-  onClick(root, '[data-goroster]', () => app.go('roster'));
+  onClick(root, '[data-goroster]', () => app.go('students'));
 
   const list = root.querySelector('#attList');
   if (list) {
