@@ -38,10 +38,27 @@ const RENDERERS = {
 
 const $ = id => document.getElementById(id);
 
+/* ───────── v1.4.2 — 불러온 기록 틀 맞추기 ─────────
+   파일(JSON) 불러오기와 클라우드 복원은 모두 importObject() 를 거친다.
+   · 옛 백업에 school·meal·air 가 없으면 설정 화면·학교 찾기가 TypeError 로 멈춘다 → ensureSettingsSchema()
+   · 클라우드에 옛 6·8명 예시가 들어 있으면 20명으로 갈아 주고, 그 기록을 다시 클라우드에 올린다 */
+let lastImportUpgraded = false;
+async function afterImportFixup() {
+  store.ensureSettingsSchema();
+  let upgraded = false;
+  try {
+    upgraded = await upgradeSampleIfNeeded();
+  } catch (e) { console.warn('예시 학급 갱신 실패', e); }
+  if (upgraded) backup.scheduleBackup();     // 20명으로 갈아 준 기록을 클라우드에도 (2초 뒤 push)
+  lastImportUpgraded = upgraded;
+  return upgraded;
+}
+
 /* ───────── 시작 ───────── */
 boot();
 
 async function boot() {
+  store.setAfterImport(afterImportFixup);
   try {
     await store.bootStore();
   } catch (e) {
@@ -92,10 +109,13 @@ async function boot() {
   startAirClock(() => { if (app.tab === 'today') renderBody(); });
 
   // 클라우드 백업·동기화
-  backup.setRemoteHandler(() => {
+  backup.setRemoteHandler(async () => {
+    const upgraded = lastImportUpgraded;     // importObject 끝의 후처리가 이미 갱신했는지
+    lastImportUpgraded = false;
+    await afterImportFixup();
     app.date = app.date || todayISO();
     renderHeader(); renderBody();
-    toast('다른 기기의 기록을 받아 반영했습니다', 'ok');
+    toast(upgraded ? '클라우드의 옛 예시를 학생 20명(1~20번)으로 다시 채웠습니다' : '다른 기기의 기록을 받아 반영했습니다', 'ok');
   });
   backup.startSync();
   document.addEventListener('visibilitychange', () => {

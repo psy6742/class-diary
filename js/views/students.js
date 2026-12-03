@@ -10,6 +10,7 @@ import { app } from '../runtime.js';
 import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
 import { openModal, toast, onClick, confirmDlg } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
+import { openBundlePicker } from './bundle.js';
 
 export function renderStudents(root) {
   const list = students();
@@ -22,6 +23,7 @@ export function renderStudents(root) {
         <div class="datetitle">👥 ${list.length}명 <span class="wd">남 ${boys} · 여 ${girls}</span> <span class="wd">번호순</span></div>
         <div class="push"></div>
         <button class="btn sm soft" data-paste="1">📋 엑셀 붙여넣기</button>
+        <button class="btn sm mint" data-bundle="1" title="고른 학생을 1명당 A4 1장으로 모아 봅니다">📋 모아보기</button>
         <button class="btn sm dark" data-replace="1">🔁 학생정보 교체</button>
         <button class="btn sm primary" data-add="1">+ 학생 추가</button>
       </div>
@@ -109,8 +111,8 @@ function profileCard(id) {
       <div class="k" style="font-size:10px;font-weight:700;color:#A8A294;margin-top:10px">알레르기 · 건강</div>
       <div class="chips" style="margin-top:5px">${(s.allergies || []).length ? allergyTags(s) : ''} ${s.note ? noteTags(s.note) : ((s.allergies || []).length ? '' : '<span class="small">적어 둔 특이사항이 없습니다</span>')}</div>
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
-      <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>
+      ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
+      <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>`}
 
       <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">보호자</div>
       <div class="gcitem" style="margin-top:5px">
@@ -189,6 +191,7 @@ function wire(root) {
     toast('학생 메모를 지웠습니다');
   });
   onClick(root, '[data-paste]', () => openPaste(false));
+  onClick(root, '[data-bundle]', () => openBundlePicker());
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
     const ok = await confirmDlg('지금 학생정보를 모두 지우고 새로 넣을까요?<br><span style="color:#B0463F">학생별 상담·체크·평가 기록도 함께 정리됩니다.</span>', { title: '학생정보 교체', ok: '교체하기', danger: true });

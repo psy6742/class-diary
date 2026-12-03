@@ -5,7 +5,7 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
-  exportObject, importObject, wipeAll, flushNow,
+  exportObject, importObject, wipeAll, flushNow, ensureSettingsSchema,
   playgroundBase, setPlaygroundBase,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
@@ -29,6 +29,7 @@ const OFFICES = [
 
 const SECTIONS = [
   { id: 'class', label: '학급 정보' },
+  { id: 'features', label: '화면·기능' },
   { id: 'year', label: '학년도' },
   { id: 'timetable', label: '시간표' },
   { id: 'calendar', label: '공휴일·방학' },
@@ -40,6 +41,7 @@ const SECTIONS = [
 ];
 
 export function openSettings(startSection) {
+  ensureSettingsSchema();            // v1.4.2 — 옛 설정에 school·meal·air 가 없어도 화면이 깨지지 않게
   const start = SECTIONS.some(s => s.id === startSection) ? startSection : 'class';
   const sample = isSampleMode();
   const body = `
@@ -48,6 +50,7 @@ export function openSettings(startSection) {
     </div>
     <div class="setbody" id="setBody">
       ${classSection()}
+      ${featuresSection()}
       ${yearSection()}
       ${timetableSection()}
       ${calendarSettingsSection()}
@@ -102,6 +105,32 @@ export function openSettings(startSection) {
     }
   });
   return m;
+}
+
+/* ───────── 화면·기능 (v1.4.2) ───────── */
+function featuresSection() {
+  const on = S.settings.leaveEnabled !== false;
+  return `<div class="section" id="sec-features">
+    <h4>🧩 화면·기능 <span class="sub">필요한 것만 켜 두세요</span></h4>
+    <div class="setrow" id="setLeaveRow">
+      <div class="srow-ic">🚸</div>
+      <div class="srow-tx">
+        <b>하교 기능 사용</b>
+        <span>끄면 오늘 일지 시간표 아래 <b>하교 칸</b>과 하교 페이지로 들어가는 길이 숨겨집니다. 배정해 둔 하교·방과후 기록은 지워지지 않고, 다시 켜면 그대로 보입니다.</span>
+      </div>
+      <label class="switch" title="${on ? '끄기' : '켜기'}">
+        <input type="checkbox" id="setLeaveOn" ${on ? 'checked' : ''} aria-label="하교 기능 사용">
+        <i></i>
+      </label>
+    </div>
+    <div class="hint" style="margin-top:7px">하교 배정은 학기마다(분기 1~4) 학생정보·하교 페이지에서 바꿉니다.</div>
+
+    <div class="setlinks">
+      <button data-goto="students">📋 학생 모아보기 <span>학생정보 탭 · 1명 1장</span></button>
+      <button data-goto="attendance">📄 서류 미제출자 <span>출결 탭 · 모아보기</span></button>
+      <button data-goto="info">🪑 자리배치도 <span>정보 탭 · 3월~2월</span></button>
+    </div>
+  </div>`;
 }
 
 /* ───────── 학급 정보 ───────── */
@@ -394,6 +423,11 @@ function aboutSection() {
 /* ───────── 동작 ───────── */
 function wireSettings(el, close) {
   const refresh = () => app.render();
+  ensureSettingsSchema();            // v1.4.2 — 빈 설정 객체를 기본값으로 채워 두고 시작
+  const sc = () => (S.settings.school = S.settings.school || {});
+  const ml = () => (S.settings.meal = S.settings.meal || {});
+  const ai = () => (S.settings.air = S.settings.air || {});
+  const bk = () => (S.settings.backup = S.settings.backup || {});
 
   // v1.4 — 글자 입력칸은 'input' 마다 바로 저장한다 (붙여넣고 창을 바로 닫아도 남게).
   //        화면을 다시 그리는 일은 'change'(칸 바깥 클릭·Enter) 때만 한다 — 타자마다 다시 그리면 커서가 튄다.
@@ -410,7 +444,7 @@ function wireSettings(el, close) {
   el.querySelectorAll('[data-backup]').forEach(inp => {
     const k = inp.dataset.backup;
     const commit = (restart) => {
-      S.settings.backup[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
+      bk()[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
       touch({ silent: true });
       if (restart) backup.startSync();
     };
@@ -419,9 +453,10 @@ function wireSettings(el, close) {
   });
   el.querySelectorAll('[data-school]').forEach(inp => {
     inp.addEventListener('change', () => {
-      S.settings.school[inp.dataset.school] = inp.value;
+      const s = sc();
+      s[inp.dataset.school] = inp.value;
       const off = OFFICES.find(o => o[0] === inp.value);
-      if (off) S.settings.school.officeName = off[1];
+      if (off) s.officeName = off[1];
       touch({ silent: true });
     });
   });
@@ -429,7 +464,7 @@ function wireSettings(el, close) {
   el.querySelectorAll('[data-meal]').forEach(inp => {
     const k = inp.dataset.meal;
     const commit = () => {
-      S.settings.meal[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
+      ml()[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
       touch({ silent: true });
     };
     inp.addEventListener('input', commit);
@@ -437,22 +472,43 @@ function wireSettings(el, close) {
   });
   el.querySelectorAll('[data-air]').forEach(inp => {
     const k = inp.dataset.air;
-    inp.addEventListener('input', () => { S.settings.air[k] = inp.value.trim(); touch({ silent: true }); });
+    inp.addEventListener('input', () => { ai()[k] = inp.value.trim(); touch({ silent: true }); });
     inp.addEventListener('change', async () => {
-      S.settings.air[k] = inp.value.trim();
+      ai()[k] = inp.value.trim();
       touch({ silent: true });
       await loadAir(true);
       toast('미세먼지 정보를 새로 불러왔습니다', 'ok');
     });
   });
 
-  // 학교 검색
+  // v1.4.2 바로 가기 (화면·기능 → 다른 탭)
+  el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => {
+    const tab = b.dataset.goto;
+    close();
+    app.go(tab);
+  });
+
+  // v1.4.2 하교 기능 켜기/끄기
+  const lv = el.querySelector('#setLeaveOn');
+  if (lv) lv.onchange = () => {
+    S.settings.leaveEnabled = lv.checked;
+    touch({ silent: true });
+    const row = el.querySelector('#setLeaveRow');
+    if (row) row.classList.toggle('off', !lv.checked);
+    toast(lv.checked ? '하교 기능을 켰습니다 — 오늘 일지에 하교 칸이 다시 나옵니다' : '하교 기능을 껐습니다 — 오늘 일지에서 하교 칸을 숨겼습니다', 'ok');
+    if (!lv.checked && app.tab === 'leave') app.go('today');
+    app.render();
+  };
+
+  // 학교 검색 — v1.4.2: S.settings.school / meal 이 비어 있어도 TypeError 없이 동작
   const search = el.querySelector('#schoolSearch');
   if (search) search.onclick = async () => {
     const msg = el.querySelector('#schoolMsg');
     const box = el.querySelector('#schoolResults');
-    const name = el.querySelector('#schoolQ').value.trim();
-    const office = S.settings.school.officeCode;
+    const school = sc();
+    const meal = ml();
+    const name = (el.querySelector('#schoolQ')?.value || '').trim();
+    const office = school.officeCode || '';
     if (!office) { msg.textContent = '교육청을 먼저 고르세요'; return; }
     if (!name) { msg.textContent = '학교 이름을 적으세요'; return; }
     msg.textContent = '찾는 중…';
@@ -468,10 +524,11 @@ function wireSettings(el, close) {
     box.innerHTML = r.rows.slice(0, 8).map(x => `<button class="schoolrow" data-pick="${esc(x.schoolCode)}" data-name="${esc(x.schoolName)}">
       <b>${esc(x.schoolName)}</b><span>${esc(x.kind || '')} · ${esc(x.address || '')}</span></button>`).join('');
     box.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
-      S.settings.school.schoolCode = b.dataset.pick;
-      S.settings.school.schoolName = b.dataset.name;
+      const s = sc();
+      s.schoolCode = b.dataset.pick;
+      s.schoolName = b.dataset.name;
       S.settings.schoolName = b.dataset.name;
-      S.settings.meal.useExample = false;
+      ml().useExample = false;
       touch({ silent: true });
       msg.textContent = `등록됨 · ${b.dataset.name}`;
       box.innerHTML = '';

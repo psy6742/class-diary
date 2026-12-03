@@ -7,16 +7,28 @@ import { Y, infos, addInfo, removeInfo, touch } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
+import { seatingHTML, wireSeating } from './seating.js';
 
 const GROUPS = ['교실', '학교 계정', '기타'];
 
 export function renderInfo(root) {
+  // v1.4.2 — 정보 안에 '자리배치도' 서브탭
+  if (app.infoView === 'seat') {
+    root.innerHTML = seatingHTML();
+    wireSeating(root);
+    onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
+    return;
+  }
   const list = infos();
   const masked = it => '••••••';
   root.innerHTML = `
     <div class="view v13info">
       <div class="daybar">
         <div class="datetitle">🔐 정보</div>
+        <div class="seg" id="infoSeg">
+          <button data-iv="info" class="on">🔐 비밀번호·계정</button>
+          <button data-iv="seat">🪑 자리배치도</button>
+        </div>
         <span class="wd">교실 비밀번호 · 학교 계정</span>
         <div class="push"></div>
         <span class="meta">${list.length}개 항목 · 이 기기에만 저장</span>
@@ -27,6 +39,7 @@ export function renderInfo(root) {
       </div>
     </div>`;
   wire(root);
+  onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
 }
 
 function infoCard(group, list, masked) {

@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   runtime.js — 화면 사이에서 함께 쓰는 상태 (v1.4.1)
+   runtime.js — 화면 사이에서 함께 쓰는 상태 (v1.4.2)
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.2';
 
 export const app = {
   tab: 'today',
@@ -25,6 +25,9 @@ export const app = {
   mealYM: todayISO().slice(0, 7),  // 급식에서 보고 있는 달 (기본은 이번 달)
   mealView: 'cal',                 // 급식 보기: 'cal' 달력형 | 'list' 리스트형
   infoReveal: {},            // 정보 탭에서 잠깐 보여 준 항목
+  infoView: 'info',          // v1.4.2 정보 탭: 'info' 비밀번호·계정 | 'seat' 자리배치도
+  seatYM: null,              // v1.4.2 자리배치도에서 보고 있는 달 (YYYY-MM)
+  attMissingOnly: false,     // v1.4.2 출결: 서류 미제출자만 모아보기
   leaveQ: null,              // 하교에서 보고 있는 분기 (null = 이번 분기)
   evalTerm: '2',             // 평가: '1' | '2'
   evalFilter: 'all',         // 평가: all | 단원 | 수행

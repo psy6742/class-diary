@@ -49,14 +49,85 @@ export function defaultSettings(year) {
     meal: { key: '', useExample: true },
     air: { region: '답십리1동', station: '', lat: null, lon: null, url: '', code: '09230105' },
     backup: { url: 'https://cloud-backup.psy6742.workers.dev', code: '', auto: true, sync: true, lastRev: '', lastAt: '' },
+    leaveEnabled: true,                        // v1.4.2 — 하교 기능 사용
+    seats: {},                                 // v1.4.2 — 자리배치도 설정 자리(실제 배치는 학년도 기록 y.seats)
     view: { tab: 'today' },
   };
 }
+
+/* ══════════════════════════════════════════════════════════════
+   v1.4.2 — 설정 틀 보정 (ensureSettingsSchema)
+   · v1.0~v1.3 백업(JSON·클라우드)에는 school · meal · air · leaveEnabled · seats 가
+     통째로 없을 수 있다. 그대로 쓰면 설정 화면·학교 찾기·급식에서 TypeError 가 나고
+     창이 비어 버린다(‘학교 찾기 무반응’의 원인).
+   · defaultSettings 를 기준으로 빠진 객체·값만 채우고, 이미 저장된 값은 건드리지 않는다.
+   · 앱 시작 · 파일 불러오기 · 클라우드 복원 뒤에 반드시 한 번 돈다.
+   ══════════════════════════════════════════════════════════════ */
+export function ensureSettingsSchema() {
+  const nowYear = new Date().getFullYear();
+  if (!S.settings || typeof S.settings !== 'object') S.settings = defaultSettings(Number(S.year) || nowYear);
+  const st = S.settings;
+  const base = defaultSettings(Number(st.year) || Number(S.year) || nowYear);
+
+  if (!Array.isArray(st.years) || !st.years.length) st.years = [Number(st.year) || Number(S.year) || nowYear];
+  st.years = st.years.map(Number).filter(y => y > 1900).sort((a, b) => a - b);
+  if (!st.years.length) st.years = [nowYear];
+  if (!st.years.includes(Number(st.year))) st.year = st.years[st.years.length - 1];
+  if (!S.years || typeof S.years !== 'object') S.years = {};
+  if (!S.year || !st.years.includes(Number(S.year))) S.year = Number(st.year) || st.years[st.years.length - 1];
+
+  // 한 벌짜리 객체 설정 — 기본값 위에 저장된 값만 덮어 빠진 키까지 채운다
+  ['school', 'meal', 'air', 'backup', 'view', 'semesterEnd', 'seats'].forEach(k => {
+    const dv = base[k];
+    if (dv && typeof dv === 'object' && !Array.isArray(dv)) {
+      const cur = st[k];
+      st[k] = Object.assign({}, dv, (cur && typeof cur === 'object' && !Array.isArray(cur)) ? cur : {});
+    } else if (st[k] == null) {
+      st[k] = dv;
+    }
+  });
+  ['timetable', 'holidays', 'vacations', 'playground'].forEach(k => {
+    if (!st[k] || typeof st[k] !== 'object' || Array.isArray(st[k])) st[k] = {};
+  });
+  if (typeof st.leaveEnabled !== 'boolean') st.leaveEnabled = true;
+  st.sample = !!st.sample;
+  if (!Number.isFinite(Number(st.baseWorkdays)) || Number(st.baseWorkdays) < 1) st.baseWorkdays = 15;
+  if (st.className == null) st.className = '3학년 2반';
+  if (st.teacherName == null) st.teacherName = '';
+
+  st.years.forEach(y => {
+    if (!Array.isArray(st.timetable[y]) || !st.timetable[y].length) st.timetable[y] = defaultTimetable();
+    if (!st.playground[y] || typeof st.playground[y] !== 'object' || Array.isArray(st.playground[y])) st.playground[y] = {};
+    if (!Array.isArray(st.holidays[y])) st.holidays[y] = [];
+    if (!Array.isArray(st.vacations[y])) st.vacations[y] = [];
+    if (!st.semesterEnd[y]) st.semesterEnd[y] = `${Number(y) + 1}-02-26`;
+  });
+
+  // 학년도 기록 — 손상·누락된 배열·객체를 되살린다 (seats · leave 포함)
+  st.years.forEach(y => {
+    if (!S.years[y] || typeof S.years[y] !== 'object') S.years[y] = emptyYear(y);
+    const d = S.years[y];
+    if (Number(d.year) !== Number(y)) d.year = Number(y);
+    ['students', 'events', 'counsel', 'checklists', 'todos', 'infos', 'evals'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+    ['leave', 'leaveSubject', 'leaveSubjects', 'afterPrograms', 'seats'].forEach(k => {
+      if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+    });
+    if (!d.days || typeof d.days !== 'object' || Array.isArray(d.days)) d.days = {};
+    if (!Array.isArray(d.checkTabs) || !d.checkTabs.length) d.checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
+    d.students.forEach(s => { if (!Array.isArray(s.allergies)) s.allergies = []; });
+  });
+  return st;
+}
+
+/* 파일 불러오기·클라우드 복원 뒤에 앱이 할 일 (예: 옛 예시 20명 갱신) */
+let afterImportHandler = null;
+export function setAfterImport(fn) { afterImportHandler = fn; }
 
 export function emptyYear(year) {
   return {
     year, students: [], days: {}, events: [], counsel: [], checklists: [], todos: [],
     infos: [], checkTabs: null, evals: [], leave: {}, leaveSubject: {}, leaveSubjects: {}, afterPrograms: {},
+    seats: {},                                  // v1.4.2 — 자리배치도 (월별)
     updatedAt: new Date().toISOString()
   };
 }
@@ -148,6 +219,7 @@ export async function bootStore() {
     if (!S.settings.timetable[y]) S.settings.timetable[y] = defaultTimetable();
   });
   if (!S.settings.backup) S.settings.backup = defaultSettings(year).backup;
+  ensureSettingsSchema();          // v1.4.2 — 옛 기기 설정에 빠진 school·meal·air·leaveEnabled·seats 보충
   S.ready = true;
   return S;
 }
@@ -530,7 +602,12 @@ export async function importObject(obj, opts = {}) {
   const years = obj.years || (obj.data && obj.data.years) || null;
   if (!years || typeof years !== 'object') throw new Error('학급일지 백업 파일이 아닙니다(학년도 기록 없음).');
   const settings = obj.settings || (obj.data && obj.data.settings) || null;
-  if (!settings || !Array.isArray(settings.years)) throw new Error('학급일지 설정이 없습니다.');
+  if (!settings) throw new Error('학급일지 설정이 없습니다.');
+  // v1.4.2 — 아주 옛 백업은 settings.years 가 없을 수 있다 → 기록에 있는 학년도로 채운다
+  if (!Array.isArray(settings.years) || !settings.years.length) {
+    settings.years = Object.keys(years).map(Number).filter(y => y > 1900).sort((a, b) => a - b);
+  }
+  if (!settings.years.length) throw new Error('학급일지 설정이 없습니다.');
   await db.dbClear();
   S.settings = settings;
   S.years = {};
@@ -542,7 +619,12 @@ export async function importObject(obj, opts = {}) {
   S.settings.years = settings.years.map(Number).sort((a, b) => a - b);
   S.year = opts.year && S.settings.years.includes(Number(opts.year)) ? Number(opts.year) : S.settings.years[S.settings.years.length - 1];
   S.settings.year = S.year;
+  // v1.4.2 — 옛 백업에 school·meal·air 등이 없어도 화면이 깨지지 않게 틀을 맞춘다
+  ensureSettingsSchema();
   await db.dbSet('settings', S.settings);
+  if (afterImportHandler) {
+    try { await afterImportHandler({ source: opts.source || 'import' }); } catch (e) { console.warn('불러오기 뒤 정리 실패', e); }
+  }
   return true;
 }
 

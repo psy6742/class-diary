@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════
    views/weekmonth.js — ② 주간·월간 (v1.4)
-   · 주간: 왼쪽 시간표&진도 + 이번 주 메모 / 오른쪽 그 날(일정&마감 + 메모)
+   · 주간: 왼쪽 시간표&진도 + 이번 주 메모 / 오른쪽 그 날 메모 + 주요 학사일정 & 업무
    · 월간: 왼쪽 달력(조금 줄임) + 학기말까지 남은 수업시수 / 오른쪽 그 날
    · 학사일정 올리기 · 주간학습계획 가져오기 · 구글 학사일정·업무 함께 표시
    ══════════════════════════════════════════════════════════════ */
@@ -16,7 +16,7 @@ import {
   shortMD, todayISO, wdName, isWeekend, subjectClass, pad2
 } from '../util.js';
 import { onClick, openModal, toast, confirmDlg } from '../ui.js';
-import { listMonth, listDay, isConfigured as calConfigured, hasCalendar, eventTimeLabel } from '../gcal.js';
+import { listMonth, isConfigured as calConfigured, hasCalendar, eventTimeLabel } from '../gcal.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 
 const KIND_LABEL = { school: '학사', counsel: '상담', due: '마감', work: '업무' };
@@ -45,7 +45,6 @@ export function renderWeekMonth(root) {
   wire(root, date, mode, sel);
   mountDayPad(root, sel);
   paintGcalMonth(root, date, mode);
-  paintDayEvents(root, sel);
   paintWeekEvents(root, date);
   paintWeekThumbs(root, date);
 }
@@ -109,18 +108,6 @@ function weekCardHTML(date) {
     </div>`;
   }).join('');
 
-  // 날짜별 일정 줄 (지역 일정 + 구글) — 학사일정이 달력 곳곳에 보이게
-  const evrow = `<div class="corner ev">일정</div>` + days.map(d => {
-    const evs = eventsOn(d);
-    const h = holidayOn(d), vac = isVacation(d);
-    const off = h || vac;
-    const offChip = h ? `<span class="wevtag hol">🎌 ${esc(h.name || '휴일')}</span>` : vac ? '<span class="wevtag vac">🏖 방학</span>' : '';
-    const room = off ? 1 : 2;
-    return `<div class="week-evcell ${off ? 'off' : ''}" data-wev="${d}">
-      ${offChip}${evs.slice(0, room).map(e => `<span class="wevtag ${e.kind}">${esc(e.title)}</span>`).join('')}
-    </div>`;
-  }).join('');
-
   const rows = [];
   for (let i = 0; i < maxP; i++) {
     rows.push(`<div class="corner">${i + 1}교시</div>`);
@@ -144,7 +131,7 @@ function weekCardHTML(date) {
     <div class="card-hd"><h2>📅 이번 주 시간표 &amp; 진도</h2>
       <span class="sub">칸을 누르면 그 날 일지로 · 날짜를 누르면 오른쪽 메모</span></div>
     <div class="card-bd">
-      <div class="week-scroll"><div class="week-grid wg14">${head}${evrow}${rows.join('')}</div></div>
+      <div class="week-scroll"><div class="week-grid wg14">${head}${rows.join('')}</div></div>
     </div>
   </section>`;
 }
@@ -214,12 +201,7 @@ function dayMemoCardHTML(d, mode) {
       <button class="btn sm dark" data-openjournal="1">이 날 일지 열기 →</button>
     </div>
     <div class="card-bd daymemo-bd">
-      <div class="sec-t">🗓 일정 &amp; 마감 <span class="tag">구글 학사일정·업무 포함</span></div>
-      <div class="devlist" id="devList">
-        ${eventsOn(d).length ? eventsOn(d).map(evRow).join('') : '<div class="empty" style="font-size:11px">일정 없음</div>'}
-      </div>
-
-      <div class="sec-t">📝 메모 <span class="tag">손글씨 · 글</span>
+      <div class="sec-t">📝 그 날 메모 <span class="tag">손글씨 · 글</span>
         <span class="push"></span>
         <span class="memostate ${has ? 'on' : ''}" id="memoState">${has ? '메모 있음' : '비어 있음'}</span>
       </div>
@@ -246,24 +228,7 @@ function dayMemoCardHTML(d, mode) {
   </section>`;
 }
 
-function evRow(e) {
-  return `<div class="dev ${e.kind}">
-    <span class="k">${KIND_LABEL[e.kind] || ''}</span>
-    <span class="t">${esc(e.title)}</span>
-    ${e.time ? `<span class="tm">${esc(e.time)}</span>` : ''}
-  </div>`;
-}
-function evRowGc(e) {
-  const name = e.calendarName || '';
-  const kind = name === '학사일정' ? 'school' : 'work';
-  return `<div class="dev ${kind} gc" title="${esc(name || '구글 캘린더')}">
-    <span class="k">${name === '학사일정' ? '학사일정' : '업무'}</span>
-    <span class="t">${esc(e.title)}</span>
-    <span class="tm">${esc(eventTimeLabel(e))}</span>
-  </div>`;
-}
-
-/* ───────── 주간 오른쪽 아래 — 주요 학사일정 (지역 + 구글 학사일정·업무) ───────── */
+/* ───────── 주간 오른쪽 아래 — 주요 학사일정 & 업무 (지역 + 구글 학사일정·업무) ───────── */
 function weekEventsCard(date) {
   const days = weekDaysOf(date);
   const evs = [];
@@ -271,7 +236,7 @@ function weekEventsCard(date) {
   evs.sort((a, b) => (a.d + ' ' + (a.time || '')).localeCompare(b.d + ' ' + (b.time || '')));
   const cnt = k => evs.filter(e => e.kind === k).length;
   return `<section class="card wmevcard" id="wmevCard">
-    <div class="card-hd"><h2>📌 주요 학사일정</h2>
+    <div class="card-hd"><h2>📌 주요 학사일정 &amp; 업무</h2>
       <span class="sub">${shortMD(days[0])} – ${shortMD(days[4])} · <b id="wmevCnt">${evs.length}</b>건</span></div>
     <div class="card-bd">
       <div class="wmevlist" id="wmevList">
@@ -419,55 +384,23 @@ async function gcalMapFor(days) {
 }
 
 function paintGcalMonth(root, date, mode) {
-  if (!hasCalendar()) return;
+  if (!hasCalendar() || mode !== 'month') return;   // v1.4.2 — 주간 달력에는 일정 줄이 없다(월간 칸에만)
   const my = ++gcSeq;
   const { year: gy, month: gm } = monthOf(date);
-  const days = mode === 'week' ? weekDaysOf(date) : monthDays(gy, gm);
-  gcalMapFor(days).then(map => {
+  gcalMapFor(monthDays(gy, gm)).then(map => {
     if (!map || my !== gcSeq || !root.isConnected) return;
-    if (mode === 'month') {
-      Object.entries(map).forEach(([d, list]) => {
-        const evs = root.querySelector(`.evs[data-evs="${d}"]`);
-        if (!evs) return;
-        list.slice(0, 2).forEach(ev => {
-          const kind = ev.calendarName === '학사일정' ? 'school' : 'work';
-          const el = document.createElement('div');
-          el.className = `mev gc ${kind}`;
-          el.title = `${ev.calendarName || '구글 캘린더'} · ${eventTimeLabel(ev) || '종일'}`;
-          el.textContent = `${ev.calendarName === '학사일정' ? '학' : '업'} ${ev.title}`;
-          evs.insertBefore(el, evs.querySelector('.more'));
-        });
+    Object.entries(map).forEach(([d, list]) => {
+      const evs = root.querySelector(`.evs[data-evs="${d}"]`);
+      if (!evs) return;
+      list.slice(0, 2).forEach(ev => {
+        const kind = ev.calendarName === '학사일정' ? 'school' : 'work';
+        const el = document.createElement('div');
+        el.className = `mev gc ${kind}`;
+        el.title = `${ev.calendarName || '구글 캘린더'} · ${eventTimeLabel(ev) || '종일'}`;
+        el.textContent = `${ev.calendarName === '학사일정' ? '학' : '업'} ${ev.title}`;
+        evs.insertBefore(el, evs.querySelector('.more'));
       });
-    } else {
-      days.forEach(d => {
-        const cell = root.querySelector(`[data-wev="${d}"]`);
-        const list = map[d] || [];
-        if (!cell || !list.length) return;
-        const hol = cell.querySelector('.wevtag.hol, .wevtag.vac');
-        const localN = cell.querySelectorAll('.wevtag').length;
-        const room = Math.max(0, (hol ? 2 : 2) - localN);
-        list.slice(0, room).forEach(ev => {
-          const kind = ev.calendarName === '학사일정' ? 'school' : 'work';
-          const el = document.createElement('span');
-          el.className = `wevtag ${kind} gc`;
-          el.title = `${ev.calendarName || '구글 캘린더'} · ${ev.title}`;
-          el.textContent = ev.title;
-          if (hol) hol.after(el); else cell.appendChild(el);
-        });
-      });
-    }
-  });
-}
-
-function paintDayEvents(root, d) {
-  const box = root.querySelector('#devList');
-  if (!box || !hasCalendar()) return;
-  listDay(d).then(r => {
-    if (!r || !r.ok || !box.isConnected) return;
-    const local = eventsOn(d);
-    const gc = r.events || [];
-    if (!local.length && !gc.length) { box.innerHTML = '<div class="empty" style="font-size:11px">일정 없음</div>'; return; }
-    box.innerHTML = local.map(evRow).join('') + gc.map(evRowGc).join('');
+    });
   });
 }
 

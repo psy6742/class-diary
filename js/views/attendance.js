@@ -23,6 +23,7 @@ export function renderAttendance(root) {
   const [year, month] = ym.split('-').map(Number);
   const st = monthAttendance(year, month);
 
+  const missing = missingList(ym);
   root.innerHTML = `
     <div class="view v13att">
       <div class="daybar">
@@ -31,6 +32,7 @@ export function renderAttendance(root) {
         <span class="wd">수업일 ${st.school}일</span>
         <div class="push"></div>
         <span class="meta">${st.elapsed}일 지남 · 출석률 ${st.rate}%</span>
+        <button class="btn sm ${app.attMissingOnly ? 'primary' : 'soft'} missbtn" data-missbtn="1" title="이 달 결석·체험학습 중 서류가 안 낸 학생만 모아 봅니다">📄 서류 미제출자만 보기 <b id="missBtnN">${missing.length}</b></button>
         <button class="todaybtn" data-today="1">이번 달</button>
       </div>
       <div class="grid-att13">
@@ -38,8 +40,8 @@ export function renderAttendance(root) {
           ${calCard(ym, st)}
           ${monthSumCard(ym, st)}
         </div>
-        <div class="col">
-          ${dayDetailCard(app.attDate || todayISO())}
+        <div class="col" id="attRight">
+          ${app.attMissingOnly ? missingCard(ym, missing) : dayDetailCard(app.attDate || todayISO())}
         </div>
       </div>
     </div>`;
@@ -173,6 +175,79 @@ function dayDetailCard(date) {
   </section>`;
 }
 
+/* ───────── v1.4.2 📄 서류 미제출자 모아보기 ───────── */
+/** 그 달 수업일 중 결석·체험학습인데 서류가 아직 안 낸 학생 — 최근 날짜부터 */
+function missingList(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const today = todayISO();
+  const out = [];
+  monthDays(y, m).filter(d => isSchoolDay(d) && d <= today).forEach(d => {
+    students().forEach(s => {
+      const status = attStatus(d, s.id);
+      if (status !== 'absent' && status !== 'field') return;
+      if (docSubmitted(d, s.id)) return;
+      out.push({ d, s, status, reason: attReason(d, s.id) });
+    });
+  });
+  out.sort((a, b) => b.d.localeCompare(a.d) || (a.s.num || 0) - (b.s.num || 0));
+  return out;
+}
+
+function missingCard(ym, rows) {
+  const [y, m] = ym.split('-').map(Number);
+  const groups = [];
+  rows.forEach(r => {
+    const g = groups.find(x => x.d === r.d);
+    if (g) g.rows.push(r); else groups.push({ d: r.d, rows: [r] });
+  });
+  return `<section class="card daydetail misscard" id="missCard">
+    <div class="card-hd"><h2>📄 서류 미제출자</h2>
+      <span class="pill ${rows.length ? 'coral' : 'mint'}">${rows.length}명</span>
+      <span class="sub">${m}월 결석·체험학습 중 서류 미제출</span></div>
+    <div class="card-bd">
+      <div class="missbar">
+        <span>제출을 누르면 그 날 출결에 <b>서류 제출</b>로 남습니다</span>
+        <div class="push"></div>
+        <button class="btn sm soft" data-missbtn="1">← 그 날 출결로 돌아가기</button>
+      </div>
+      <div class="misslist">
+        ${rows.length ? groups.map(g => `
+          <div class="missgroup">
+            <div class="msgh"><b>${esc(shortMD(g.d))} (${wdName(g.d)})</b><span>${g.rows.length}명</span></div>
+            ${g.rows.map(r => `<div class="missrow" data-mrow="${r.d}:${r.s.id}">
+              <span class="mno">${r.s.num}</span>
+              <span class="mnm">${esc(r.s.name)}</span>
+              <span class="mst ${r.status === 'field' ? 'fld' : 'abs'}">${esc(ATT[r.status].ko)}</span>
+              <span class="mr">${esc(r.reason || '사유 없음')}</span>
+              <button class="docbtn" data-missdoc="${r.s.id}" data-missday="${r.d}">서류 미제출</button>
+            </div>`).join('')}
+          </div>`).join('')
+        : `<div class="missempty"><div style="font-size:26px">🎉</div><div>서류를 안 낸 학생이 없습니다</div><div class="small">결석계·체험학습 신청서가 모두 모였습니다</div></div>`}
+      </div>
+      <div class="docsum">${m}월 수업일 기준 · 서류가 필요한 결석·체험학습 ${rows.length}건 남음</div>
+    </div>
+  </section>`;
+}
+
+function repaintMissing(root) {
+  const ym = app.attYM;
+  const rows = missingList(ym);
+  const right = root.querySelector('#attRight');
+  if (right && app.attMissingOnly) right.innerHTML = missingCard(ym, rows);
+  const n = root.querySelector('#missBtnN');
+  if (n) n.textContent = rows.length;
+}
+
+function wireMissing(scope) {
+  onClick(scope, '[data-missdoc]', (e, b) => {
+    const d = b.dataset.missday, sid = b.dataset.missdoc;
+    toggleDoc(d, sid);
+    touch({ silent: true });
+    toast(`${shortMD(d)} ${students().find(s => s.id === sid)?.name || ''} — 서류 제출로 표시했습니다`, 'ok');
+    repaintMissing(document.getElementById('view') || document);
+  });
+}
+
 /* ───────── 동작 ───────── */
 function syncSelToMonth() {
   const ym = app.attYM;
@@ -199,6 +274,8 @@ function wire(root) {
     app.render();
   });
   onClick(root, '[data-goroster]', () => app.go('students'));
+  onClick(root, '[data-missbtn]', () => { app.attMissingOnly = !app.attMissingOnly; app.render(); });
+  wireMissing(root);
 
   const list = root.querySelector('#attList');
   if (list) {

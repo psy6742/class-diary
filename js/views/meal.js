@@ -221,4 +221,50 @@ async function paint(root, ym) {
   const cells = monthCells(ym);
   body.innerHTML = app.mealView === 'list' ? listBody(cells, days) : calBody(cells, days);
   paintBar(root, days);
+  fitCells(body);
+}
+
+/* ───────── v1.4.2 — 메뉴가 많아도 한 칸에 다 들어오게 글자 크기·줄간격 자동 축소 ─────────
+   · 5개 이하는 기본(12px/16px), 6개부터 조금씩 줄여 칸 높이에 맞춘다 (최소 6.5px)
+   · 칸 높이는 달력 줄 수에 따라 달라지므로 실제로 넘치는지 재어 가며 줄인다 */
+function fitCells(body) {
+  const boxes = [...body.querySelectorAll('.mcell .mlines')];
+  const run = () => {
+    boxes.forEach(box => {
+      if (!box.isConnected) return;
+      const lines = [...box.children];
+      if (!lines.length) return;
+      const maxH = box.clientHeight;
+      if (!maxH) return;
+      // 9가지 이상은 두 칸으로 나눠 적는다 — 글자가 너무 작아지지 않게
+      const cols2 = lines.length >= 9;
+      box.classList.toggle('cols2', cols2);
+      if (cols2) box.style.gridTemplateRows = `repeat(${Math.ceil(lines.length / 2)}, auto)`;
+      const ratio = cols2 ? 1.3 : lines.length >= 6 ? 1.24 : 1.32;
+      let fs = cols2 ? 10.5 : 12;
+      const paint = () => {
+        const lh = Math.max(7.3, +(fs * ratio).toFixed(2));
+        lines.forEach(l => {
+          l.style.fontSize = fs.toFixed(2) + 'px';
+          l.style.lineHeight = lh + 'px';
+        });
+      };
+      paint();
+      let guard = 0;
+      while (box.scrollHeight > maxH + 1 && fs > (cols2 ? 8 : 6.8) && guard++ < 24) {
+        fs -= 0.25;
+        paint();
+      }
+      const dense = lines.length >= 9 ? 'dense3' : lines.length >= 6 ? 'dense2' : '';
+      box.parentElement.classList.remove('dense2', 'dense3');
+      if (dense) box.parentElement.classList.add(dense);
+      box.parentElement.dataset.menus = lines.length;
+    });
+  };
+  requestAnimationFrame(run);
+  if (app.onCleanup) {
+    const ro = new ResizeObserver(() => { try { run(); } catch (e) { /* 무시 */ } });
+    ro.observe(body);
+    app.onCleanup(() => { try { ro.disconnect(); } catch (e) { /* 무시 */ } });
+  }
 }

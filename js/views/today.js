@@ -25,6 +25,9 @@ import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
 import { openItemForm } from './checklist.js';
 
+/** v1.4.2 — 설정의 '하교 기능 사용' (기본 켜짐) */
+function leaveEnabled() { return S.settings.leaveEnabled !== false; }
+
 const penState = { tool: 'pen', color: PEN_COLORS[0], penOnly: false };
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
 
@@ -352,7 +355,8 @@ function openAddEvent(date) {
 const TODO_CARRY_DAYS = 30;
 const isISODate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
-/** 화면에 보여 줄 할 일 목록 — {t, src} (src = 원래 적은 날) */
+/** 화면에 보여 줄 할 일 목록 — {t, src} (src = 원래 적은 날)
+ *  v1.4.2 — 그 날 저장한 순서(day.todoOrder)대로 보여 준다 (≡ 손잡이로 바꾼 순서). */
 function todosFor(date) {
   const own = ((dayOf(date) || {}).todos) || [];
   const out = own.map(t => ({ t, src: date }));
@@ -370,6 +374,12 @@ function todosFor(date) {
       if (!keep) return;
       out.push({ t, src: from, carried: true });
     });
+  }
+  const order = ((dayOf(date) || {}).todoOrder) || [];
+  if (order.length) {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    out.forEach((x, i) => { x._i = pos.has(x.t.id) ? pos.get(x.t.id) : order.length + i; });
+    out.sort((a, b) => a._i - b._i);
   }
   return out;
 }
@@ -390,6 +400,7 @@ function todoRowHTML(it) {
   const t = it.t;
   const due = dueLabel(t.due);
   return `<div class="todo ${t.done ? 'on' : ''}" data-td="${t.id}" data-src="${it.src}">
+    <button class="drag" data-drag="${t.id}" title="순서 바꾸기 — 끌어서 옮기거나 눌러서 위·아래로" aria-label="순서 바꾸기">≡</button>
     <button class="box" data-toggle="${t.id}" data-src="${it.src}" aria-label="완료 체크">${t.done ? '✓' : ''}</button>
     <span class="lb" title="${esc(t.text)}${it.carried ? ' — ' + esc(shortMD(it.src)) + '에 적은 할 일' : ''}">${esc(t.text)}</span>
     ${it.carried ? `<span class="carry" title="${esc(shortMD(it.src))}에 적었고 아직 남은 할 일">↪${esc(shortMD(it.src))}</span>` : ''}
@@ -475,6 +486,99 @@ function wireTodos(root, date) {
     day.todos = (day.todos || []).filter(x => x.id !== b.dataset.del);
     touch();
   });
+  /* ── v1.4.2 할 일 순서 바꾸기 (≡) ──
+     · ≡ 를 끌면 그 자리에서 위·아래로 옮겨진다 (포인터·터치 모두)
+     · ≡ 를 그냥 누르면 '▲ 위로 / ▼ 아래로' 작은 메뉴가 뜬다
+     · 바꾼 순서는 그 날(day.todoOrder)에 저장된다 */
+  const listBox = card.querySelector('#tdList');
+  const rowIds = () => [...listBox.querySelectorAll('.todo')].map(r => r.dataset.td);
+  const saveOrder = () => {
+    const d = ensureDay(date);
+    d.todoOrder = rowIds();
+    d.updatedAt = new Date().toISOString();
+    touch({ silent: true });
+  };
+  const moveRow = (row, dir) => {
+    const rows = [...listBox.querySelectorAll('.todo')];
+    const i = rows.indexOf(row);
+    const to = i + dir;
+    if (i < 0 || to < 0 || to >= rows.length) return false;
+    if (dir < 0) listBox.insertBefore(row, rows[to]);
+    else listBox.insertBefore(row, rows[to].nextSibling);
+    saveOrder();
+    return true;
+  };
+  let popDoc = null;
+  const closePop = () => {
+    document.querySelectorAll('.todopop').forEach(x => x.remove());
+    if (popDoc) { document.removeEventListener('pointerdown', popDoc, true); popDoc = null; }
+  };
+  const openPop = row => {
+    closePop();
+    const name = (row.querySelector('.lb')?.textContent || '').trim();
+    const bar = document.createElement('div');
+    bar.className = 'todopop inline';
+    bar.innerHTML = `<span class="tpn">${esc(name)}</span>
+      <button data-mv="-1">▲ 위로</button><button data-mv="1">▼ 아래로</button>
+      <button data-mv="0" class="tpclose" title="닫기">✕</button>`;
+    const bd = card.querySelector('.card-bd') || card;
+    bd.appendChild(bar);
+    try { row.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ }
+    bar.querySelectorAll('[data-mv]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      const dir = Number(b.dataset.mv);
+      if (!dir) { closePop(); return; }
+      const ok = moveRow(row, dir);
+      if (!ok) toast(dir < 0 ? '맨 위 할 일입니다' : '맨 아래 할 일입니다');
+      closePop();
+    });
+  };
+  if (listBox) {
+    listBox.querySelectorAll('[data-drag]').forEach(han => {
+      const row = han.closest('.todo');
+      let dragging = false, moved = false, startY = 0, startX = 0;
+
+      // 포인터를 붙잡아(pc) 끌면 행이 DOM에서 옮겨질 때 붙잡기가 풀린다 →
+      // document 에서 pointermove/up 을 받아 끄는 동안 계속 따라간다 (마우스·터치 모두)
+      const onMove = e => {
+        if (!dragging) return;
+        if (!moved && Math.abs(e.clientY - startY) < 5 && Math.abs(e.clientX - startX) < 5) return;
+        moved = true;
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const over = el && el.closest && el.closest('.todo');
+        if (!over || over === row || !listBox.contains(over)) return;
+        const r = over.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        listBox.insertBefore(row, after ? over.nextSibling : over);
+      };
+      const clean = () => {
+        dragging = false;
+        row.classList.remove('dragging');
+        document.removeEventListener('pointermove', onMove, true);
+        document.removeEventListener('pointerup', onUp, true);
+        document.removeEventListener('pointercancel', onCancel, true);
+      };
+      const onUp = () => {
+        if (!dragging) return;
+        const wasMoved = moved;
+        clean();
+        if (wasMoved) saveOrder();
+        else openPop(row);
+      };
+      const onCancel = () => clean();
+
+      han.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        dragging = true; moved = false; startY = e.clientY; startX = e.clientX;
+        row.classList.add('dragging');
+        closePop();
+        document.addEventListener('pointermove', onMove, true);
+        document.addEventListener('pointerup', onUp, true);
+        document.addEventListener('pointercancel', onCancel, true);
+      });
+    });
+  }
+
   onClick(card, '[data-due]', (e, b) => {
     e.stopPropagation();
     const t = rowOf(b);
@@ -630,8 +734,8 @@ function timetableCardHTML(date) {
     }
   });
 
-  // 하교 — 마지막 교시 아래 (점심과 같은 모양)
-  if (!off && ps.length) {
+  // 하교 — 마지막 교시 아래 (점심과 같은 모양) · 설정에서 끄면 숨긴다 (v1.4.2)
+  if (!off && ps.length && leaveEnabled()) {
     const q = app.leaveQ || quarterOf(date);
     const c = leaveCounts(q);
     const afterSubs = afterSubjectCounts(q);
@@ -657,7 +761,7 @@ function timetableCardHTML(date) {
     <div class="card-bd">
       ${body}
       ${off ? '' : `<div class="tt-foot">
-        <span>교시를 누르면 오른쪽 수업 필기가 그 교시로 바뀝니다 · 점심·하교를 누르면 해당 페이지로</span>
+        <span>교시를 누르면 오른쪽 수업 필기가 그 교시로 바뀝니다 · ${leaveEnabled() ? '점심·하교를 누르면 해당 페이지로' : '점심을 누르면 급식 페이지로'}</span>
         <span class="push" id="ttCount">${ps.length}교시 · ${ps.filter(p => p.page || p.progress).length}개 진도 기록</span>
       </div>`}
     </div>

@@ -1,0 +1,276 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v142.css — 학급일지 v1.4.2 시안에서 새로 생긴 조각
+   · 주간·월간: 교시 아래 일정 줄·오른쪽 일정&마감 삭제
+   · 할 일 ≡ 손잡이(끌어서·눌러서 순서 바꾸기)
+   · 설정 '하교 기능 사용' 토글
+   · 출결 '서류 미제출자만 모아보기'
+   · 학생정보 '모아보기' → 1명 1장 A4
+   · 정보 '자리배치도'
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 공통 버튼 ───────── */
+.btn.mint{background:var(--mint-soft);border-color:var(--mint-line);color:var(--mint-dark);font-weight:800}
+.btn.mint:hover{background:#DFF3EC}
+
+/* ══════════════════════════════════════════════════════════════
+   ① 주간·월간 — 일정 줄·일정&마감 삭제 뒤 자리
+   ══════════════════════════════════════════════════════════════ */
+body.v14 .week-grid.wg14{grid-template-rows:auto repeat(6,1fr)}
+body.v14 .daymemo #dayMemoText{height:76px}
+body.v14 .daymemo .dpad{min-height:118px}
+body.v14 .daymemo .dmemo{gap:6px}
+
+/* ══════════════════════════════════════════════════════════════
+   ② 할 일 — ≡ 손잡이로 순서 바꾸기
+   ══════════════════════════════════════════════════════════════ */
+#tdCard .todo{position:relative}
+#tdCard .todo .drag{
+  flex:0 0 auto;width:13px;height:17px;display:flex;align-items:center;justify-content:center;
+  color:#C6C0B3;font-size:12px;font-weight:900;line-height:1;letter-spacing:-1.5px;
+  border-radius:4px;cursor:grab;touch-action:none;user-select:none;
+}
+#tdCard .todo .drag:hover{color:var(--mint-dark);background:var(--mint-soft)}
+#tdCard .todo .drag:active{cursor:grabbing}
+#tdCard .todo .lb{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.28;word-break:keep-all}
+#tdCard .todo .when{flex:0 0 auto}
+#tdCard .todo.dragging{pointer-events:none;background:#F4FAF7;outline:1px dashed var(--mint);outline-offset:-2px;box-shadow:0 8px 18px -12px rgba(34,48,74,.5)}
+#tdCard .todo.dragging .drag{color:var(--mint-dark)}
+.todopop{
+  position:fixed;z-index:220;display:flex;gap:3px;padding:4px;background:#fff;
+  border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 30px -16px rgba(34,48,74,.5);
+}
+.todopop button{height:26px;padding:0 10px;border-radius:7px;font-size:11px;font-weight:800;color:var(--navy-soft);white-space:nowrap}
+.todopop button:hover{background:var(--mint-soft);color:var(--mint-dark)}
+#tdCard .todopop.inline{position:static;margin:5px 0 0;background:#F4FAF7;border-color:var(--mint-line);box-shadow:none;
+  display:flex;align-items:center;gap:3px;padding:3px 5px;border-radius:8px}
+#tdCard .todopop.inline .tpn{flex:1 1 auto;min-width:0;font-size:10px;font-weight:800;color:var(--mint-dark);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tdCard .todopop.inline button{height:22px;font-size:10.5px;color:var(--mint-dark);background:#fff;border:1px solid var(--mint-line)}
+#tdCard .todopop.inline .tpclose{width:22px;padding:0;border-color:transparent;background:transparent;color:#A8A294}
+
+/* ══════════════════════════════════════════════════════════════
+   ④ 설정 — 화면·기능 (하교 기능 사용 토글)
+   ══════════════════════════════════════════════════════════════ */
+.setrow{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid #F1EBDF;border-radius:12px;background:#FDFCFA}
+.setrow.off{background:#FBFAF6;border-color:#EFE9DC}
+.srow-ic{width:34px;height:34px;border-radius:11px;background:var(--mint-soft);display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 auto}
+.setrow.off .srow-ic{background:#F4EFE5;filter:grayscale(1);opacity:.75}
+.srow-tx{min-width:0;flex:1 1 auto}
+.srow-tx b{display:block;font-size:12.5px;font-weight:800;color:var(--navy)}
+.srow-tx span{display:block;margin-top:3px;font-size:10.5px;line-height:1.5;font-weight:600;color:#8D8878}
+.srow-tx span b{display:inline;font-size:inherit;color:#5C6577}
+.switch{position:relative;flex:0 0 auto;width:48px;height:27px;cursor:pointer}
+.switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.switch i{position:absolute;inset:0;background:#DCD5C7;border-radius:99px;transition:background .16s ease}
+.switch i::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(34,48,74,.26);transition:transform .16s ease}
+.switch input:checked + i{background:var(--mint)}
+.switch input:checked + i::after{transform:translateX(21px)}
+.switch input:focus-visible + i{outline:2px solid var(--mint);outline-offset:2px}
+
+/* ══════════════════════════════════════════════════════════════
+   ⑤ 출결 — 서류 미제출자만 모아보기
+   ══════════════════════════════════════════════════════════════ */
+.missbtn{display:inline-flex;align-items:center;gap:5px}
+.missbtn b{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:16px;padding:0 4px;
+  border-radius:6px;background:#fff;border:1px solid var(--mint-line);color:var(--mint-dark);font-size:10px;font-weight:800}
+.missbtn.primary b{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.5);color:#fff}
+.misscard .card-bd{display:flex;flex-direction:column;gap:6px;min-height:0}
+.missbar{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:600;color:#8D8878;flex:0 0 auto}
+.missbar b{color:#B0463F}
+.missbar .push{margin-left:auto}
+.misslist{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding-right:2px}
+.missgroup{border:1px solid #F1EBDF;border-radius:11px;background:#FEFCF8;padding:5px 7px 6px}
+.msgh{display:flex;align-items:center;gap:6px;padding:1px 2px 3px}
+.msgh b{font-size:11px;font-weight:800;color:var(--navy)}
+.msgh span{font-size:9px;font-weight:800;color:#A8A294}
+.missrow{display:grid;grid-template-columns:20px minmax(0,1fr) 40px minmax(0,1.1fr) auto;align-items:center;gap:5px;
+  padding:4px 3px;border-top:1px dashed #F2ECE2}
+.missrow .mno{font-size:9.5px;font-weight:800;color:#B6B0A2;text-align:right}
+.missrow .mnm{font-size:11.5px;font-weight:800;color:#2E3B52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.missrow .mst{font-size:8.5px;font-weight:800;text-align:center;border-radius:5px;padding:1px 0}
+.missrow .mst.abs{background:#FBEDEB;color:#B0463F;border:1px solid #F2DAD6}
+.missrow .mst.fld{background:#EBF1FB;color:#3F68AE;border:1px solid #DCE7F8}
+.missrow .mr{font-size:10px;font-weight:600;color:#8D8878;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.missempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  font-size:12.5px;font-weight:800;color:var(--mint-dark);text-align:center;padding:20px 0}
+
+/* ══════════════════════════════════════════════════════════════
+   ⑥ 학생정보 — 📋 모아보기 (고르기 · 1명 1장 A4)
+   ══════════════════════════════════════════════════════════════ */
+.bp-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.bp-note{font-size:11.5px;font-weight:600;color:#7C8497}
+.bp-note b{color:var(--navy)}
+.bp-head .push{margin-left:auto}
+.bp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-height:400px;overflow:auto;padding:2px}
+.bpick{display:flex;align-items:center;gap:6px;padding:7px 8px;border:1px solid #F1EBDF;border-radius:10px;
+  background:#FDFCFA;cursor:pointer;user-select:none}
+.bpick input{position:absolute;opacity:0;pointer-events:none}
+.bpick:hover{background:#FCF9F4;border-color:#E9DFCC}
+.bpick.on{background:var(--mint-soft);border-color:var(--mint-line);box-shadow:inset 0 0 0 1px var(--mint-line)}
+.bpick .bn{width:16px;font-size:9px;font-weight:800;color:#B6B0A2;text-align:right}
+.bpick .bname{font-size:12px;font-weight:800;color:#2E3B52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpick .bg{font-size:9px;font-weight:700;color:#B6B0A2;margin-left:auto}
+.bpick.on .bn,.bpick.on .bg{color:var(--mint-dark)}
+
+.bundle{display:flex;flex-direction:column;gap:9px}
+.bundbar{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.bundbar .push{margin-left:auto}
+.bundnames{font-size:10.5px;font-weight:700;color:#A8A294;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheetgrid{display:grid;grid-template-columns:repeat(2,auto);gap:14px;justify-content:center;
+  max-height:566px;overflow:auto;padding:2px 2px 6px}
+.sheetwrap{display:flex;flex-direction:column;gap:4px}
+.sheetlabel{font-size:10.5px;font-weight:800;color:#5C6577}
+.sheetlabel span{font-weight:700;color:#A8A294}
+.sheetframe{width:379px;height:536px;border:1px solid #E4DACB;border-radius:4px;overflow:hidden;background:#fff;
+  box-shadow:0 10px 22px -16px rgba(34,48,74,.55)}
+.sheetinner{transform:scale(.477);transform-origin:top left;width:794px;height:1123px}
+
+/* ══════════════════════════════════════════════════════════════
+   ⑦ 정보 — 🪑 자리배치도
+   ══════════════════════════════════════════════════════════════ */
+.seatbar{gap:6px}
+.seatmonths{display:flex;gap:2px;background:#F8F5EE;border:1px solid #EFE8DB;border-radius:9px;padding:2px}
+.seatmonths button{position:relative;height:22px;padding:0 6px;border-radius:7px;font-size:10.5px;font-weight:800;color:#8D8474;white-space:nowrap}
+.seatmonths button.has::after{content:"";position:absolute;right:3px;top:3px;width:4px;height:4px;border-radius:50%;background:var(--mint)}
+.seatmonths button:hover{background:#F1EBDD}
+.seatmonths button.on{background:var(--navy);color:#fff}
+.seatmonths button.on.has::after{background:#8ED9C1}
+.seatwrap{flex:1;min-height:0;display:flex}
+.seatcard{flex:1;min-height:0;display:flex;flex-direction:column}
+.seatcard .card-bd{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px 14px 10px}
+.seatcard .card-hd{gap:6px;flex-wrap:nowrap}
+.seatcard .card-hd .btn.sm{height:25px;font-size:10.5px;padding:0 9px}
+.seatcard .card-hd .seg button{height:24px;font-size:10.5px;padding:0 9px}
+.seatcard .card-hd .push{margin-left:auto}
+.seatfront{flex:0 0 auto;background:linear-gradient(180deg,#F7F4EC,#FCFAF6);border:1px dashed #E3DACA;
+  border-radius:10px;padding:4px;text-align:center;font-size:10px;font-weight:800;color:#A8A294}
+.dgroups{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dgroup{border:1px solid #F0E9DC;border-radius:12px;padding:5px 6px 6px;background:#FEFCF8;display:flex;flex-direction:column;gap:4px;min-height:0}
+.dglabel{font-size:9.5px;font-weight:800;color:#A8A294;flex:0 0 auto}
+.dgrid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.desk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:34px;padding:2px;
+  border:1px solid #E9E1D3;border-radius:9px;background:#fff}
+.desk:hover{border-color:var(--mint);background:#F8FCFA}
+.desk.on{background:#F6FBF8;border-color:var(--mint-line)}
+.desk.empty{border-style:dashed;color:#C6C0B3}
+.desk .dn{font-size:8.5px;font-weight:800;color:#A8A294;line-height:1.1}
+.desk .dname{font-size:12px;font-weight:800;color:var(--navy);line-height:1.2}
+.desk .dempty{font-size:14px;color:#CFC9BB}
+.ddivides{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ddivide{border:1px solid #F0E9DC;border-radius:12px;padding:5px 7px 7px;background:#FEFCF8;display:flex;flex-direction:column;gap:4px;min-height:0}
+.ddivide .desk{flex:1 1 0;min-height:0}
+.seatnote{flex:0 0 auto;font-size:9.5px;font-weight:600;color:#B0AA9C;line-height:1.4}
+
+.spgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;max-height:330px;overflow:auto;padding:2px}
+.spick{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid #F1EBDF;border-radius:9px;background:#FDFCFA;
+  font-size:11.5px;font-weight:700;color:#2E3B52}
+.spick:hover{background:#FCF9F4;border-color:#E9DFCC}
+.spick.on{background:var(--mint-soft);border-color:var(--mint);color:var(--mint-dark)}
+.spick .spn{font-size:9px;font-weight:800;color:#B6B0A2}
+.spick .spname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spick .spwhere{margin-left:auto;font-size:8px;font-weight:800;color:#A8A294;background:#F4EFE5;border-radius:4px;padding:0 4px}
+.seatphotobox{margin-top:9px}
+.spb-t{font-size:11.5px;font-weight:800;margin-bottom:5px;display:flex;align-items:center;gap:5px}
+#seatNames{width:100%;border:1px solid #E9E1D3;border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.65;
+  color:var(--navy);resize:none;background:#FFFEFB}
+#seatNames:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 2px var(--mint-soft)}
+#seatDrop img{display:block;max-width:100%;max-height:120px;margin:7px auto 0;border-radius:9px;border:1px solid #EFE8DB}
+#seatDrop{text-align:center}
+#seatDrop .upic{font-size:22px}
+
+/* 정보 탭 머리 띠 — seg 가 들어가도 한 줄 유지 (좁은 화면은 아래에서 줄바꿈) */
+.v13info .daybar{gap:7px}
+.v13info .daybar .seg button{height:26px;font-size:10.5px;padding:0 9px;white-space:nowrap}
+.seatbar .datetitle,.seatbar .wd,.seatbar .meta,.seatbar .seg button,.seatmonths button{white-space:nowrap}
+@media (max-width:999px){
+  .seatbar{flex-wrap:wrap;row-gap:7px}
+  .seatmonths{order:9;width:100%;justify-content:space-between}
+  .seatcard .card-hd{flex-wrap:wrap;row-gap:6px}
+}
+
+/* 급식 달력형 — 메뉴가 아주 많은 날(9가지 이상)은 날짜 줄을 조금 줄여 자리를 만든다 */
+.mcell.dense3{padding:3px 6px 4px;gap:2px}
+.mcell.dense3 .mcd{font-size:10px}
+.mcell.dense3 .mcd .kcal{font-size:8px;opacity:.75}
+.mcell.dense2{padding:4px 7px 5px;gap:3px}
+
+/* 할 일 목록 — 목록이 길어도 카드 안에서 스크롤 (≡ 메뉴 줄이 잘리지 않게) */
+#tdCard .card-bd{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#tdCard .todos{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:1px}
+
+/* 급식 달력형 — 9가지 이상인 날은 두 칸으로 나눠 글자를 읽을 수 있게 */
+.mlines.cols2{display:grid;grid-auto-flow:column;grid-template-columns:1fr 1fr;column-gap:7px;align-content:start;row-gap:0}
+.mlines.cols2 .dline{min-width:0}
+.mlines.cols2 .dline .dwho{display:none}
+.mlines.cols2 .dline.alr .dnm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
+
+/* 서류 미제출자 카드 — 오른쪽 칸을 꽉 채운다 */
+.misscard{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+
+/* 주간 아래 두 카드 — 일정&마감을 지운 만큼 높여 주요 학사일정이 잘리지 않게 (높이는 서로 같게) */
+body.v14 .weeknotes{height:266px}
+body.v14 .wmevcard{flex:0 0 266px;height:266px}
+
+/* 이번 주 메모 — 카드가 높아진 만큼 줄이 골고루 채운다 */
+body.v14 .wnrow{flex:1 1 0;min-height:28px}
+
+/* 자리배치도 — 책상 느낌 (번호는 모서리, 이름은 가운데) */
+.dgroup{background:#FCFAF5;border-color:#F0E9DC}
+.desk{position:relative;background:#fff;border:1px solid #E7DFD2;border-radius:10px;
+  box-shadow:0 1px 2px rgba(34,48,74,.05);gap:2px;padding:6px 4px 10px}
+.desk::after{content:"";position:absolute;left:12%;right:12%;bottom:7px;height:3px;border-radius:2px;background:#F1EADF}
+.desk.on{background:#F7FCFA;border-color:#CBE7DD}
+.desk .dn{position:absolute;left:7px;top:5px;font-size:9px;color:#B6B0A2}
+.desk .dname{font-size:15px;letter-spacing:-0.03em}
+.dgroups{grid-auto-rows:1fr}
+.dgrid{grid-template-rows:1fr 1fr}
+
+/* 설정 — 화면·기능 바로 가기 */
+.setlinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.setlinks button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;
+  padding:9px 11px;border:1px solid #F1EBDF;border-radius:11px;background:#FDFCFA;font-size:12px;font-weight:800;color:var(--navy)}
+.setlinks button:hover{background:#F8FCFA;border-color:var(--mint-line)}
+.setlinks button span{font-size:9.5px;font-weight:700;color:#A8A294}
+
+/* 모둠 배치 — 책상 높이를 잡아 크게 늘어나지 않게, 판은 카드 가운데에 */
+.dgroups{flex:0 0 auto;margin:auto 0;align-content:center}
+.dgroups .dgrid{grid-template-rows:repeat(2,auto)}
+.dgroups .desk{height:104px}
+@media (max-width:999px){ .dgroups .desk{height:88px} }
+
+/* 하교 명단 파일 불러오기 (자동인식) — 미리보기 */
+.lvi-sum{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:7px}
+.lvi-s{font-size:10.5px;font-weight:800;color:#6E7484;background:#F7F3EC;border-radius:8px;padding:3px 8px}
+.lvi-s b{color:var(--navy);font-size:11.5px}
+.lvi-s.gate b{color:#5A6B84}
+.lvi-s.care b{color:#3E7BB8}
+.lvi-s.neul b{color:#C9902F}
+.lvi-s.after b{color:#2F7D6C}
+.lvi-s.miss{background:#FDF0EE;color:#B0463F}
+.lvi-s.miss b{color:#B0463F}
+.lvi-table .imt-scroll{max-height:262px}
+.lvi-hd,.lvi-row{display:grid;grid-template-columns:42px 84px 132px minmax(0,1fr);align-items:center;gap:6px;padding:0 12px}
+.lvi-hd{height:26px;background:#FAF7F0;border-bottom:1px solid #EFE8DB;
+  font-size:9.5px;font-weight:800;color:#A8A294;letter-spacing:.02em}
+.lvi-row{height:27px;border-bottom:1px solid #F7F3EC;font-size:11px;color:#3E4A5E;background:#fff}
+.lvi-row:last-child{border-bottom:none}
+.lvi-row .d{font-size:9.5px;font-weight:800;color:#A8A294}
+.lvi-row .nm{font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvi-row .ds{font-size:10px;font-weight:800;color:#5A6B84;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvi-row .ds.care{color:#3E7BB8}
+.lvi-row .ds.neul{color:#C9902F}
+.lvi-row .ds.after{color:#2F7D6C}
+.lvi-row .sub{display:flex;gap:3px;flex-wrap:nowrap;overflow:hidden;min-width:0}
+.lvi-row .sub i{font-style:normal;font-size:9.5px;font-weight:800;color:#2F7D6C;background:#EFF8F5;
+  border:1px solid #D6EDE5;border-radius:6px;padding:1px 5px;white-space:nowrap}
+.lvi-row .sub em{font-style:normal;font-size:10px;color:#C0BAAE}
+.lvi-row.bad{background:#FDF8F7}
+.lvi-row.bad .nm{color:#B0463F}
+.lvi-row.bad .ds{color:#B0463F;font-size:9.5px}
+.lvi-warn{margin-top:8px;border:1px dashed #E7C9C3;background:#FDF5F3;border-radius:10px;padding:11px 13px;
+  font-size:11.5px;color:#8C4A42;line-height:1.6}
+.lvi-warn b{color:#B0463F}
+@media (max-width:999px){
+  .lvi-hd,.lvi-row{grid-template-columns:34px 72px 110px minmax(0,1fr)}
+}
