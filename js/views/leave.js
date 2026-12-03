@@ -53,16 +53,6 @@ export function renderLeave(root) {
                 ${col.map(s => leaveRowHTML(s, q)).join('')}
               </div>`).join('')}
           </div>
-          <div class="leavefoot">
-            <span>분기마다 따로 저장 · 오늘 일지 하교 칸에 이번 분기 인원이 나옵니다</span>
-            <span class="push" id="lvCount">${c.total}명 · 정문 ${c.gate} · 돌봄 ${c.care} · 늘봄 ${c.neul} · 방과후 ${c.after}</span>
-          </div>
-          <div class="leavefoot aftersubfoot">
-            <span>🎒 방과후 과목</span>
-            <span class="afterbadges" id="afterBadges">${afterBadgesHTML(q)}</span>
-            <span class="push"></span>
-            <button class="btn sm soft" data-afprog="1" title="방과후 과목별 교실·수업시간·강사님 보기·고치기">🏫 방과후학교 정보</button>
-          </div>
         </div>
       </section>
     </div>`;

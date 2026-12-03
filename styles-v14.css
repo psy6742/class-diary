@@ -621,8 +621,10 @@ body.v14 .wev .wtime{font-size:10px;line-height:1.4}
 body.v14 .wev.gc{border-style:dashed}
 body.v14 .wmevfoot{font-size:9px}
 
-/* 주간 오른쪽 — 학사일정 카드가 일정을 더 보여 주게 */
-body.v14 .wmevcard{flex:0 0 318px;height:auto;min-height:0}
+/* 주간 오른쪽 — 학사일정 카드 높이를 왼쪽 '이번 주 메모'(.weeknotes 196px)와 맞춘다 (v1.4.1)
+   · 일정이 많으면 카드 안에서 스크롤되고, 남는 높이는 위 '그 날' 카드가 가져간다. */
+body.v14 .wmevcard{flex:0 0 196px;height:196px;min-height:0}
+body.v14 .wmevcard .card-bd{flex:1;min-height:0;display:flex;flex-direction:column}
 
 /* 체크리스트 표 — 20명이 카드 안에 들어오게 */
 .grid-check .check-table td{height:25px;padding:1px 5px}
@@ -799,3 +801,190 @@ body.v14 .wmevcard{flex:0 0 318px;height:auto;min-height:0}
 #teacherTodo .inline-add button{height:28px;padding:0 9px;font-size:11px;border-radius:8px}
 #teacherTodo .todo .lb{font-size:11px}
 #teacherTodo .todo .when{font-size:9.5px;white-space:nowrap}
+
+/* ══════════════════════════════════════════════════════════════
+   좁은 가로 폭(≤1099px, 세로 아님 — 1024×768 등)에서
+   오늘 시간표 교시 칸이 눌려 2px로 찌그러지던 문제 (v1.4.1)
+   · 세로 규칙보다 먼저 두어, 세로에서는 아래 세로 블록이 이어받는다.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width:1099px){
+  #ttCard{min-height:0}
+  #ttCard .card-bd{min-height:0}
+  #ttCard .tt14{flex:1 1 auto;min-height:0}
+  #ttCard .period.p14{flex:0 0 auto;min-height:46px}
+}
+
+/* ══════════════════════════════════════════════════════════════
+   세로 화면 오늘 일지 (v1.4-4) — 820×1180 · 아이패드 세로 1024×1366
+   · 위 4개 카드: 2×2 컴팩트
+   · 아래: 오늘 시간표 & 진도 50% | 수업·생활 메모 50% 나란히
+   · 바깥 스크롤 0 (한 화면에 다 들어옴)
+   · 세로(portrait)에서만 — 가로 1180×820 은 이 블록의 영향을 받지 않는다.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width:1099px) and (orientation:portrait){
+  /* ── 본문 틀: 오늘 일지가 남는 높이를 정확히 채운다 ── */
+  body.v14 main{display:flex;flex-direction:column;padding:10px 14px 12px}
+  body.v14 main > .viewroot > .view{width:100%;max-width:none;margin:0;flex:0 0 auto}
+  body.v14 main > .viewroot > .view.v14today{flex:1 1 auto;min-height:0;gap:8px}
+  body.v14 .v14today .daybar{height:34px;padding:2px 8px;flex:0 0 auto}
+
+  /* ── 위 4개 카드 — 2×2 · 컴팩트 ── */
+  body.v14 .rowfour{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:repeat(2,minmax(0,1fr));
+    height:auto;gap:8px;flex:0 0 auto;
+  }
+  body.v14 .rowfour .card{min-height:0}
+  body.v14 .rowfour .card-hd{padding:7px 11px 0;gap:6px}
+  body.v14 .rowfour .card-hd h2{font-size:12.5px}
+  body.v14 .rowfour .card-hd .sub{font-size:10px}
+  body.v14 .rowfour .card-bd{padding:5px 11px 0;font-size:11.5px;gap:4px}
+  body.v14 .rowfour .card-bd .small{font-size:10px}
+  body.v14 .rowfour .card-ft{padding:0 11px 7px}
+  body.v14 .rowfour .card-ft .inline-add input,
+  body.v14 .rowfour .card-ft .inline-add button,
+  body.v14 .rowfour .card-ft .addline{height:26px;font-size:11px}
+  body.v14 #attCard .stats{padding:2px 0}
+  body.v14 #attCard .stat .n{font-size:16px}
+  body.v14 #attCard .stat .l{font-size:9.5px}
+  body.v14 #attCard .chip{height:21px;font-size:10.5px;padding:0 6px}
+  body.v14 #attCard .att-meta{font-size:10px;min-height:18px}
+  body.v14 #evCard .evrow{font-size:11.5px}
+  body.v14 #evCard .evrow .t,body.v14 #evCard .evrow .k{font-size:9.5px}
+  body.v14 #tdCard .todos,body.v14 #tdCard .todo{font-size:11.5px}
+  body.v14 .ntrow .ntext{font-size:11.5px;height:20px}
+  body.v14 .ntrow{min-height:20px}
+
+  /* ── 아래: 시간표 50% | 메모 50% 나란히 ── */
+  body.v14 .rowtwo{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    flex:1 1 auto;min-height:0;gap:8px;
+  }
+  body.v14 .rowtwo .card{min-height:0;flex:1 1 auto}
+
+  /* ── 오늘 시간표 & 진도 ── */
+  body.v14 #ttCard{min-height:0;display:flex;flex-direction:column}
+  body.v14 #ttCard .card-hd{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;column-gap:6px;row-gap:1px;padding:7px 10px 0;flex:0 0 auto;
+  }
+  body.v14 #ttCard .card-hd h2{
+    grid-column:1;grid-row:1;font-size:12.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  body.v14 #ttCard .card-hd .sub{grid-column:1/-1;grid-row:2;margin-left:0;font-size:10px;color:#8D8878}
+  body.v14 #ttCard .card-hd .ttedit{
+    grid-column:2;grid-row:1;justify-self:end;align-self:center;
+    height:24px;font-size:10.5px;padding:0 8px;
+  }
+  body.v14 #ttCard .card-bd{display:flex;flex-direction:column;padding:6px 10px 8px;min-height:0;flex:1 1 auto}
+  body.v14 #ttCard .tt14{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0}
+  body.v14 #ttCard .tt-foot{margin-top:5px;font-size:10px;flex:0 0 auto}
+  body.v14 #ttCard .offday{flex:0 0 auto;margin:auto 0;padding:30px 12px;gap:5px}
+  body.v14 #ttCard .tt-foot > span:first-child{display:none}
+
+  /* 교시 한 칸: 윗줄 [번호 · 과목 · 쪽수 · 시각] / 아랫줄 [진도 · (경고)] */
+  body.v14 #ttCard .period.p14{
+    flex:1 1 0;min-height:0;padding:3px 8px;border-radius:9px;
+    grid-template-columns:20px minmax(0,1fr) auto auto;
+    grid-template-areas:
+      "no sj  pg tm"
+      "no pr  pr wx";
+    column-gap:5px;row-gap:1px;align-items:center;align-content:center;
+  }
+  body.v14 #ttCard .period.p14 .no{grid-area:no;justify-self:start;align-self:center;width:20px;height:20px;font-size:10px;border-radius:6px}
+  body.v14 #ttCard .period.p14 .sj14{grid-area:sj;min-width:0;align-self:center}
+  body.v14 #ttCard .period.p14 .subj14{font-size:13px}
+  body.v14 #ttCard .period.p14 .pg14{grid-area:pg;justify-self:start;align-self:center;font-size:9.5px;line-height:15px;padding:0 4px}
+  body.v14 #ttCard .period.p14 .pg14.none{display:none}
+  body.v14 #ttCard .period.p14 .pr14{grid-area:pr;align-self:center;font-size:11.5px;line-height:1.25}
+  body.v14 #ttCard .period.p14 .tm14{grid-area:tm;justify-self:end;align-self:center;font-size:9.5px}
+  body.v14 #ttCard .period.p14 .go14{grid-area:tm;justify-self:end;align-self:center;font-size:10px}
+  body.v14 #ttCard .period.p14 .airwx{grid-area:wx;justify-self:end;align-self:center;height:19px;font-size:9px;padding:0 6px;gap:3px}
+  body.v14 #ttCard .period.p14 .airwx b{font-size:10.5px}
+
+  /* 점심 · 하교 칸 */
+  body.v14 #ttCard .period.lunch14,
+  body.v14 #ttCard .period.leave14{
+    grid-template-columns:20px minmax(0,1fr) auto auto;
+    grid-template-areas:
+      "no sj  pg tm"
+      "no pr  pr pr";
+  }
+  body.v14 #ttCard .period.lunch14 .no,
+  body.v14 #ttCard .period.leave14 .no{align-self:center}
+  body.v14 #ttCard .period.lunch14 .pg14,
+  body.v14 #ttCard .period.leave14 .pg14{font-size:9.5px;line-height:15px}
+  body.v14 #lunchMenu .lmenu{font-size:10.5px}
+  body.v14 #lunchMenu .lalrg{font-size:9.5px;line-height:13px}
+  body.v14 #ttCard .period.leave14 .leavecounts{gap:3px;flex-wrap:nowrap}
+  body.v14 #ttCard .period.leave14 .lc{font-size:9px;line-height:14px;padding:0 3px;gap:1px}
+  body.v14 #ttCard .period.leave14 .lc b{font-size:9.5px}
+
+  /* ── 수업·생활 메모 (세로에서는 반 폭이라 판 구조를 다시 잡는다) ── */
+  body.v14 #memoCard{min-height:0;display:flex;flex-direction:column}
+  body.v14 #memoCard .card-hd{padding:7px 11px 0;flex:0 0 auto}
+  body.v14 #memoCard .card-hd h2{font-size:12.5px}
+  body.v14 #memoCard .subtabs{display:flex;gap:3px;padding:5px 11px 0;border-bottom:1px solid #F2ECE1;flex:0 0 auto}
+  body.v14 #memoCard .subtabs button{font-size:11.5px;height:28px;padding:0 10px}
+  body.v14 #memoCard .penpanel,
+  body.v14 #memoCard .lifepanel{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;padding:6px 10px 8px;gap:5px}
+  body.v14 #memoCard .prowead{display:flex;align-items:baseline;gap:5px;flex:0 0 auto}
+  body.v14 #memoCard .prowead .pwho{font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.v14 #memoCard .prowead .pwho b{font-size:9.5px;padding:0 4px}
+  body.v14 #memoCard .prowead .small{font-size:9.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.v14 #memoCard .chkadd{height:24px;font-size:10.5px;padding:0 7px;flex:0 0 auto}
+  body.v14 #memoCard .prow{display:flex;gap:6px;flex:0 0 auto}
+  body.v14 #memoCard .pfld{display:flex;flex-direction:column;gap:2px;min-width:0}
+  body.v14 #memoCard .pfld.pg{flex:0 0 100px;min-width:0}
+  body.v14 #memoCard .pfld.pr{flex:1 1 auto;min-width:0}
+  body.v14 #memoCard .pfld > span{font-size:9px;padding-left:1px}
+  body.v14 #memoCard .pfld input{
+    width:100%;height:34px;padding:0 8px;border-radius:9px;
+    border:1.5px solid #E7DFD2;background:#FFFEFB;
+    font-size:13px;font-weight:600;color:var(--navy);
+  }
+  body.v14 #memoCard .pfld input::placeholder{font-size:10.5px;font-weight:600;color:#C2BCAF}
+
+  /* 툴바 — 390px 안에서 겹치지 않게 두 줄로 깔끔히 */
+  body.v14 #memoCard .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px;row-gap:4px;padding:0;flex:0 0 auto}
+  body.v14 #memoCard .toolbar .tb-sep{display:none}
+  body.v14 #memoCard .tool{display:inline-flex;align-items:center;height:24px;font-size:10.5px;padding:0 7px;gap:3px;border-radius:7px}
+  body.v14 #memoCard .tool.icon-only{padding:0 6px}
+  body.v14 #memoCard .dots{display:flex;align-items:center;gap:4px;padding:0 2px}
+  body.v14 #memoCard .dots .d{width:12px;height:12px}
+  body.v14 #memoCard .tb-right{margin-left:auto;display:flex;align-items:center;gap:4px}
+  body.v14 #memoCard .btn-save{display:inline-flex;align-items:center;height:24px;font-size:10.5px;padding:0 8px;border-radius:7px}
+  body.v14 #memoCard .padwrap{flex:1 1 auto;min-height:0;max-height:none;margin:0}
+
+  /* 생활 메모 판 */
+  body.v14 #memoCard .liferow{display:flex;gap:6px;flex:0 0 auto}
+  body.v14 #memoCard .liferow textarea{height:70px;font-size:12.5px;padding:7px 9px;border-radius:9px}
+  body.v14 #memoCard .liferow .life-add{height:70px;flex:0 0 54px;font-size:12px;border-radius:9px}
+  body.v14 #memoCard .lifehead .blk-sub{display:none}
+  body.v14 #memoCard .lifelist{flex:1 1 auto;min-height:0;overflow:auto}
+}
+
+/* 820 세로 — 툴바를 [도구·색] / [펜 전용·저장] 두 줄로 나눠 균형 있게 */
+@media (max-width:899px) and (orientation:portrait){
+  body.v14 #memoCard .toolbar .dots + .tb-sep{display:block;flex:0 0 100%;height:0;margin:0}
+}
+
+/* 세로이면서 폭이 넓은 아이패드(1024) — 교시 칸이 커진 만큼 글씨도 한 눈금 크게 */
+@media (max-width:1099px) and (orientation:portrait) and (min-width:900px){
+  body.v14 #ttCard .period.p14{grid-template-columns:22px minmax(0,1fr) auto auto;padding:4px 9px}
+  body.v14 #ttCard .period.p14 .no,
+  body.v14 #ttCard .period.lunch14 .no,
+  body.v14 #ttCard .period.leave14 .no{width:22px;height:22px;font-size:10.5px}
+  body.v14 #ttCard .period.p14 .subj14{font-size:14px}
+  body.v14 #ttCard .period.p14 .pr14{font-size:12.5px}
+  body.v14 #ttCard .period.p14 .pg14,
+  body.v14 #ttCard .period.lunch14 .pg14,
+  body.v14 #ttCard .period.leave14 .pg14{font-size:10px;line-height:16px}
+  body.v14 #ttCard .period.p14 .tm14{font-size:10px}
+  body.v14 #lunchMenu .lmenu{font-size:11.5px}
+  body.v14 #lunchMenu .lalrg{font-size:10px;line-height:14px}
+  body.v14 #ttCard .period.leave14 .lc{font-size:9.5px;line-height:15px}
+  body.v14 #ttCard .period.leave14 .lc b{font-size:10px}
+}

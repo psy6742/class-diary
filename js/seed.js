@@ -71,12 +71,35 @@ const LEAVE_SUBJECT_DEFAULT = {
 
 export function isSampleMode() { return !!(S.settings && S.settings.sample); }
 
+/* ───────── 예시 학생 수 (v1.4.1) ─────────
+   · 예시 학급은 20명(1번~20번)이다.
+   · v1.3 이전에 예시를 한 번 받아 둔 기기는 저장된 예시(6명·8명)가 그대로 남아 있어서
+     새 20명이 보이지 않는다 → 아래 upgradeSampleIfNeeded()가 한 번 갈아 준다.
+   · 사용자가 직접 넣은 명단(내 반 시작하기)은 건드리지 않는다. sample 이 꺼져 있으면 아무 것도 하지 않는다. */
+export const SAMPLE_SEED_VERSION = 20;
+const OLD_SAMPLE_NAMES = new Set(['김민준', '이서아', '박서준', '김민수', '김지안', '최하윤', '장도윤']);
+
+export async function upgradeSampleIfNeeded() {
+  if (!isSampleMode()) return false;
+  if (Number(S.settings.sampleSeed) === SAMPLE_SEED_VERSION) return false;
+  const cur = (S.years[S.year] && S.years[S.year].students) || [];
+  const oldDemo = cur.length > 0 && cur.every(s => OLD_SAMPLE_NAMES.has(String(s.name || '').trim()));
+  if (!oldDemo) {                    // 직접 고친 예시·실제 명단은 그대로 둔다
+    S.settings.sampleSeed = SAMPLE_SEED_VERSION;
+    await flushNow();
+    return false;
+  }
+  await seedSample();
+  return true;
+}
+
 export async function seedSample() {
   const today = todayISO();
   const year = S.year;
   const y = emptyYear(year);
   S.years[year] = y;
   S.settings.sample = true;
+  S.settings.sampleSeed = SAMPLE_SEED_VERSION;
   S.settings.className = '3학년 2반';
   S.settings.teacherName = '김';
   S.settings.school = Object.assign({}, S.settings.school, {

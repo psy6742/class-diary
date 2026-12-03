@@ -20,7 +20,7 @@ import { renderLeave } from './views/leave.js';
 import { renderEvaluation } from './views/evaluation.js';
 import { openSettings } from './views/settings.js';
 import * as backup from './backup.js';
-import { seedSample, isSampleMode } from './seed.js';
+import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
 
 const RENDERERS = {
@@ -51,6 +51,11 @@ async function boot() {
 
   if (S.firstRun) {
     try { await seedSample(); } catch (e) { console.warn('샘플 생성 실패', e); }
+  } else {
+    // 예시 학급이 옛 6·8명으로 저장된 기기 → 20명(1~20번)으로 한 번 갈아 준다 (v1.4.1)
+    try {
+      if (await upgradeSampleIfNeeded()) toast('예시 학급을 학생 20명(1~20번)으로 다시 채웠습니다', 'ok');
+    } catch (e) { console.warn('예시 학급 갱신 실패', e); }
   }
 
   app.date = upcomingClassDay(todayISO());   // v1.4-2 — 수업 없는 날이면 가장 가까운 수업일부터
