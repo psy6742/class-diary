@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   runtime.js — 화면 사이에서 함께 쓰는 상태 (v1.4.2)
+   runtime.js — 화면 사이에서 함께 쓰는 상태 (v1.4.3)
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.4.2';
+export const APP_VERSION = '1.4.3';
 
 export const app = {
   tab: 'today',

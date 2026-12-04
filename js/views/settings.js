@@ -6,7 +6,7 @@
 import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
   exportObject, importObject, wipeAll, flushNow, ensureSettingsSchema,
-  playgroundBase, setPlaygroundBase,
+  playgroundBase, setPlaygroundBase, upcomingClassDay,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
@@ -14,7 +14,7 @@ import { openModal, toast, confirmDlg, promptDlg } from '../ui.js';
 import * as db from '../db.js';
 import * as backup from '../backup.js';
 import { isConfigured as calConfigured, listDay } from '../gcal.js';
-import { clearSample, isSampleMode } from '../seed.js';
+import { clearSample, isSampleMode, seedSample } from '../seed.js';
 import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
 import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
 
@@ -64,9 +64,12 @@ export function openSettings(startSection) {
   const m = openModal({
     key: 'settings',
     title: '설정',
-    titleHtml: `<span class="settitle">⚙ 설정</span>${sample ? `<span class="settlebtns">
-        <button class="btn sm primary" id="btnStart">내 반 시작하기</button>
-        <button class="btn sm soft" id="btnClearSample">샘플 지우기</button></span>` : ''}`,
+    /* v1.4.3 — 예시 모드가 아니어도 [✨ 예시 20명 불러오기] 는 늘 보이게 */
+    titleHtml: `<span class="settitle">⚙ 설정</span><span class="settlebtns">
+        ${sample ? `<button class="btn sm primary" id="btnStart">내 반 시작하기</button>
+        <button class="btn sm soft" id="btnClearSample">샘플 지우기</button>
+        <button class="btn sm soft" id="btnSeedSample">예시 20명 다시 채우기</button>`
+      : `<button class="btn sm soft" id="btnSeedSample">✨ 예시 20명 불러오기</button>`}</span>`,
     sub: `${S.settings.className || ''} · ${S.year}학년도`,
     body, size: 'xwide',
     footer: `<span class="small" id="setStatus">바꾸면 바로 저장됩니다</span><div class="push"><button class="btn primary" data-a="close">닫기</button></div>`,
@@ -101,6 +104,24 @@ export function openSettings(startSection) {
         app.render();
         toast('샘플을 지웠습니다 — 학생정보에 우리 반 학생을 넣어 주세요', 'ok');
       };
+
+      /* v1.4.3 — ✨ 예시 20명 불러오기 (설정 제목·데이터 탭 두 곳이 같은 동작) */
+      const loadSample = async () => {
+        if (!(await confirmDlg('현재 기기의 학급 데이터를 예시 학급(학생 20명 · 출결 · 평가 · 하교)으로 채울까요?<br>지금 저장된 학급 기록은 예시 데이터로 바뀝니다.', { ok: '예시 20명 불러오기' }))) return;
+        await seedSample();                 // 명단 20명 · 출결 · 평가 · 하교 · 일정을 다시 채운다
+        ensureSettingsSchema();             // 옛 설정 틀 보정
+        touch();                            // 클라우드 백업이 켜져 있으면 자동 백업 예약/갱신
+        app.rosterId = null;
+        app.selPeriod = null;
+        app.date = upcomingClassDay(todayISO());   // 수업 없는 날이면 가장 가까운 수업일부터
+        app.attDate = app.date;
+        app.attYM = app.date.slice(0, 7);
+        close();
+        app.render();
+        toast('예시 학급(학생 20명)을 불러왔습니다', 'ok');
+      };
+      el.querySelectorAll('#btnSeedSample, #doSeedSample').forEach(b => b.onclick = loadSample);
+
       wireSettings(el, close);
     }
   });
@@ -402,8 +423,10 @@ function dataSection() {
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <button class="btn sm soft" id="doExport">JSON 내보내기</button>
       <button class="btn sm soft" id="doImport">JSON 가져오기</button>
+      <button class="btn sm soft" id="doSeedSample">✨ 예시 20명 불러오기</button>
       <button class="btn sm danger" id="doWipe">전부 지우고 새로 시작</button>
     </div>
+    <div class="hint" style="margin-top:6px">예시 20명을 불러오면 지금 이 기기의 학급 기록(명단·출결·평가·하교)이 예시 데이터로 바뀝니다. 남겨 둘 기록은 먼저 JSON 내보내기를 해 주세요.</div>
     <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
     <div class="small" id="storageInfo" style="margin-top:8px">저장 공간 확인 중…</div>
     <div class="hint" style="margin-top:6px">기록은 이 기기(브라우저) 안에 저장됩니다. 기기를 바꾸거나 사파리 기록을 지우기 전에 JSON 내보내기나 클라우드 백업을 해 두세요.</div>
