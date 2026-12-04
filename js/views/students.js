@@ -96,7 +96,7 @@ function profileCard(id) {
       <div class="big">${esc(String(s.name || '?').slice(0, 1))}</div>
       <div class="who"><b>${esc(s.name)}</b>
         <span>${esc(s.birth || '')} · ${esc(s.gender || '')} · ${s.num}번${s.milk ? ' · 우유' : ''}</span></div>
-      <span class="sub" style="margin-left:auto;font-size:10px;color:#A8A294;font-weight:600">상담 ${counsel.length}건</span>
+      <span class="sub" style="margin-left:auto;font-size:10px;color:var(--t-tx4);font-weight:600">상담 ${counsel.length}건</span>
     </div>
     <div class="card-bd">
       <div class="row" style="gap:6px">
@@ -108,20 +108,20 @@ function profileCard(id) {
         <div class="box"><div class="k">${q}분기 하교</div><div class="v">${esc(dest.ko)}</div></div>
         <div class="box"><div class="k">우유 급식</div><div class="v">${s.milk ? '신청' : '미신청'}</div></div>
       </div>
-      <div class="k" style="font-size:10px;font-weight:700;color:#A8A294;margin-top:10px">알레르기 · 건강</div>
+      <div class="k" style="font-size:10px;font-weight:700;color:var(--t-tx4);margin-top:10px">알레르기 · 건강</div>
       <div class="chips" style="margin-top:5px">${(s.allergies || []).length ? allergyTags(s) : ''} ${s.note ? noteTags(s.note) : ((s.allergies || []).length ? '' : '<span class="small">적어 둔 특이사항이 없습니다</span>')}</div>
 
-      ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
+      ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
       <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>`}
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">보호자</div>
+      <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">보호자</div>
       <div class="gcitem" style="margin-top:5px">
         <span class="tm">${esc(s.guardianRelation || '모')}</span>
         <div><div class="ti">${esc(s.guardianPhone || '연락처 없음')}</div>
           ${s.guardianPhone ? `<div class="ds"><a href="tel:${esc(s.guardianPhone)}">전화 걸기</a></div>` : ''}</div>
       </div>
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:#A8A294;margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
+      <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
         <span style="margin-left:auto;font-weight:600" id="stuPadSaved"></span>
       </div>
       <div class="stumemos" id="stuMemos">
@@ -194,7 +194,7 @@ function wire(root) {
   onClick(root, '[data-bundle]', () => openBundlePicker());
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
-    const ok = await confirmDlg('지금 학생정보를 모두 지우고 새로 넣을까요?<br><span style="color:#B0463F">학생별 상담·체크·평가 기록도 함께 정리됩니다.</span>', { title: '학생정보 교체', ok: '교체하기', danger: true });
+    const ok = await confirmDlg('지금 학생정보를 모두 지우고 새로 넣을까요?<br><span style="color:var(--t-coral-tx)">학생별 상담·체크·평가 기록도 함께 정리됩니다.</span>', { title: '학생정보 교체', ok: '교체하기', danger: true });
     if (ok) openPaste(true);
   });
   onClick(root, '[data-goleave]', () => { app.leaveQ = quarterOf(todayISO()); app.go('leave'); });

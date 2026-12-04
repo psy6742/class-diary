@@ -51,6 +51,8 @@ export function defaultSettings(year) {
     backup: { url: 'https://cloud-backup.psy6742.workers.dev', code: '', auto: true, sync: true, lastRev: '', lastAt: '' },
     leaveEnabled: true,                        // v1.4.2 — 하교 기능 사용
     seats: {},                                 // v1.4.2 — 자리배치도 설정 자리(실제 배치는 학년도 기록 y.seats)
+    theme: 'cream',                            // v1.4.4 — 화면 테마 (cream·snow·butter·lavender·peach·night)
+    layout: 'auto',                            // v1.4.4 — 화면 배치 (auto·landscape·portrait)
     view: { tab: 'today' },
   };
 }
@@ -90,6 +92,10 @@ export function ensureSettingsSchema() {
     if (!st[k] || typeof st[k] !== 'object' || Array.isArray(st[k])) st[k] = {};
   });
   if (typeof st.leaveEnabled !== 'boolean') st.leaveEnabled = true;
+  // v1.4.4 — 화면 테마·배치 (옛 백업·다른 기기에서 와도 아는 값으로 맞춘다)
+  const THEME_IDS = ['cream', 'snow', 'butter', 'lavender', 'peach', 'night'];
+  if (!THEME_IDS.includes(st.theme)) st.theme = 'cream';
+  if (!['auto', 'landscape', 'portrait'].includes(st.layout)) st.layout = 'auto';
   st.sample = !!st.sample;
   if (!Number.isFinite(Number(st.baseWorkdays)) || Number(st.baseWorkdays) < 1) st.baseWorkdays = 15;
   if (st.className == null) st.className = '3학년 2반';

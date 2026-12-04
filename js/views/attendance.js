@@ -109,11 +109,11 @@ function calCard(ym, st) {
       <div class="cal-dow">${WD_KO.slice(0, 5).map(w => `<span>${w}</span>`).join('')}</div>
       <div class="cal-grid">${calCells(ym).map(calCellHTML).join('')}</div>
       <div class="legend">
-        <span><i style="background:#F2DAD6"></i>결석</span>
-        <span><i style="background:#DCE7F8"></i>체험학습</span>
-        <span><i style="background:#FCF3E3"></i>지각·조퇴</span>
-        <span><i style="background:#CBE7DD"></i>오늘</span>
-        <span style="margin-left:auto;color:#B6B0A2">이 달 수업일 ${st.school}일</span>
+        <span><i style="background:var(--t-coral-tx3)"></i>결석</span>
+        <span><i style="background:var(--t-blue-tx3)"></i>체험학습</span>
+        <span><i style="background:var(--t-amber-tx3)"></i>지각·조퇴</span>
+        <span><i style="background:var(--t-mint-tx3)"></i>오늘</span>
+        <span style="margin-left:auto;color:var(--t-tx5)">이 달 수업일 ${st.school}일</span>
       </div>
     </div>
   </section>`;

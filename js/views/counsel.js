@@ -35,10 +35,10 @@ export function renderCounsel(root) {
       <div class="daybar">
         <div class="filters" id="cf">
           <button data-f="all" class="${app.counselFilter === 'all' ? 'on' : ''}">전체</button>
-          ${Object.keys(COUNSEL_TYPES).map(k => `<button data-f="${k}" class="${app.counselFilter === k ? 'on' : ''}"><span class="dot" style="background:${k === 'parent' ? '#3E9C88' : k === 'student' ? '#5A83CE' : '#C9902F'}"></span>${COUNSEL_TYPES[k].ko}</button>`).join('')}
+          ${Object.keys(COUNSEL_TYPES).map(k => `<button data-f="${k}" class="${app.counselFilter === k ? 'on' : ''}"><span class="dot" style="background:${k === 'parent' ? 'var(--t-mint-tx)' : k === 'student' ? 'var(--t-blue-tx2)' : 'var(--t-amber-tx)'}"></span>${COUNSEL_TYPES[k].ko}</button>`).join('')}
         </div>
         <div class="push"></div>
-        <input type="text" id="cq" value="${esc(app.counselQuery || '')}" placeholder="학생 이름·내용 검색" style="height:32px;border-radius:9px;border:1px solid #E9E1D3;padding:0 10px;font-size:11.5px;width:170px">
+        <input type="text" id="cq" value="${esc(app.counselQuery || '')}" placeholder="학생 이름·내용 검색" style="height:32px;border-radius:9px;border:1px solid var(--t-tx6);padding:0 10px;font-size:11.5px;width:170px">
         <button class="btn primary" data-new="1">+ 새 상담 기록</button>
       </div>
       <div class="grid-counsel">

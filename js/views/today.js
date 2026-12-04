@@ -296,7 +296,7 @@ function paintGcal(root, date) {
     if (!r) return;
     if (!r.ok) {
       if (sub) sub.textContent = '연결 오류';
-      if (!box.querySelector('.evrow')) box.innerHTML = `<div class="empty" style="color:#B0463F">캘린더를 읽지 못했습니다 · ${esc(r.error || '')}</div>`;
+      if (!box.querySelector('.evrow')) box.innerHTML = `<div class="empty" style="color:var(--t-coral-tx)">캘린더를 읽지 못했습니다 · ${esc(r.error || '')}</div>`;
       return;
     }
     const local = eventsOn(date);

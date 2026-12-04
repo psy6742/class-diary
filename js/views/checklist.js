@@ -283,7 +283,7 @@ function wire(root) {
     toast(ok ? '알림장 문구를 복사했습니다 — 붙여넣기 하세요' : '복사가 막혀 있습니다 — 아래 문구를 직접 선택해 복사하세요', ok ? 'ok' : 'err');
     openModal({
       key: 'announce', title: '알림장 문구', sub: '필요하면 고쳐서 쓰세요',
-      body: `<textarea rows="9" style="width:100%;border:1px solid #E9E1D3;border-radius:10px;padding:10px;font-size:12.5px;line-height:1.55">${esc(text)}</textarea>`,
+      body: `<textarea rows="9" style="width:100%;border:1px solid var(--t-tx6);border-radius:10px;padding:10px;font-size:12.5px;line-height:1.55">${esc(text)}</textarea>`,
       footer: `<div class="push"><button class="btn primary" data-a="close">닫기</button></div>`,
       onMount: ({ el, close }) => {
         el.querySelector('[data-a=close]').onclick = close;

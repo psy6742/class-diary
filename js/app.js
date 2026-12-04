@@ -22,6 +22,8 @@ import { openSettings } from './views/settings.js';
 import * as backup from './backup.js';
 import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
+import { applySavedTheme } from './theme.js';
+import { applySavedLayout, watchLayout } from './layout.js';
 
 const RENDERERS = {
   today: renderToday,
@@ -45,6 +47,8 @@ const $ = id => document.getElementById(id);
 let lastImportUpgraded = false;
 async function afterImportFixup() {
   store.ensureSettingsSchema();
+  applySavedTheme();                 // v1.4.4 — 백업에 실린 화면 테마·배치도 같이 맞춘다
+  applySavedLayout();
   let upgraded = false;
   try {
     upgraded = await upgradeSampleIfNeeded();
@@ -74,6 +78,10 @@ async function boot() {
       if (await upgradeSampleIfNeeded()) toast('예시 학급을 학생 20명(1~20번)으로 다시 채웠습니다', 'ok');
     } catch (e) { console.warn('예시 학급 갱신 실패', e); }
   }
+
+  applySavedTheme();                 // v1.4.4 — 저장된 화면 테마
+  applySavedLayout();                // v1.4.4 — 저장된 화면 배치(자동·가로·세로)
+  watchLayout();                     // 자동 모드에서 기기를 돌리면 따라간다
 
   app.date = upcomingClassDay(todayISO());   // v1.4-2 — 수업 없는 날이면 가장 가까운 수업일부터
   app.attDate = todayISO();

@@ -73,7 +73,7 @@ export function confirmDlg(message, opts = {}) {
     let done = false;
     openModal({
       title: opts.title || '확인', size: 'slim', closable: true,
-      body: `<div style="font-size:13px;line-height:1.6;color:#3E4A5E">${message}</div>`,
+      body: `<div style="font-size:13px;line-height:1.6;color:var(--t-tx1)">${message}</div>`,
       footer: `<button class="btn soft" data-a="no">${esc(opts.cancel || '취소')}</button><div class="push"><button class="btn ${opts.danger ? 'danger' : 'primary'}" data-a="yes">${esc(opts.ok || '확인')}</button></div>`,
       onMount: ({ el, close }) => {
         el.querySelector('[data-a=no]').onclick = () => { if (done) return; done = true; close(); resolve(false); };

@@ -129,7 +129,7 @@ function weekCardHTML(date) {
 
   return `<section class="card weekcard">
     <div class="card-hd"><h2>📅 이번 주 시간표 &amp; 진도</h2>
-      <span class="sub">칸을 누르면 그 날 일지로 · 날짜를 누르면 오른쪽 메모</span></div>
+      <span class="sub">칸을 누르면 그 날 일지로 · 날짜를 누르면 그 날 메모</span></div>
     <div class="card-bd">
       <div class="week-scroll"><div class="week-grid wg14">${head}${rows.join('')}</div></div>
     </div>
@@ -158,11 +158,11 @@ function monthCardHTML(date) {
       <div class="mdow">${dow}</div>
       <div class="month-grid" id="monthGrid">${cells.join('')}</div>
       <div class="legend">
-        <span><i style="background:#F0E4C8"></i>학사일정</span>
-        <span><i style="background:#CBE7DD"></i>상담</span>
-        <span><i style="background:#F2DAD6"></i>마감</span>
-        <span><i style="background:#DCE7F8"></i>업무</span>
-        <span style="margin-left:auto;color:#B6B0A2">날짜를 누르면 오른쪽에 그 날 메모</span>
+        <span><i style="background:var(--t-amber-tx3)"></i>학사일정</span>
+        <span><i style="background:var(--t-mint-tx3)"></i>상담</span>
+        <span><i style="background:var(--t-coral-tx3)"></i>마감</span>
+        <span><i style="background:var(--t-blue-tx3)"></i>업무</span>
+        <span style="margin-left:auto;color:var(--t-tx5)">날짜를 누르면 그 날 메모</span>
       </div>
     </div>
   </section>`;
@@ -285,7 +285,7 @@ function paintWeekEvents(root, date) {
 function weekNotesCard(date, sel) {
   const days = weekDaysOf(date);
   return `<section class="card weeknotes">
-    <div class="card-hd"><h2>🗒 이번 주 메모</h2><span class="sub">오른쪽에서 적은 글·손글씨가 여기 모입니다</span></div>
+    <div class="card-hd"><h2>🗒 이번 주 메모</h2><span class="sub">그 날 적은 글·손글씨가 여기 모입니다</span></div>
     <div class="card-bd">
       <div class="wnlist">
         ${days.map(d => {
@@ -534,7 +534,7 @@ function openConvertMemo(sel) {
     title: '손글씨 → 글자로 변환', sub: `${esc(korDate(sel))} · ${hasStrokes ? `손글씨 ${m.strokes.length}획` : '손글씨 없음'}`,
     key: 'convertMemo', size: 'slim',
     body: `<div class="small" style="margin-bottom:7px">옮긴 글자를 확인하고 고친 뒤 저장하세요. 저장하면 그 날 메모의 글 칸에 들어갑니다.</div>
-      <div class="field"><textarea id="cv-text" rows="5" style="width:100%;border:1px solid #E9E1D3;border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.6">${esc(m.text || '')}</textarea></div>
+      <div class="field"><textarea id="cv-text" rows="5" style="width:100%;border:1px solid var(--t-tx6);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.6">${esc(m.text || '')}</textarea></div>
       <div class="hint">지금은 옮긴 글자를 직접 고쳐 저장합니다 — 손글씨를 기기 안에서 읽어 채우는 기능은 다음 업데이트에 들어갑니다.</div>`,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="ok">글 칸에 넣기</button></div>`,
     onMount: ({ el, close }) => {

@@ -11,13 +11,28 @@
 <meta name="apple-mobile-web-app-title" content="학급일지">
 <meta name="theme-color" content="#FAF6EF">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="1.4.3">
+<meta name="app-version" content="1.4.4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="styles-v14.css">
 <link rel="stylesheet" href="styles-v142.css">
+<link rel="stylesheet" href="styles-v144-themes.css">
+<link rel="stylesheet" href="styles-v144.css">
+<script>/* v1.4.4 — 첫 그림 전에 저장된 화면 테마·배치 적용 */
+(function () {
+  var d = document.documentElement;
+  d.dataset.theme = 'cream';
+  d.dataset.layoutMode = 'auto';
+  try { var t = localStorage.getItem('cd-theme'); if (t) d.dataset.theme = t; } catch (e) { }
+  var l = 'auto';
+  try { l = localStorage.getItem('cd-layout') || 'auto'; } catch (e) { }
+  if (l !== 'portrait' && l !== 'landscape') l = 'auto';
+  d.dataset.layoutMode = l;
+  var portrait = l === 'portrait' || (l === 'auto' && window.matchMedia('(orientation: portrait)').matches);
+  d.dataset.layout = portrait ? 'portrait' : 'landscape';
+})();</script>
 </head>
 <body class="v14">
 

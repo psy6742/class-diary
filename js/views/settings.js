@@ -17,6 +17,8 @@ import { isConfigured as calConfigured, listDay } from '../gcal.js';
 import { clearSample, isSampleMode, seedSample } from '../seed.js';
 import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
 import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
+import { THEMES, themeId, applyTheme } from '../theme.js';
+import { LAYOUTS, layoutMode, resolvedLayout, layoutName, applyLayout } from '../layout.js';
 
 const OFFICES = [
   ['B10', '서울특별시교육청'], ['C10', '부산광역시교육청'], ['D10', '대구광역시교육청'],
@@ -131,8 +133,40 @@ export function openSettings(startSection) {
 /* ───────── 화면·기능 (v1.4.2) ───────── */
 function featuresSection() {
   const on = S.settings.leaveEnabled !== false;
+  const cur = THEMES.find(t => t.id === themeId()) || THEMES[0];
+  const lay = layoutMode();
+  const layNow = resolvedLayout(lay);
   return `<div class="section" id="sec-features">
     <h4>🧩 화면·기능 <span class="sub">필요한 것만 켜 두세요</span></h4>
+    <div class="laysec">
+      <div class="themehd">
+        <b>🖥 화면 배치 <span class="tsub">기기를 돌리지 않아도 배치를 바꿔 볼 수 있습니다</span></b>
+        <span class="themehint" id="layoutHint">지금 · ${layNow === 'portrait' ? '세로' : '가로'}</span>
+      </div>
+      <div class="layseg">
+        ${LAYOUTS.map(l => `
+          <button type="button" class="${l.id === lay ? 'on' : ''}" data-layout-pick="${l.id}"
+                  aria-pressed="${l.id === lay ? 'true' : 'false'}">
+            <span class="lic">${l.ic}</span><span>${l.name}</span>
+          </button>`).join('')}
+      </div>
+      <div class="laynow" id="layoutNow">${layoutName(lay, layNow)}${lay === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정'}</div>
+    </div>
+    <div class="themesec">
+      <div class="themehd">
+        <b>🎨 화면 테마 <span class="tsub">일지 전체의 종이색·강조색이 바뀝니다</span></b>
+        <span class="themehint" id="themeHint">지금 · ${cur.name}</span>
+      </div>
+      <div class="themegrid">
+        ${THEMES.map(t => `
+          <button type="button" class="themecard ${t.id === cur.id ? 'on' : ''}" data-theme-pick="${t.id}"
+                  aria-pressed="${t.id === cur.id ? 'true' : 'false'}">
+            <span class="thsw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+            <span class="thtx"><b>${t.name}</b><em>${t.sub}</em></span>
+            <span class="thck">✓</span>
+          </button>`).join('')}
+      </div>
+    </div>
     <div class="setrow" id="setLeaveRow">
       <div class="srow-ic">🚸</div>
       <div class="srow-tx">
@@ -201,7 +235,7 @@ function timetableSection() {
     const arr = tt[w.key] || [];
     return `<tr>
               <td class="nm">${w.ko}요일</td>
-              <td>${arr.length ? arr.map(p => `<span class="tag" style="margin:1px 2px">${p.no}. ${esc(p.subject || '—')} <span style="color:#B6B0A2">${esc(p.start || '')}~${esc(p.end || '')}</span></span>`).join('') : '<span class="mut">비어 있음</span>'}</td>
+              <td>${arr.length ? arr.map(p => `<span class="tag" style="margin:1px 2px">${p.no}. ${esc(p.subject || '—')} <span style="color:var(--t-tx5)">${esc(p.start || '')}~${esc(p.end || '')}</span></span>`).join('') : '<span class="mut">비어 있음</span>'}</td>
               <td><button class="btn sm soft" data-tt="${w.key}">편집</button></td>
             </tr>`;
   }).join('')}
@@ -317,7 +351,7 @@ function calendarSettingsSection() {
       <button class="btn sm soft" id="holAdd">공휴일 추가</button>
     </div>
     <div class="namelist" style="gap:5px">
-      ${hol.length ? hol.map((h, i) => `<span class="tag amber">${esc(h.date)} ${esc(h.name || '')} <button data-hol="${i}" style="color:#B0463F;font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 공휴일이 없습니다</span>'}
+      ${hol.length ? hol.map((h, i) => `<span class="tag amber">${esc(h.date)} ${esc(h.name || '')} <button data-hol="${i}" style="color:var(--t-coral-tx);font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 공휴일이 없습니다</span>'}
     </div>
     <div class="row" style="gap:6px;margin:12px 0 6px">
       <input type="date" id="vacFrom">
@@ -327,7 +361,7 @@ function calendarSettingsSection() {
       <button class="btn sm soft" id="vacAdd">방학 추가</button>
     </div>
     <div class="namelist" style="gap:5px">
-      ${vac.length ? vac.map((v, i) => `<span class="tag blue">${esc(v.from)} ~ ${esc(v.to)} ${esc(v.label || '')} <button data-vac="${i}" style="color:#B0463F;font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 방학이 없습니다</span>'}
+      ${vac.length ? vac.map((v, i) => `<span class="tag blue">${esc(v.from)} ~ ${esc(v.to)} ${esc(v.label || '')} <button data-vac="${i}" style="color:var(--t-coral-tx);font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 방학이 없습니다</span>'}
     </div>
   </div>`;
 }
@@ -445,6 +479,33 @@ function aboutSection() {
 
 /* ───────── 동작 ───────── */
 function wireSettings(el, close) {
+  /* v1.4.4 — 화면 테마 고르기 */
+  el.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = () => {
+    const t = applyTheme(b.dataset.themePick, { save: true });
+    el.querySelectorAll('[data-theme-pick]').forEach(x => {
+      const on = x.dataset.themePick === t.id;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const hint = el.querySelector('#themeHint');
+    if (hint) hint.textContent = `지금 · ${t.name}`;
+    toast(`${t.name} 테마로 바꿨습니다`, 'ok');
+  });
+  /* v1.4.4 — 화면 배치 (자동 / 가로 / 세로)
+     기기를 돌리지 않아도 html[data-layout] 을 바꿔 그 배치를 바로 볼 수 있다 */
+  el.querySelectorAll('[data-layout-pick]').forEach(b => b.onclick = () => {
+    const r = applyLayout(b.dataset.layoutPick, { save: true });
+    el.querySelectorAll('[data-layout-pick]').forEach(x => {
+      const on = x.dataset.layoutPick === r.mode;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const h = el.querySelector('#layoutHint');
+    if (h) h.textContent = `지금 · ${r.now === 'portrait' ? '세로' : '가로'}`;
+    const nw = el.querySelector('#layoutNow');
+    if (nw) nw.textContent = layoutName(r.mode, r.now) + (r.mode === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정');
+    toast(`${LAYOUTS.find(l => l.id === r.mode).name}(으)로 바꿨습니다`, 'ok');
+  });
   const refresh = () => app.render();
   ensureSettingsSchema();            // v1.4.2 — 빈 설정 객체를 기본값으로 채워 두고 시작
   const sc = () => (S.settings.school = S.settings.school || {});
@@ -596,7 +657,7 @@ function wireSettings(el, close) {
   };
   const dy = el.querySelector('[data-delyear]');
   if (dy) dy.onclick = async () => {
-    if (!(await confirmDlg(`${S.year}학년도 기록을 모두 지울까요?<br><span style="color:#B0463F">이 학년도의 명단·일지·상담·체크리스트가 지워집니다.</span>`, { ok: '지우기', danger: true }))) return;
+    if (!(await confirmDlg(`${S.year}학년도 기록을 모두 지울까요?<br><span style="color:var(--t-coral-tx)">이 학년도의 명단·일지·상담·체크리스트가 지워집니다.</span>`, { ok: '지우기', danger: true }))) return;
     const y = S.year;
     if (!deleteYear(y)) { toast('학년도가 하나뿐이라 지울 수 없습니다', 'err'); return; }
     touch(); close(); app.render();
@@ -649,11 +710,11 @@ function wireSettings(el, close) {
 
   el.querySelector('#calTest').onclick = async () => {
     const msg = el.querySelector('#calTestMsg');
-    if (!calConfigured()) { msg.textContent = '주소를 먼저 넣고 저장(칸 밖 클릭)해 주세요'; msg.style.color = '#B0463F'; return; }
-    msg.textContent = '확인 중…'; msg.style.color = '#A8A294';
+    if (!calConfigured()) { msg.textContent = '주소를 먼저 넣고 저장(칸 밖 클릭)해 주세요'; msg.style.color = 'var(--t-coral-tx)'; return; }
+    msg.textContent = '확인 중…'; msg.style.color = 'var(--t-tx4)';
     const r = await listDay(todayISO(), { force: true });
-    if (r && r.ok) { msg.textContent = `연결됨 · 오늘 일정 ${r.events.length}건`; msg.style.color = '#2F7D6C'; }
-    else { msg.textContent = '연결 실패 — 배포 주소·권한(모든 사용자) 확인'; msg.style.color = '#B0463F'; }
+    if (r && r.ok) { msg.textContent = `연결됨 · 오늘 일정 ${r.events.length}건`; msg.style.color = 'var(--t-mint-tx)'; }
+    else { msg.textContent = '연결 실패 — 배포 주소·권한(모든 사용자) 확인'; msg.style.color = 'var(--t-coral-tx)'; }
   };
 
   el.querySelector('#doBackup').onclick = async () => {
@@ -703,7 +764,7 @@ function wireSettings(el, close) {
     } catch (e) { toast('가져오지 못했습니다 — ' + e.message, 'err'); }
   };
   el.querySelector('#doWipe').onclick = async () => {
-    if (!(await confirmDlg('모든 학년도 기록을 지우고 처음 상태로 돌릴까요?<br><span style="color:#B0463F">되돌릴 수 없습니다. 먼저 JSON 내보내기를 권합니다.</span>', { ok: '전부 지우기', danger: true }))) return;
+    if (!(await confirmDlg('모든 학년도 기록을 지우고 처음 상태로 돌릴까요?<br><span style="color:var(--t-coral-tx)">되돌릴 수 없습니다. 먼저 JSON 내보내기를 권합니다.</span>', { ok: '전부 지우기', danger: true }))) return;
     await wipeAll();
     app.rosterId = null;
     app.date = todayISO(); app.attDate = todayISO(); app.wmDate = todayISO();

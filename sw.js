@@ -3,12 +3,13 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.4.3';
+const VERSION = 'class-diary-v1.4.4';
 const ASSETS = [
-  './', './index.html', './styles.css', './styles-v14.css', './styles-v142.css', './manifest.json',
+  './', './index.html', './styles.css', './styles-v14.css', './styles-v142.css',
+  './styles-v144.css', './styles-v144-themes.css', './manifest.json',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
   './js/pen.js', './js/backup.js', './js/gcal.js', './js/gcal-sample.js', './js/seed.js', './js/runtime.js',
-  './js/air.js', './js/meal.js',
+  './js/air.js', './js/meal.js', './js/theme.js', './js/layout.js',
   './js/views/today.js', './js/views/weekmonth.js', './js/views/attendance.js',
   './js/views/students.js', './js/views/counsel.js', './js/views/checklist.js',
   './js/views/evaluation.js', './js/views/leave.js',

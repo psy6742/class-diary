@@ -1,0 +1,97 @@
+/* ══════════════════════════════════════════════════════════════
+   v1.4.4 — 세로 배치 주간·월간 3행 배치 + 설정 '화면 배치' 버튼
+   · 1행: 이번 주 시간표 & 진도 / 월간 달력   → 가로 꽉 차게
+   · 2행: 그 날 메모(선택한 날 상세)          → 가로 꽉 차게
+   · 3행: 이번 주 메모 · 주요 학사일정 & 업무  → 한 줄에 2열, 같은 높이
+   · html[data-layout="portrait"] 일 때만 — 가로 배치(1180×820)는 이 블록의 영향을 받지 않는다.
+     (설정 › 화면·기능 › 화면 배치에서 기기를 돌리지 않고 강제로 세로 배치를 켤 수 있다)
+   ══════════════════════════════════════════════════════════════ */
+  /* 주간·월간 화면이 남는 높이를 정확히 채운다 (오늘 일지와 같은 방식) */
+  html[data-layout="portrait"] body.v14 main > .viewroot > .view.v14wm {flex:1 1 auto;min-height:0;gap:8px}
+  /* 3행 그리드 — .col 을 display:contents 로 풀어 카드 4장을 행에 직접 배치 */
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:minmax(0,1.6fr) minmax(0,0.96fr) minmax(0,1fr);
+    gap:8px;
+    align-items:stretch;
+    flex:1 1 auto;min-height:0;
+  }
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col {display:contents}
+  /* 세로에서는 .card 기본 틀(display:block)이 풀려 있어 카드 안쪽이 늘어나지 않는다
+     → 이 화면의 카드만 세로 flex 틀로 되돌린다(카드 높이에 맞춰 본문이 줄고 안에서 스크롤). */
+  html[data-layout="portrait"] body.v14 .v14wm .card {display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  html[data-layout="portrait"] body.v14 .v14wm .card > .card-bd {flex:1 1 auto;min-height:0}
+  html[data-layout="portrait"] body.v14 .v14wm .weekcard .card-bd, html[data-layout="portrait"] body.v14 .v14wm .monthcard .card-bd, html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard .card-bd {display:flex;flex-direction:column}
+  html[data-layout="portrait"] body.v14 .v14wm .week-scroll {flex:1 1 auto;min-height:0}
+  /* 달력은 카드 높이에 맞춰 칸을 줄인다(세로 전용 — 원래 작은 화면 규칙은 min-height:92px 고정) */
+  html[data-layout="portrait"] body.v14 .v14wm .month-grid {flex:1 1 auto;min-height:0;grid-auto-rows:1fr;min-width:0;gap:4px}
+  html[data-layout="portrait"] body.v14 .v14wm .mday {min-height:0;padding:3px 5px;gap:2px;border-radius:8px}
+  html[data-layout="portrait"] body.v14 .v14wm .mday .dn {font-size:11px}
+  /* 요일 줄과 범례 — 넓은 화면(≥1000px) 규칙이 세로에서는 빠져 있어 따로 잡아 준다 */
+  html[data-layout="portrait"] body.v14 .v14wm .mdow {display:grid;grid-template-columns:repeat(7,1fr);gap:4px;flex:0 0 auto;padding-bottom:2px}
+  html[data-layout="portrait"] body.v14 .v14wm .mdow span {text-align:center;font-size:10px;font-weight:800;color:var(--t-tx4)}
+  html[data-layout="portrait"] body.v14 .v14wm .mdow .sun {color:var(--coral)}
+  html[data-layout="portrait"] body.v14 .v14wm .mdow .sat {color:var(--blue)}
+  html[data-layout="portrait"] body.v14 .v14wm .monthcard .legend {font-size:9.5px;gap:8px;flex:0 0 auto}
+  /* 1행 — 전체 폭 */
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .weekcard, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .monthcard {grid-column:1 / -1;grid-row:1;min-height:0}
+  /* 2행 — 전체 폭 */
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > #dayMemoCard {grid-column:1 / -1;grid-row:2;min-height:0}
+  /* 3행 — 2열 같은 높이 */
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .weeknotes, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .remaincard {grid-column:1;grid-row:3;min-height:0}
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .wmevcard, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .glancecard {grid-column:2;grid-row:3;min-height:0}
+  /* 3행 카드는 원래 고정 높이(196px)라 — 행 높이에 맞춰 늘어나게 */
+  html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .weeknotes, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .wmevcard, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .remaincard, html[data-layout="portrait"] body.v14 .v14wm .grid-wm > .col > .glancecard {flex:1 1 auto;height:auto}
+  /* ── 1행 주간 시간표: 폭이 넓어진 만큼 글씨·칸을 조금 키운다 ── */
+  html[data-layout="portrait"] body.v14 .v14wm .weekcard .card-hd {padding:8px 13px 0}
+  html[data-layout="portrait"] body.v14 .v14wm .weekcard .card-hd h2 {font-size:13.5px}
+  html[data-layout="portrait"] body.v14 .v14wm .weekcard .card-bd {padding:6px 13px 10px}
+  html[data-layout="portrait"] body.v14 .v14wm .week-grid.wg14 {grid-template-columns:52px repeat(5,minmax(0,1fr));gap:3px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .week-cell {min-height:0;padding:3px 6px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .wd-head {padding:3px 4px 2px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .wd-head .nm {font-size:11px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .wd-head .dt {font-size:9.5px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .corner {font-size:10px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .week-cell .sj {font-size:13px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .week-cell .pr {font-size:10.5px}
+  html[data-layout="portrait"] body.v14 .v14wm .wg14 .week-cell .pg {font-size:9.5px}
+  /* ── 1행 월간 달력: 넓어진 폭에 맞춰 칸·글씨 확대 ── */
+  html[data-layout="portrait"] body.v14 .v14wm .monthcard .card-hd {padding:8px 13px 0}
+  html[data-layout="portrait"] body.v14 .v14wm .monthcard .card-bd {padding:6px 13px 10px;gap:5px}
+  /* ── 2행 그 날 메모: 넓은 폭을 살려 글칸과 손글씨판을 나란히 ── */
+  html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard .card-hd {padding:8px 13px 0}
+  html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard .card-bd {padding:6px 13px 9px !important}
+  html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard .dmemo {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:9px;align-items:stretch}
+  html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard #dayMemoText {height:100%;min-height:110px}
+  html[data-layout="portrait"] body.v14 .v14wm #dayMemoCard .dpad {min-height:110px}
+  /* ── 3행 카드: 반 폭에서 글씨가 답답하지 않게 ── */
+  /* 남은 수업시수 칩 — 이 카드는 세로에서 늘 반 폭이라 4열로 고정(1024에서 7열이면 과목명이 잘렸다) */
+  html[data-layout="portrait"] body.v14 .v14wm .remchips {grid-template-columns:repeat(4,minmax(0,1fr))}
+  html[data-layout="portrait"] body.v14 .v14wm .wmevlist {gap:2px}
+  html[data-layout="portrait"] body.v14 .v14wm .wev {padding:0 6px 0 7px}
+  html[data-layout="portrait"] body.v14 .v14wm .wev .wt {font-size:11.5px}
+  html[data-layout="portrait"] body.v14 .v14wm .weeknotes .card-hd, html[data-layout="portrait"] body.v14 .v14wm .wmevcard .card-hd, html[data-layout="portrait"] body.v14 .v14wm .remaincard .card-hd, html[data-layout="portrait"] body.v14 .v14wm .glancecard .card-hd {padding:8px 12px 0}
+  html[data-layout="portrait"] body.v14 .v14wm .weeknotes .card-hd h2, html[data-layout="portrait"] body.v14 .v14wm .wmevcard .card-hd h2, html[data-layout="portrait"] body.v14 .v14wm .remaincard .card-hd h2, html[data-layout="portrait"] body.v14 .v14wm .glancecard .card-hd h2 {font-size:13px}
+
+/* ══════════════════════════════════════════════════════════════
+   설정 › 화면·기능 — 화면 배치 (자동 / 가로 배치 / 세로 배치)
+   · 테마 카드(.themesec)와 같은 결로 맞춘다
+   ══════════════════════════════════════════════════════════════ */
+.laysec{margin:14px 0 4px}
+.layseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.layseg button{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  height:38px;padding:0 10px;border:1.5px solid var(--t-ln2);border-radius:11px;
+  background:var(--t-sf1);color:var(--t-tx1);font-size:12.5px;font-weight:800;
+  letter-spacing:-0.02em;cursor:pointer;transition:border-color .12s,background .12s,color .12s;
+}
+.layseg button:hover{border-color:var(--t-mint-line);background:var(--t-sf3)}
+.layseg button.on{border-color:var(--t-mint-fill);background:var(--t-mint-soft);color:var(--t-mint-tx);
+  box-shadow:0 0 0 2px var(--t-mint-soft) inset,0 8px 18px -14px rgba(var(--t-shadow-rgb),.5)}
+.layseg button .lic{font-size:14px;line-height:1}
+.laynow{font-size:11px;font-weight:700;color:var(--t-tx3);margin:7px 0 0}
+@media (max-width:719px){
+  .layseg{grid-template-columns:minmax(0,1fr)}
+  .layseg button{justify-content:flex-start;padding:0 12px}
+}
