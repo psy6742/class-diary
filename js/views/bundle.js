@@ -6,13 +6,13 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, studentById, yearAttendance, evals, evalLevelOf, evalScoreOf,
-  EVAL_LEVELS, touch,
+  evalLevelsOf, touch,
 } from '../store.js';
 import { esc, korDate, todayISO, shortMD } from '../util.js';
 import { openModal, toast } from '../ui.js';
 
-const LEVEL_KO = { very: '매우잘함', well: '잘함', normal: '보통', effort: '노력요함' };
-const markOf = id => (EVAL_LEVELS.find(l => l.id === id) || {}).mark || '';
+const markOf = id => (evalLevelsOf().find(l => l.id === id) || {}).mark || '';
+const levelKoOf = id => (evalLevelsOf().find(l => l.id === id) || {}).ko || '';
 
 /* ───────── 고르기 창 ───────── */
 export function openBundlePicker() {
@@ -117,9 +117,11 @@ function sheetHTML(d, idx, total) {
   const avg = scored.length
     ? (scored.reduce((a, r) => a + Number(r.score) / Number(r.total) * 100, 0) / scored.length).toFixed(1)
     : '—';
-  const cnt = { very: 0, well: 0, normal: 0, effort: 0 };
+  const levels = evalLevelsOf();
+  const cnt = {};
+  levels.forEach(l => { cnt[l.id] = 0; });
   rows.forEach(r => { if (r.level && cnt[r.level] != null) cnt[r.level]++; });
-  const marks = EVAL_LEVELS.map(l => `${l.mark}${cnt[l.id]}`).join('  ');
+  const marks = levels.map(l => `${l.mark}${cnt[l.id]}`).join('  ');
   const cls = S.settings.className || '우리 반';
   const typeKo = t => (t === '수행' ? '수행평가' : '단원평가');
 

@@ -8,6 +8,7 @@
 import {
   Y, S, students, touch, EVAL_SUBJECTS, EVAL_LEVELS,
   evals, evalOf, evalLevelOf, evalScoreOf, setEvalLevel, setEvalScore, evalStats,
+  evalLevelsOf, evalModeOf, evalRecordOf, setEvalRecord,
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, todayISO, shortMD, korDate, addDaysISO } from '../util.js';
@@ -82,49 +83,64 @@ export function renderEvaluation(root) {
 /* ───────── 왼쪽 평가 목록 ───────── */
 function evItemHTML(e, on) {
   const st = evalStats(e);
-  const pct = st.total ? Math.round(st.scored / st.total * 100) : 0;
+  const pct = st.total ? Math.round((st.record ? st.recorded : st.scored) / st.total * 100) : 0;
   return `<button class="evitem ${on ? 'on' : ''}" data-ev="${e.id}">
     <div class="top">
       <span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span>
       <span class="evsubj">${esc(e.subject)}</span>
+      ${st.record ? '<span class="evmode">기록형</span>' : ''}
       <span class="evdate">${esc(shortMD(e.date))}</span>
     </div>
     <div class="evtitle">${esc(e.title)}</div>
-    <div class="evprog"><i style="width:${pct}%"></i></div>
-    <div class="evmeta"><span>채점 ${st.scored}/${st.total}</span><span>${st.scored ? `평균 ${st.avg}점` : '점수 없음'}</span></div>
+    <div class="evprog ${st.record ? 'blue' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="evmeta"><span>${st.record ? '기록' : '채점'} ${st.record ? st.recorded : st.scored}/${st.total}</span><span>${st.record ? (st.recorded ? '기록 있음' : '기록 없음') : (st.scored ? `평균 ${st.avg}점` : '점수 없음')}</span></div>
   </button>`;
 }
 
 /* ───────── 오른쪽 상세 ───────── */
 function evDetailHTML(e) {
   const st = evalStats(e);
-  const pct = st.total ? Math.round(st.scored / st.total * 1000) / 10 : 0;
+  const levels = evalLevelsOf();
   const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
   const pctOf = n => st.marked ? Math.round(n / st.marked * 1000) / 10 : 0;
+  const recPct = st.total ? Math.round(st.recorded / st.total * 1000) / 10 : 0;
+  const topMark = levels[0] ? levels[0].mark : '◎';
   return `<div class="card-hd evdhd">
       <h2>${esc(e.title)}</h2>
       <span class="pill mint">${esc(e.subject)} · ${TYPE_KO[e.type] || e.type} · ${esc(shortMD(e.date))}</span>
+      ${st.record ? '<span class="pill blue">기록형</span>' : `<span class="pill">단계형 ${levels.length}단계</span>`}
       <div class="push"></div>
       <button class="btn sm soft" data-deleval="${e.id}">삭제</button>
     </div>
     <div class="card-bd">
-      <div class="evscore">
+      <div class="evscore${st.record ? ' rec' : ''}">
         <div class="evbig">
-          <div class="big"><b>${st.avg || '—'}</b><span>/${e.total}</span></div>
-          <div class="bar"><i style="width:${ach}%"></i></div>
-          <div class="lb">채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b></div>
+          ${st.record
+      ? `<div class="big"><b>${st.recorded}</b><span>/${st.total}</span></div>
+             <div class="bar blue"><i style="width:${recPct}%"></i></div>
+             <div class="lb">기록 <b>${st.recorded}/${st.total}명</b> · ${recPct}%</div>`
+      : `<div class="big"><b>${st.avg || '—'}</b><span>/${e.total}</span></div>
+             <div class="bar"><i style="width:${ach}%"></i></div>
+             <div class="lb">채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b></div>`}
         </div>
         <div class="evstats">
-          ${EVAL_LEVELS.map(l => `<span class="lvpill ${l.id}" title="${l.ko}"><i>${l.mark}</i>${l.ko} <b>${st.cnt[l.id]}</b> <em>${pctOf(st.cnt[l.id])}%</em></span>`).join('')}
+          ${st.record
+      ? `<span class="lvpill very"><i>✎</i>기록 있음 <b>${st.recorded}</b> <em>${recPct}%</em></span>
+             <span class="lvpill none"><i>·</i>기록 없음 <b>${st.total - st.recorded}</b> <em>${st.total ? Math.round((st.total - st.recorded) / st.total * 1000) / 10 : 0}%</em></span>`
+      : levels.map(l => `<span class="lvpill ${l.id}" title="${esc(l.ko)}"><i>${l.mark}</i>${esc(l.ko)} <b>${st.cnt[l.id]}</b> <em>${pctOf(st.cnt[l.id])}%</em></span>`).join('')}
         </div>
       </div>
       <div class="evacts">
-        <button class="btn sm soft" data-fillall="1">전체 ◎ 채우기</button>
+        ${st.record
+      ? `<button class="btn sm soft" data-fillall="1">✎ 기록 칸 비우기</button>`
+      : `<button class="btn sm soft" data-fillall="1">전체 ${topMark} 채우기</button>`}
         <button class="btn sm soft" data-nice="1">📥 나이스 엑셀 받기</button>
         <span class="push"></span>
-        <span class="evhint">학생 이름 옆 ◎ ○ △ × 를 누르고, 점수 칸에 숫자를 넣으세요</span>
+        <span class="evhint">${st.record
+      ? '학생마다 한 줄(서술) 기록을 적으면 그 자리에서 저장됩니다'
+      : `학생 이름 옆 ${levels.map(l => l.mark).join(' ')} 를 누르고, 점수 칸에 숫자를 넣으세요`}</span>
       </div>
-      <div class="evroster" id="evRoster"></div>
+      <div class="evroster${st.record ? ' rec' : ''}" id="evRoster"></div>
     </div>`;
 }
 
@@ -132,9 +148,38 @@ function mountRoster(root, e) {
   const box = root.querySelector('#evRoster');
   if (!box) return;
   const list = students();
+  const levels = evalLevelsOf();
+  const record = evalModeOf(e) === 'record';
+
+  /* 기록형 — 학생마다 한 줄/서술 메모. 두 칸으로 나누지 않고 전폭 한 줄씩 (글이 길어지기 때문) */
+  if (record) {
+    box.innerHTML = `
+      <div class="evrhead rec"><span>번호 · 이름</span><span class="lvlegend">한 줄 기록 · 서술 메모 — 적는 대로 저장됩니다</span></div>
+      <div class="evrcols one">
+        <div class="evrcol">
+          ${list.map(s => `<div class="evrow rec" data-row="${s.id}">
+            <span class="no">${s.num}</span>
+            <span class="nm">${esc(s.name)}</span>
+            <textarea class="recin" rows="1" data-evrec="${s.id}" placeholder="관찰한 것·한 줄 기록">${esc(evalRecordOf(e, s.id))}</textarea>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    box.querySelectorAll('[data-evrec]').forEach(ta => {
+      const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(96, ta.scrollHeight + 2) + 'px'; };
+      grow();
+      ta.addEventListener('input', () => {
+        setEvalRecord(e, ta.dataset.evrec, ta.value);
+        grow();
+        touch({ silent: true });
+        refreshStats(root, e);
+      });
+    });
+    return;
+  }
+
   const half = Math.ceil(list.length / 2);
   box.innerHTML = `
-    <div class="evrhead"><span>번호 · 이름</span><span class="lvlegend">${EVAL_LEVELS.map(l => `${l.mark} ${l.ko}`).join(' · ')}</span><span>점수</span></div>
+    <div class="evrhead"><span>번호 · 이름</span><span class="lvlegend">${levels.map(l => `${esc(l.mark)} ${esc(l.ko)}`).join(' · ')}</span><span>점수</span></div>
     <div class="evrcols">
       ${[list.slice(0, half), list.slice(half)].map(col => `<div class="evrcol">
         ${col.map(s => {
@@ -144,7 +189,7 @@ function mountRoster(root, e) {
           <span class="no">${s.num}</span>
           <span class="nm">${esc(s.name)}</span>
           <span class="lvseg">
-            ${EVAL_LEVELS.map(l => `<button class="lvbtn ${l.id} ${lv === l.id ? 'on' : ''}" data-evlv="${s.id}" data-lv="${l.id}" title="${l.ko}">${l.mark}</button>`).join('')}
+            ${levels.map(l => `<button class="lvbtn ${l.id} ${lv === l.id ? 'on' : ''}" data-evlv="${s.id}" data-lv="${l.id}" title="${esc(l.ko)}">${esc(l.mark)}</button>`).join('')}
           </span>
           <input class="scin" type="number" min="0" max="${e.total}" value="${esc(sc)}" data-evsc="${s.id}" aria-label="${esc(s.name)} 점수">
         </div>`;
@@ -176,28 +221,40 @@ function refreshStats(root, e) {
   const pctOf = n => st.marked ? Math.round(n / st.marked * 1000) / 10 : 0;
   const card = root.querySelector('#evDetail');
   if (card) {
-    const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
     const big = card.querySelector('.evbig b');
-    if (big) big.textContent = st.avg || '—';
     const bar = card.querySelector('.evbig .bar i');
-    if (bar) bar.style.width = ach + '%';
     const lb = card.querySelector('.evbig .lb');
-    if (lb) lb.innerHTML = `채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b>`;
-    card.querySelectorAll('.lvpill').forEach(p => {
-      const lv = EVAL_LEVELS.find(l => p.classList.contains(l.id));
-      if (!lv) return;
-      const b = p.querySelector('b'), em = p.querySelector('em');
-      if (b) b.textContent = st.cnt[lv.id];
-      if (em) em.textContent = pctOf(st.cnt[lv.id]) + '%';
-    });
+    if (st.record) {
+      const recPct = st.total ? Math.round(st.recorded / st.total * 1000) / 10 : 0;
+      if (big) big.textContent = String(st.recorded);
+      if (bar) bar.style.width = recPct + '%';
+      if (lb) lb.innerHTML = `기록 <b>${st.recorded}/${st.total}명</b> · ${recPct}%`;
+      const pills = card.querySelectorAll('.lvpill');
+      if (pills[0]) { const b = pills[0].querySelector('b'), em = pills[0].querySelector('em'); if (b) b.textContent = st.recorded; if (em) em.textContent = recPct + '%'; }
+      if (pills[1]) { const b = pills[1].querySelector('b'), em = pills[1].querySelector('em'); if (b) b.textContent = st.total - st.recorded; if (em) em.textContent = (st.total ? Math.round((st.total - st.recorded) / st.total * 1000) / 10 : 0) + '%'; }
+    } else {
+      const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
+      if (big) big.textContent = st.avg || '—';
+      if (bar) bar.style.width = ach + '%';
+      if (lb) lb.innerHTML = `채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b>`;
+      card.querySelectorAll('.lvpill').forEach(p => {
+        const lv = st.levels.find(l => p.classList.contains(l.id));
+        if (!lv) return;
+        const b = p.querySelector('b'), em = p.querySelector('em');
+        if (b) b.textContent = st.cnt[lv.id];
+        if (em) em.textContent = pctOf(st.cnt[lv.id]) + '%';
+      });
+    }
   }
   const item = root.querySelector(`.evitem[data-ev="${e.id}"]`);
   if (item) {
-    const pct = st.total ? Math.round(st.scored / st.total * 100) : 0;
+    const pct = st.total ? Math.round((st.record ? st.recorded : st.scored) / st.total * 100) : 0;
     const i = item.querySelector('.evprog i');
     if (i) i.style.width = pct + '%';
     const m = item.querySelector('.evmeta');
-    if (m) m.innerHTML = `<span>채점 ${st.scored}/${st.total}</span><span>${st.scored ? `평균 ${st.avg}점` : '점수 없음'}</span>`;
+    if (m) m.innerHTML = st.record
+      ? `<span>기록 ${st.recorded}/${st.total}</span><span>${st.recorded ? '기록 있음' : '기록 없음'}</span>`
+      : `<span>채점 ${st.scored}/${st.total}</span><span>${st.scored ? `평균 ${st.avg}점` : '점수 없음'}</span>`;
   }
 }
 
@@ -213,11 +270,21 @@ function wire(root) {
   onClick(root, '[data-fillall]', async () => {
     const e = evalOf(app.evalId);
     if (!e) return;
-    if (!(await confirmDlg('학생 <b>20명 모두</b>를 <b>◎ 매우잘함</b>으로 채울까요?<br><span class="small">이미 골라 둔 표시도 ◎로 바뀝니다. 점수 칸은 그대로 둡니다.</span>', { ok: '전체 채우기', danger: false }))) return;
-    students().forEach(s => setEvalLevel(e, s.id, 'very'));
+    if (evalModeOf(e) === 'record') {
+      if (!(await confirmDlg('이 평가의 <b>기록 칸을 모두 비울까요?</b><br><span class="small">학생별로 적어 둔 기록이 지워집니다.</span>', { ok: '모두 비우기', danger: true }))) return;
+      e.students = {};
+      touch();
+      app.render();
+      toast('기록 칸을 비웠습니다');
+      return;
+    }
+    const levels = evalLevelsOf();
+    const top = levels[0] || { mark: '◎', ko: '매우잘함' };
+    if (!(await confirmDlg(`학생 <b>${students().length}명 모두</b>를 <b>${esc(top.mark)} ${esc(top.ko)}</b>으로 채울까요?<br><span class="small">이미 골라 둔 표시도 ${esc(top.mark)}로 바뀝니다. 점수 칸은 그대로 둡니다.</span>`, { ok: '전체 채우기', danger: false }))) return;
+    students().forEach(s => setEvalLevel(e, s.id, levels[0].id));
     touch();
     app.render();
-    toast('20명을 ◎ 매우잘함으로 채웠습니다', 'ok');
+    toast(`${students().length}명을 ${top.mark} ${top.ko}으로 채웠습니다`, 'ok');
   });
   onClick(root, '[data-nice]', () => downloadNice());
   onClick(root, '[data-deleval]', async () => {
@@ -232,14 +299,17 @@ function wire(root) {
   });
 }
 
-/* 나이스에 붙여넣을 엑셀(CSV) — 번호, 이름, 평가, 점수, 수준 */
+/* 나이스에 붙여넣을 엑셀(CSV) — 번호, 이름, 평가, 점수, 수준 (기록형은 기록 글) */
 function downloadNice() {
   const e = evalOf(app.evalId);
   if (!e) return;
-  const rows = [['번호', '이름', '학기', '평가종류', '과목', '평가명', '점수', '배점', '수준']];
+  const levels = evalLevelsOf();
+  const record = evalModeOf(e) === 'record';
+  const rows = [['번호', '이름', '학기', '평가종류', '과목', '평가명', record ? '기록' : '점수', '배점', '수준']];
   students().forEach(s => {
-    const lv = EVAL_LEVELS.find(l => l.id === evalLevelOf(e, s.id));
-    rows.push([s.num, s.name, (e.term || '2') + '학기', TYPE_KO[e.type] || e.type, e.subject, e.title, evalScoreOf(e, s.id), e.total, lv ? lv.ko : '']);
+    const lv = levels.find(l => l.id === evalLevelOf(e, s.id));
+    rows.push([s.num, s.name, (e.term || '2') + '학기', TYPE_KO[e.type] || e.type, e.subject, e.title,
+      record ? evalRecordOf(e, s.id) : evalScoreOf(e, s.id), record ? '' : e.total, lv ? lv.ko : '']);
   });
   const csv = '\uFEFF' + rows.map(r => r.map(x => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -255,13 +325,20 @@ function downloadNice() {
 /* ───────── 새 평가 · 과목 ───────── */
 function openEvalForm() {
   const subs = subjects();
+  const levels = evalLevelsOf();
   openModal({
     title: '새 평가 등록', sub: `${app.evalTerm}학기 · ${app.evalSubject !== 'all' ? app.evalSubject : '과목 선택'}`, key: 'evalForm',
     body: `<div class="field"><label>평가 이름</label><input type="text" id="e-title" placeholder="예: 5단원 평면도형의 넓이"></div>
+      <div class="field"><label>평가 방식</label>
+        <div class="radios">
+          <label class="radio on"><input type="radio" name="e-mode" value="level" checked><b>단계형</b><span>${levels.map(l => `${esc(l.mark)} ${esc(l.ko)}`).join(' · ')}</span></label>
+          <label class="radio"><input type="radio" name="e-mode" value="record"><b>기록형</b><span>학생마다 한 줄·서술 메모</span></label>
+        </div>
+      </div>
       <div class="frow three">
         <div class="field"><label>과목</label><select id="e-subject">${subs.map(s => `<option ${s === app.evalSubject ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
         <div class="field"><label>종류</label><select id="e-type"><option value="단원">단원평가</option><option value="수행">수행평가</option></select></div>
-        <div class="field"><label>배점</label><input type="number" id="e-total" value="100" min="1"></div>
+        <div class="field" id="e-total-field"><label>배점</label><input type="number" id="e-total" value="100" min="1"><div class="hint">기록형은 배점을 쓰지 않습니다</div></div>
       </div>
       <div class="frow three">
         <div class="field"><label>학기</label><select id="e-term"><option value="1" ${app.evalTerm === '1' ? 'selected' : ''}>1학기</option><option value="2" ${app.evalTerm === '2' ? 'selected' : ''}>2학기</option></select></div>
@@ -271,12 +348,20 @@ function openEvalForm() {
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">등록</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelectorAll('input[name=e-mode]').forEach(r => r.onchange = () => {
+        el.querySelectorAll('.radio').forEach(x => x.classList.toggle('on', x.contains(r) && r.checked));
+        const tf = el.querySelector('#e-total-field');
+        if (tf) tf.style.opacity = r.value === 'record' ? '.4' : '1';
+        const tot = el.querySelector('#e-total');
+        if (tot) tot.disabled = r.value === 'record';
+      });
       el.querySelector('[data-a=save]').onclick = () => {
         const title = el.querySelector('#e-title').value.trim();
         if (!title) { toast('평가 이름을 적어 주세요', 'err'); return; }
+        const mode = (el.querySelector('input[name=e-mode]:checked') || {}).value === 'record' ? 'record' : 'level';
         const e = {
           id: uid('ev'), term: el.querySelector('#e-term').value, type: el.querySelector('#e-type').value,
-          subject: el.querySelector('#e-subject').value, date: el.querySelector('#e-date').value,
+          subject: el.querySelector('#e-subject').value, date: el.querySelector('#e-date').value, mode,
           title, unit: el.querySelector('#e-unit').value.trim(), total: Number(el.querySelector('#e-total').value) || 100,
           students: {}, createdAt: new Date().toISOString(),
         };

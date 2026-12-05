@@ -53,6 +53,8 @@ export function defaultSettings(year) {
     seats: {},                                 // v1.4.2 — 자리배치도 설정 자리(실제 배치는 학년도 기록 y.seats)
     theme: 'cream',                            // v1.4.4 — 화면 테마 (cream·snow·butter·lavender·peach·night)
     layout: 'auto',                            // v1.4.4 — 화면 배치 (auto·landscape·portrait)
+    rotation: 0,                               // v1.5 — 화면 돌리기 (0·90·-90)
+    evalLevels: { [year]: defaultEvalLevelDefs(4) },  // v1.5 — 학년도별 평가 단계 (3·4단계 · 기호 · 문구)
     view: { tab: 'today' },
   };
 }
@@ -96,6 +98,12 @@ export function ensureSettingsSchema() {
   const THEME_IDS = ['cream', 'snow', 'butter', 'lavender', 'peach', 'night'];
   if (!THEME_IDS.includes(st.theme)) st.theme = 'cream';
   if (!['auto', 'landscape', 'portrait'].includes(st.layout)) st.layout = 'auto';
+  // v1.5 — 화면 돌리기 (0·90·-90). 옛 백업에 없으면 이 기기의 localStorage 값을 살린다
+  if (st.rotation == null) {
+    let r = 0;
+    try { r = Number(localStorage.getItem('cd-rot')) || 0; } catch (e) { r = 0; }
+    st.rotation = r === 90 || r === -90 ? r : 0;
+  } else if (![0, 90, -90].includes(Number(st.rotation))) st.rotation = 0;
   st.sample = !!st.sample;
   if (!Number.isFinite(Number(st.baseWorkdays)) || Number(st.baseWorkdays) < 1) st.baseWorkdays = 15;
   if (st.className == null) st.className = '3학년 2반';
@@ -107,6 +115,13 @@ export function ensureSettingsSchema() {
     if (!Array.isArray(st.holidays[y])) st.holidays[y] = [];
     if (!Array.isArray(st.vacations[y])) st.vacations[y] = [];
     if (!st.semesterEnd[y]) st.semesterEnd[y] = `${Number(y) + 1}-02-26`;
+  });
+  // v1.5 — 학년도별 평가 단계(3·4단계, 기호·문구) 틀
+  if (!st.evalLevels || typeof st.evalLevels !== 'object' || Array.isArray(st.evalLevels)) st.evalLevels = {};
+  st.years.forEach(y => {
+    const v = st.evalLevels[y];
+    const ok = v && Array.isArray(v.levels) && v.levels.length >= 2 && v.levels.length <= 4;
+    if (!ok) st.evalLevels[y] = { levels: defaultEvalLevelDefs(4) };
   });
 
   // 학년도 기록 — 손상·누락된 배열·객체를 되살린다 (seats · leave 포함)
@@ -833,11 +848,92 @@ export const EVAL_LEVELS = [
   { id: 'normal', mark: '△', ko: '보통' },
   { id: 'effort', mark: '×', ko: '노력요함' },
 ];
+
+/* ══════════════════════════════════════════════════════════════
+   v1.5 — 학년도별 평가 단계 (3단계 / 4단계 · 기호 · 문구를 직접 정한다)
+   · 설정 › 학급 정보 › 평가 단계에서 학년도마다 고른다.
+   · 저장 모양: settings.evalLevels[year] = { levels: [{ mark, ko }, …] }  (2~4개)
+     줄인 단계의 정의는 spare 에 보관한다 → 다시 늘리면 기호·문구까지 그대로 돌아온다.
+   · 단계 id 는 자리 순서로 붙인다(very · well · normal · effort).
+     기존 4단계 기록(very·well·normal·effort)은 그대로 읽힌다.
+   · 4→3단계로 줄여도 없어진 단계(× 노력요함)의 학생별 기록은 **지우지 않는다**(숨김).
+     다시 4단계로 돌리면 그 기록이 그대로 살아난다.
+   ══════════════════════════════════════════════════════════════ */
+export const EVAL_LEVEL_IDS = ['very', 'well', 'normal', 'effort'];
+export function defaultEvalLevelDefs(count = 4) {
+  return EVAL_LEVELS.slice(0, count === 3 ? 3 : 4).map(l => ({ mark: l.mark, ko: l.ko }));
+}
+/** 그 학년도의 평가 단계 [{ id, mark, ko }] — 지금 쓰는 단계만 */
+export function evalLevelsOf(year = S.year) {
+  const box = (S.settings && S.settings.evalLevels) || {};
+  const v = box[year] || box[String(year)];
+  const arr = v && Array.isArray(v.levels) ? v.levels : null;
+  const defs = arr && arr.length >= 2 && arr.length <= 4 ? arr : defaultEvalLevelDefs(4);
+  return defs.map((l, i) => ({ id: EVAL_LEVEL_IDS[i] || ('lv' + i), mark: String(l.mark || ''), ko: String(l.ko || '') }));
+}
+/** 그 학년도 평가 단계 정의 4칸 — 줄여 둔 4단계 정의(spare)까지 채워 돌려준다 (설정 편집기용) */
+export function evalLevelsFull(year = S.year) {
+  const box = (S.settings && S.settings.evalLevels) || {};
+  const v = box[year] || box[String(year)];
+  const out = evalLevelsOf(year);
+  const spare = v && Array.isArray(v.spare) ? v.spare : [];
+  while (out.length < 4) {
+    const i = out.length;
+    const s = spare[i] && typeof spare[i] === 'object' ? spare[i] : null;
+    const d = EVAL_LEVELS[i];
+    out.push({
+      id: EVAL_LEVEL_IDS[i] || ('lv' + i),
+      mark: String((s && s.mark) || d.mark),
+      ko: String((s && s.ko) || d.ko),
+    });
+  }
+  return out;
+}
+/** 평가 단계 정의 저장 — levels: [{ mark, ko }] (2~4개) */
+export function setEvalLevelDefs(year, levels) {
+  S.settings.evalLevels = S.settings.evalLevels || {};
+  const before = evalLevelsFull(year);
+  const clean = (levels || []).slice(0, 4).map(l => ({ mark: String(l.mark || '').slice(0, 2), ko: String(l.ko || '').slice(0, 8) }));
+  const active = clean.length >= 2 ? clean : defaultEvalLevelDefs(4);
+  const rec = { levels: active };
+  // 줄인 단계의 정의(기호·문구)는 지우지 않고 보관 — 다시 늘리면 그대로 되살아난다
+  if (active.length < 4) rec.spare = before.slice(active.length).map(l => ({ mark: l.mark, ko: l.ko }));
+  S.settings.evalLevels[year] = rec;
+  // ⚠️ 없어진 단계의 학생별 기록은 지운다 → 보관(숨김)으로 바꿨다. 다시 4단계면 그대로 살아난다.
+  return evalLevelsOf(year);
+}
+/** 지금 단계 수에서는 보이지 않고 보관만 된 학생별 단계 기록 수 (예: 4→3단계의 × 노력요함) */
+export function hiddenEvalRecordCount(year = S.year) {
+  const ys = S.years && S.years[year];
+  if (!ys) return 0;
+  const ids = new Set(evalLevelsOf(year).map(l => l.id));
+  let n = 0;
+  (ys.evals || []).forEach(e => {
+    Object.values(e.students || {}).forEach(v => { if (v && v.level && !ids.has(v.level)) n++; });
+  });
+  return n;
+}
+
 export function evals() { return (Y().evals || []); }
 export function evalOf(id) { return evals().find(e => e.id === id) || null; }
 export function evalLevelOf(e, studentId) {
   const v = (e.students || {})[studentId];
-  return v && EVAL_LEVELS.some(l => l.id === v.level) ? v.level : '';
+  return v && evalLevelsOf().some(l => l.id === v.level) ? v.level : '';
+}
+/** 평가 종류 — 'level'(단계형, 기본) | 'record'(기록형: 학생별 한 줄·서술 메모) */
+export function evalModeOf(e) { return e && e.mode === 'record' ? 'record' : 'level'; }
+export function evalRecordOf(e, studentId) {
+  const v = (e.students || {})[studentId];
+  return v && v.record != null ? String(v.record) : '';
+}
+export function setEvalRecord(e, studentId, text) {
+  e.students = e.students || {};
+  const prev = e.students[studentId] || {};
+  const t = String(text == null ? '' : text).trim();
+  if (!t) delete prev.record; else prev.record = text;
+  if (!prev.level && prev.score == null && !prev.record) delete e.students[studentId];
+  else e.students[studentId] = prev;
+  Y().updatedAt = new Date().toISOString();
 }
 export function evalScoreOf(e, studentId) {
   const v = (e.students || {})[studentId];
@@ -858,21 +954,28 @@ export function setEvalScore(e, studentId, score) {
   e.students[studentId] = prev;
   Y().updatedAt = new Date().toISOString();
 }
-/** 달성률 통계 — ◎○△× 인원, 점수 합·평균·달성률 */
+/** 달성률 통계 — 단계별 인원, 점수 합·평균·달성률 (3단계·4단계 모두) */
 export function evalStats(e) {
   const list = students();
-  const cnt = { very: 0, well: 0, normal: 0, effort: 0, none: 0 };
-  let sum = 0, scored = 0;
+  const levels = evalLevelsOf();
+  const cnt = { none: 0 };
+  levels.forEach(l => { cnt[l.id] = 0; });
+  let sum = 0, scored = 0, recorded = 0;
+  const record = evalModeOf(e) === 'record';
   list.forEach(s => {
-    const lv = evalLevelOf(e, s.id);
+    const lv = record ? '' : evalLevelOf(e, s.id);
     if (lv) cnt[lv]++; else cnt.none++;
+    if (record && evalRecordOf(e, s.id).trim() !== '') recorded++;
     const sc = Number(evalScoreOf(e, s.id));
     if (evalScoreOf(e, s.id) !== '' && isFinite(sc)) { sum += sc; scored++; }
   });
   const marked = list.length - cnt.none;
-  const pct = marked ? Math.round(((cnt.very + cnt.well * 0.75 + cnt.normal * 0.5) / marked) * 1000) / 10 : 0;
+  // 달성률 가중 — 4단계 1 / .75 / .5 / 0 · 3단계 1 / .5 / 0
+  const w = levels.length >= 4 ? [1, 0.75, 0.5, 0] : levels.length === 3 ? [1, 0.5, 0] : [1, 0];
+  const weighted = levels.reduce((a, l, i) => a + (cnt[l.id] || 0) * (w[i] == null ? 0 : w[i]), 0);
+  const pct = marked ? Math.round((weighted / marked) * 1000) / 10 : 0;
   const avg = scored ? Math.round(sum / scored * 10) / 10 : 0;
-  return { cnt, marked, total: list.length, pct, sum, scored, avg };
+  return { cnt, levels, marked, total: list.length, pct, sum, scored, avg, record, recorded };
 }
 
 /* ══════════════════════════════════════════════════════════════

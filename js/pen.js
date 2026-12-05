@@ -42,15 +42,17 @@ export class PenPad {
   }
 
   resize() {
-    const r = this.canvas.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    const w = Math.round(r.width * this.dpr), h = Math.round(r.height * this.dpr);
+    /* v1.5 — 화면을 돌려도 판의 실제 크기는 offsetWidth/Height(배치 크기)로 잰다.
+       getBoundingClientRect 는 돌아간 화면에서 너비·높이가 맞바뀌어 온다. */
+    const w0 = this.canvas.offsetWidth, h0 = this.canvas.offsetHeight;
+    if (!w0 || !h0) return;
+    const w = Math.round(w0 * this.dpr), h = Math.round(h0 * this.dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
       this.redraw();
     }
-    this.w = r.width; this.h = r.height;
+    this.w = w0; this.h = h0;
   }
 
   setTool(t) { this.tool = t; }
@@ -59,9 +61,22 @@ export class PenPad {
 
   _pos(e) {
     const r = this.canvas.getBoundingClientRect();
+    const deg = rotDeg();
+    let x, y;
+    if (deg === 90) {
+      /* 화면을 90° 돌렸다 — 화면의 (가로, 세로) 를 판의 (세로, 가로) 로 되돌린다 */
+      x = (e.clientY - r.top) / r.height;
+      y = (r.right - e.clientX) / r.width;
+    } else if (deg === -90) {
+      x = (r.bottom - e.clientY) / r.height;
+      y = (e.clientX - r.left) / r.width;
+    } else {
+      x = (e.clientX - r.left) / r.width;
+      y = (e.clientY - r.top) / r.height;
+    }
     return [
-      Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-      Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+      Math.min(1, Math.max(0, x)),
+      Math.min(1, Math.max(0, y)),
       e.pressure && e.pressure > 0 ? e.pressure : 0.5,
     ];
   }
@@ -233,6 +248,12 @@ export class PenPad {
 function clone(v) {
   if (v == null) return v;
   return JSON.parse(JSON.stringify(v));
+}
+
+/** v1.5 — 지금 화면이 돌아가 있는 각도 (0 · 90 · -90) */
+function rotDeg() {
+  const d = document.documentElement.dataset.rot;
+  return d === '90' ? 90 : d === '-90' ? -90 : 0;
 }
 
 /** 판 위에 미리보기용으로 아주 작은 견본(빈 상태) — 첫 획을 그리면 사라진다 */

@@ -7,6 +7,7 @@ import {
   S, Y, students, touch, createYear, deleteYear, switchYear, yearTimetable,
   exportObject, importObject, wipeAll, flushNow, ensureSettingsSchema,
   playgroundBase, setPlaygroundBase, upcomingClassDay,
+  EVAL_LEVELS, evalLevelsOf, evalLevelsFull, setEvalLevelDefs, hiddenEvalRecordCount,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
@@ -18,7 +19,8 @@ import { clearSample, isSampleMode, seedSample } from '../seed.js';
 import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
 import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
 import { THEMES, themeId, applyTheme } from '../theme.js';
-import { LAYOUTS, layoutMode, resolvedLayout, layoutName, applyLayout } from '../layout.js';
+import { LAYOUTS, ROTATIONS, layoutMode, resolvedLayout, layoutName, applyLayout, rotationDeg, applyRotation } from '../layout.js';
+import { buildYearbookHTML, yearbookFileName } from '../yearbook.js';
 
 const OFFICES = [
   ['B10', '서울특별시교육청'], ['C10', '부산광역시교육청'], ['D10', '대구광역시교육청'],
@@ -31,19 +33,17 @@ const OFFICES = [
 
 const SECTIONS = [
   { id: 'class', label: '학급 정보' },
-  { id: 'features', label: '화면·기능' },
-  { id: 'year', label: '학년도' },
   { id: 'timetable', label: '시간표' },
   { id: 'calendar', label: '공휴일·방학' },
-  { id: 'school', label: '학교·급식' },
-  { id: 'air', label: '미세먼지' },
-  { id: 'gcal', label: '구글 캘린더' },
-  { id: 'backup', label: '클라우드 백업' },
-  { id: 'data', label: '데이터' },
+  { id: 'features', label: '화면·기능' },
+  { id: 'etc', label: '기타 설정' },
 ];
+/* v1.5 — 예전 탭 이름으로 열던 곳(급식·학년도)을 새 5탭으로 잇는다 */
+const SECTION_ALIAS = { year: 'class', school: 'class', air: 'timetable', gcal: 'etc', backup: 'etc', data: 'etc' };
 
 export function openSettings(startSection) {
   ensureSettingsSchema();            // v1.4.2 — 옛 설정에 school·meal·air 가 없어도 화면이 깨지지 않게
+  if (SECTION_ALIAS[startSection]) startSection = SECTION_ALIAS[startSection];
   const start = SECTIONS.some(s => s.id === startSection) ? startSection : 'class';
   const sample = isSampleMode();
   const body = `
@@ -52,15 +52,10 @@ export function openSettings(startSection) {
     </div>
     <div class="setbody" id="setBody">
       ${classSection()}
-      ${featuresSection()}
-      ${yearSection()}
       ${timetableSection()}
       ${calendarSettingsSection()}
-      ${schoolSection()}
-      ${airSection()}
-      ${gcalSection()}
-      ${backupSection()}
-      ${dataSection()}
+      ${featuresSection()}
+      ${etcSection()}
       ${aboutSection()}
     </div>`;
   const m = openModal({
@@ -83,6 +78,8 @@ export function openSettings(startSection) {
         el.querySelectorAll('.settabs [data-sec]').forEach(x => x.classList.toggle('on', x.dataset.sec === id));
         const pane = el.querySelector('#setBody');
         if (pane) pane.scrollTop = 0;
+        const bd = el.querySelector('.modal-bd');      // v1.5 — 탭을 바꾸면 그 탭 처음부터 보이게
+        if (bd) bd.scrollTop = 0;
       };
       show(start);
       el.querySelectorAll('.settabs [data-sec]').forEach(b => b.onclick = () => show(b.dataset.sec));
@@ -130,17 +127,16 @@ export function openSettings(startSection) {
   return m;
 }
 
-/* ───────── 화면·기능 (v1.4.2) ───────── */
+/* ───────── ④ 화면·기능 — 화면 배치 (v1.5: 테마는 기타 설정으로, 바로가기는 뺌) ───────── */
 function featuresSection() {
-  const on = S.settings.leaveEnabled !== false;
-  const cur = THEMES.find(t => t.id === themeId()) || THEMES[0];
   const lay = layoutMode();
   const layNow = resolvedLayout(lay);
+  const rot = rotationDeg();
   return `<div class="section" id="sec-features">
-    <h4>🧩 화면·기능 <span class="sub">필요한 것만 켜 두세요</span></h4>
+    <h4>🧩 화면·기능 <span class="sub">배치만 남기고 나머지는 옮겼습니다</span></h4>
     <div class="laysec">
       <div class="themehd">
-        <b>🖥 화면 배치 <span class="tsub">기기를 돌리지 않아도 배치를 바꿔 볼 수 있습니다</span></b>
+        <b>🖥 화면 배치 <span class="tsub">기기를 돌리지 않아도 이 배치로 고정합니다 — 모든 탭에 바로 적용됩니다</span></b>
         <span class="themehint" id="layoutHint">지금 · ${layNow === 'portrait' ? '세로' : '가로'}</span>
       </div>
       <div class="layseg">
@@ -151,22 +147,89 @@ function featuresSection() {
           </button>`).join('')}
       </div>
       <div class="laynow" id="layoutNow">${layoutName(lay, layNow)}${lay === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정'}</div>
-    </div>
-    <div class="themesec">
-      <div class="themehd">
-        <b>🎨 화면 테마 <span class="tsub">일지 전체의 종이색·강조색이 바뀝니다</span></b>
-        <span class="themehint" id="themeHint">지금 · ${cur.name}</span>
+      <div class="laydemo">
+        <span class="dmono ${layNow === 'landscape' ? 'on' : ''}">🖥 가로 — 카드를 옆으로 나란히</span>
+        <span class="dmono ${layNow === 'portrait' ? 'on' : ''}">📱 세로 — 카드를 위아래로</span>
       </div>
-      <div class="themegrid">
-        ${THEMES.map(t => `
-          <button type="button" class="themecard ${t.id === cur.id ? 'on' : ''}" data-theme-pick="${t.id}"
-                  aria-pressed="${t.id === cur.id ? 'true' : 'false'}">
-            <span class="thsw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
-            <span class="thtx"><b>${t.name}</b><em>${t.sub}</em></span>
-            <span class="thck">✓</span>
+      <div class="hint" style="margin-top:8px">바꾸면 지금 보고 있는 탭을 포함해 <b>8개 탭 전부</b>가 그 자리에서 다시 그려집니다. 손글씨판 크기도 새 배치에 맞춰 다시 잡힙니다.</div>
+    </div>
+
+    <div class="laysec" style="margin-top:10px">
+      <div class="themehd">
+        <b>🔄 화면 돌리기 <span class="tsub">아이패드 화면 회전 잠금이 켜져 있어도 학급일지만 돌려 씁니다</span></b>
+        <span class="themehint" id="rotHint">지금 · ${rot === 0 ? '0°' : rot === 90 ? '시계 90°' : '반시계 -90°'}</span>
+      </div>
+      <div class="layseg">
+        ${ROTATIONS.map(r => `
+          <button type="button" class="${r.deg === rot ? 'on' : ''}" data-rot-pick="${r.deg}"
+                  aria-pressed="${r.deg === rot ? 'true' : 'false'}" title="${r.sub}">
+            <span class="lic">${r.ic}</span><span>${r.name}</span>
           </button>`).join('')}
       </div>
+      <div class="laynow" id="rotNow">${rot === 0 ? '지금 · 돌리지 않음' : `지금 · ${rot === 90 ? '시계 방향' : '반시계 방향'} 90° — 손글씨 펜 위치도 함께 맞춰집니다`}</div>
+      <div class="hint" style="margin-top:8px">화면을 <b>시계 90°</b> 로 돌리면 아이패드를 세워 두어도 가로로 쓸 수 있고, <b>반시계 -90°</b> 는 반대 방향입니다. 돌리면 <b>가로/세로 배치도 서로 바뀌어</b> 그 방향에 맞게 다시 그려집니다. 손글씨는 펜이 닿은 자리에 그대로 그려집니다.</div>
     </div>
+  </div>`;
+}
+
+/* ───────── ① 학급 정보 — 학년도 · 학급 · 학교·급식 · 평가 단계 · 하교 기능 ───────── */
+function classSection() {
+  const s = S.settings;
+  const sc = s.school || {};
+  const meal = s.meal || {};
+  const on = s.leaveEnabled !== false;
+  const levels = evalLevelsOf();
+  const isFour = levels.length >= 4;
+  const full = evalLevelsFull();
+  return `<div class="section" id="sec-class">
+    <h4>🏫 학급 정보 <span class="sub">학년도 · 학교 · 급식 · 평가 단계 · 하교</span></h4>
+
+    <div class="setblock">
+      <div class="themehd"><b>📆 학년도</b><span class="themehint">지금 · ${S.year}학년도</span></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        ${S.settings.years.map(y => `<button class="btn ${y === S.year ? 'dark' : 'soft'} sm" data-year="${y}">${y}학년도${y === S.year ? ' · 사용 중' : ''}</button>`).join('')}
+        <button class="btn sm soft" data-newyear="1">＋ 새 학년도</button>
+      </div>
+      <div class="hint" style="margin-top:7px">학년도마다 명단·일지·상담·평가 단계를 따로 보관합니다. 새 학년도를 만들면 기본 시간표·학급 설정은 이어집니다.</div>
+      ${S.settings.years.length > 1 ? `<button class="btn sm danger" style="margin-top:8px" data-delyear="1">지금 학년도(${S.year}) 기록 지우기</button>` : ''}
+    </div>
+
+    <div class="setblock">
+      <div class="themehd"><b>✏️ 학급</b></div>
+      <div class="frow">
+        <div class="field"><label>학급 이름</label><input type="text" data-set="className" value="${esc(s.className || '')}" placeholder="예: 3학년 2반"></div>
+        <div class="field"><label>담임 (동그라미 글자)</label><input type="text" data-set="teacherName" maxlength="2" value="${esc(s.teacherName || '')}" placeholder="김"></div>
+      </div>
+      <div class="frow">
+        <div class="field"><label>기준 정상근무일 (월)</label><input type="number" data-set="baseWorkdays" min="1" max="31" value="${Number(s.baseWorkdays) || 15}">
+          <div class="hint">월간 ‘이번 달 한눈에’의 기준 일수입니다.</div></div>
+        <div class="field"><label>학교 이름</label><input type="text" id="schoolQ" value="${esc(sc.schoolName || s.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
+      </div>
+    </div>
+
+    <div class="setblock">
+      <div class="themehd"><b>🍚 학교 정보 · 급식</b><span class="themehint">NEIS</span></div>
+      <div class="frow">
+        <div class="field"><label>교육청</label>
+          <select data-school="officeCode">
+            <option value="">교육청 선택</option>
+            ${OFFICES.map(([c, n]) => `<option value="${c}" ${sc.officeCode === c ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>NEIS 인증키</label><input type="text" data-meal="key" value="${esc(meal.key || '')}" placeholder="open.neis.go.kr 에서 발급" autocomplete="off">
+          <div class="hint">키가 없으면 <b>예시 식단</b>으로 채웁니다.</div></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <button class="btn sm soft" id="schoolSearch">🔍 학교 찾기</button>
+        <button class="btn sm soft" id="mealTest">이번 달 급식 불러오기</button>
+        <label class="checkline"><input type="checkbox" data-meal="useExample" ${meal.useExample ? 'checked' : ''}> 예시 식단 보기</label>
+      </div>
+      <div class="small" id="schoolMsg" style="margin-top:6px">${sc.schoolCode ? `등록됨 · ${esc(sc.schoolName || '')} (${esc(sc.schoolCode)})` : '학교를 찾아 등록하면 급식 탭에 식단이 들어옵니다'}</div>
+      <div id="schoolResults" style="margin-top:8px"></div>
+    </div>
+
+    ${evalLevelBlock(levels, isFour, full)}
+
     <div class="setrow" id="setLeaveRow">
       <div class="srow-ic">🚸</div>
       <div class="srow-tx">
@@ -178,46 +241,41 @@ function featuresSection() {
         <i></i>
       </label>
     </div>
-    <div class="hint" style="margin-top:7px">하교 배정은 학기마다(분기 1~4) 학생정보·하교 페이지에서 바꿉니다.</div>
-
-    <div class="setlinks">
-      <button data-goto="students">📋 학생 모아보기 <span>학생정보 탭 · 1명 1장</span></button>
-      <button data-goto="attendance">📄 서류 미제출자 <span>출결 탭 · 모아보기</span></button>
-      <button data-goto="info">🪑 자리배치도 <span>정보 탭 · 3월~2월</span></button>
-    </div>
   </div>`;
 }
 
-/* ───────── 학급 정보 ───────── */
-function classSection() {
-  const s = S.settings;
-  const sc = s.school || {};
-  return `<div class="section" id="sec-class">
-    <h4>🏫 학급 정보</h4>
-    <div class="frow">
-      <div class="field"><label>학교 이름</label><input type="text" data-set="schoolName" value="${esc(s.schoolName || sc.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
-      <div class="field"><label>학급 이름</label><input type="text" data-set="className" value="${esc(s.className || '')}" placeholder="예: 3학년 2반"></div>
-    </div>
-    <div class="frow">
-      <div class="field"><label>담임 (동그라미 글자)</label><input type="text" data-set="teacherName" maxlength="2" value="${esc(s.teacherName || '')}" placeholder="김"></div>
-      <div class="field"><label>기준 정상근무일 (월)</label><input type="number" data-set="baseWorkdays" min="1" max="31" value="${Number(s.baseWorkdays) || 15}">
-        <div class="hint">월간 ‘이번 달 한눈에’의 기준 일수입니다.</div></div>
-    </div>
-    <div class="hint">급식·학교 검색은 <b>학교·급식</b> 탭에서 등록합니다.</div>
-  </div>`;
-}
-
-/* ───────── 학년도 ───────── */
-function yearSection() {
-  return `<div class="section" id="sec-year">
-    <h4>📆 학년도 <span class="sub">학년도마다 명단·일지·상담을 따로 보관합니다</span></h4>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      ${S.settings.years.map(y => `<button class="btn ${y === S.year ? 'dark' : 'soft'} sm" data-year="${y}">${y}학년도${y === S.year ? ' · 사용 중' : ''}</button>`).join('')}
-      <button class="btn sm soft" data-newyear="1">＋ 새 학년도</button>
-    </div>
-    <div class="hint" style="margin-top:8px">새 학년도를 만들면 기본 시간표·학급 설정은 그대로 이어지고, 명단·일지·일정은 새로 시작합니다.</div>
-    ${S.settings.years.length > 1 ? `<button class="btn sm danger" style="margin-top:8px" data-delyear="1">지금 학년도(${S.year}) 기록 지우기</button>` : ''}
-  </div>`;
+/* ② 평가 단계 — 3단계/4단계 + 기호·문구 (학년도마다) */
+function evalLevelBlock(levels, isFour, full) {
+  const row = (l, i) => `<div class="lvdefrow" data-lvrow="${i}">
+      <span class="lvno">${i + 1}</span>
+      <input type="text" class="lvmark" data-lvmark="${i}" maxlength="2" value="${esc(l.mark)}" aria-label="${i + 1}단계 기호">
+      <input type="text" class="lvko" data-lvko="${i}" maxlength="8" value="${esc(l.ko)}" aria-label="${i + 1}단계 문구">
+      <span class="lvprev" data-lvprev="${i}"><i>${esc(l.mark)}</i>${esc(l.ko)}</span>
+    </div>`;
+  const list = isFour ? levels : levels.slice(0, 3);
+  return `<div class="setblock evalset">
+      <div class="themehd"><b>📊 평가 단계</b><span class="themehint">${S.year}학년도 · ${isFour ? '4단계' : '3단계'}</span></div>
+      <div class="seg lvcount" id="lvCountSeg">
+        <button type="button" data-lvcount="3" class="${isFour ? '' : 'on'}">3단계</button>
+        <button type="button" data-lvcount="4" class="${isFour ? 'on' : ''}">4단계</button>
+      </div>
+      <div class="lvdefs" id="lvDefs">
+        ${list.map(row).join('')}
+        ${isFour ? '' : `<div class="lvdefrow" data-lvrow="3" hidden>
+          <span class="lvno">4</span>
+          <input type="text" class="lvmark" data-lvmark="3" maxlength="2" value="${esc((full[3] || EVAL_LEVELS[3]).mark)}" aria-label="4단계 기호">
+          <input type="text" class="lvko" data-lvko="3" maxlength="8" value="${esc((full[3] || EVAL_LEVELS[3]).ko)}" aria-label="4단계 문구">
+          <span class="lvprev" data-lvprev="3"><i>${esc((full[3] || EVAL_LEVELS[3]).mark)}</i>${esc((full[3] || EVAL_LEVELS[3]).ko)}</span>
+        </div>`}
+      </div>
+      <div class="lvdefs-hint">위에서부터 높은 단계입니다 — 평가 탭에서 학생 이름 옆에 이 기호가 버튼으로 나옵니다.</div>
+      <div class="lvdefs-hint" style="color:var(--t-tx3)">💾 4단계 → 3단계로 줄여도 <b>× 노력요함 기록은 지우지 않고 보관</b>합니다. 다시 4단계로 돌리면 그 기록이 그대로 살아납니다.</div>
+      <div class="row" style="gap:8px;margin-top:9px">
+        <button class="btn sm primary" id="lvSave">이 단계로 저장</button>
+        <button class="btn sm soft" id="lvReset">기본값(◎ ○ △ ×)으로</button>
+        <span class="small" id="lvMsg"></span>
+      </div>
+    </div>`;
 }
 
 /* ───────── 요일별 시간표 ───────── */
@@ -267,6 +325,7 @@ function timetableSection() {
       </div>
       <div class="pgnote">누른 칸이 운동장 사용 교시입니다 — 오늘 일지에서는 발바닥(🏃) 표시가 뜨고, 그 날만 바꾸려면 <b>✏️ 시간표 수정</b>에서 🏃를 누르세요.</div>
     </div>
+    ${airBlock()}
   </div>`;
 }
 
@@ -363,107 +422,179 @@ function calendarSettingsSection() {
     <div class="namelist" style="gap:5px">
       ${vac.length ? vac.map((v, i) => `<span class="tag blue">${esc(v.from)} ~ ${esc(v.to)} ${esc(v.label || '')} <button data-vac="${i}" style="color:var(--t-coral-tx);font-weight:700">✕</button></span>`).join('') : '<span class="small">등록된 방학이 없습니다</span>'}
     </div>
-  </div>`;
-}
 
-/* ───────── 학교 · 급식 (NEIS) ───────── */
-function schoolSection() {
-  const sc = S.settings.school || {};
-  const meal = S.settings.meal || {};
-  return `<div class="section" id="sec-school">
-    <h4>🍚 학교 정보 · 급식 <span class="sub">NEIS 교육정보 개방 포털</span></h4>
-    <div class="frow">
-      <div class="field"><label>교육청</label>
-        <select data-school="officeCode">
-          <option value="">교육청 선택</option>
-          ${OFFICES.map(([c, n]) => `<option value="${c}" ${sc.officeCode === c ? 'selected' : ''}>${n}</option>`).join('')}
+    <div class="setblock impblock">
+      <div class="themehd"><b>📄 파일로 한꺼번에 넣기</b><span class="themehint">.csv · .txt · .json</span></div>
+      <div class="small" style="line-height:1.6;margin:2px 0 8px">
+        교육청 학사일정 파일이나 직접 만든 목록을 올리면 <b>공휴일·방학이 자동으로 채워집니다.</b>
+        <br>· <code>2026-12-25,성탄절</code> 처럼 <b>날짜,이름</b> 한 줄씩 (탭으로 나눠도 됩니다)
+        <br>· 기간은 <code>2026-07-20,2026-08-14,여름방학</code> 처럼 <b>시작,끝,이름</b>
+        · <b>이름에 ‘방학’</b>이 들어가면 방학으로, 나머지는 공휴일로 넣습니다.
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn sm soft" id="holImport">📂 파일 불러오기</button>
+        <input type="file" id="holFile" accept=".csv,.txt,.json" hidden>
+        <select id="holImportMode" class="tin" style="max-width:190px">
+          <option value="auto">이름 보고 나누기 (추천)</option>
+          <option value="holiday">모두 공휴일로</option>
+          <option value="vacation">모두 방학으로</option>
+          <option value="replace">지금 목록을 지우고 새로</option>
         </select>
+        <span class="small" id="holImportMsg"></span>
       </div>
-      <div class="field"><label>학교 이름</label><input type="text" id="schoolQ" value="${esc(sc.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
+      <div id="holImportPrev" style="margin-top:9px"></div>
     </div>
-    <div class="row" style="gap:8px">
-      <button class="btn sm soft" id="schoolSearch">🔍 학교 찾기</button>
-      <span class="small" id="schoolMsg">${sc.schoolCode ? `등록됨 · ${esc(sc.schoolName || '')} (${esc(sc.schoolCode)})` : '학교를 찾아 등록하면 급식 탭에 식단이 들어옵니다'}</span>
-    </div>
-    <div id="schoolResults" style="margin-top:8px"></div>
-    <div class="frow" style="margin-top:10px">
-      <div class="field"><label>NEIS 인증키</label><input type="text" data-meal="key" value="${esc(meal.key || '')}" placeholder="open.neis.go.kr 에서 발급" autocomplete="off">
-        <div class="hint">키가 없으면 <b>예시 식단</b>으로 채웁니다.</div></div>
-      <div class="field"><label>급식 데이터</label>
-        <label class="checkline" style="margin-top:6px"><input type="checkbox" data-meal="useExample" ${meal.useExample ? 'checked' : ''}> 예시 식단 보기 (키 없이)</label>
-        <button class="btn sm soft" id="mealTest" style="margin-top:6px">이번 달 급식 불러오기</button>
-      </div>
-    </div>
-    <div class="helptext">NEIS 구조: <code>mealServiceDietInfo</code> 에 <code>ATPT_OFCDC_SC_CODE</code>(교육청) · <code>SD_SCHUL_CODE</code>(표준학교코드) · <code>MLSV_FROM_YMD</code>~<code>MLSV_TO_YMD</code>(기간) 를 보내면 날짜별 <code>DDISH_NM</code>(식단) · <code>CAL_INFO</code>(칼로리) · <code>NTR_INFO</code>(영양) 를 줍니다. 알레르기 번호(예: 땅콩 4, 우유 2)는 식단 이름 뒤 괄호에 옵니다. 호출은 설정한 날씨 Worker 의 <code>/neis</code> 를 거치고, 중계가 없으면 나이스로 직접 부릅니다.</div>
   </div>`;
 }
 
-/* ───────── 미세먼지 ───────── */
-function airSection() {
+/* 올린 파일 글 → { holidays:[{date,name}], vacations:[{from,to,label}], bad:[줄] } */
+function parseHolidayFile(text, name, mode) {
+  const out = { holidays: [], vacations: [], bad: [] };
+  const t = String(text || '').trim();
+  if (!t) return out;
+  const pushVac = (from, to, label) => {
+    if (!from) return;
+    const to2 = to && to >= from ? to : (to || from);
+    out.vacations.push({ from, to: to2, label: label || '방학' });
+  };
+  const pushHol = (date, nm) => { if (date) out.holidays.push({ date, name: nm || '' }); };
+  const add = (date, to, label) => {
+    const isVac = mode === 'vacation' || (mode !== 'holiday' && /방학|휴업|개학|재량/.test(label || ''));
+    if (isVac) pushVac(date, to, label); else pushHol(date, label);
+  };
+  if (/\.json$/i.test(name || '') || /^[[{]/.test(t)) {
+    try {
+      const j = JSON.parse(t);
+      const arr = Array.isArray(j) ? j : (j.holidays || j.vacations || j.items || []);
+      if (Array.isArray(j.holidays)) j.holidays.forEach(h => add(normYMD(h.date || h.d), '', h.name || h.label || ''));
+      if (Array.isArray(j.vacations)) j.vacations.forEach(v => pushVac(normYMD(v.from || v.start), normYMD(v.to || v.end), v.label || v.name || '방학'));
+      if (Array.isArray(j) || (!j.holidays && !j.vacations)) arr.forEach(x => {
+        if (typeof x === 'string') { const d = normYMD(x); add(d, '', ''); return; }
+        add(normYMD(x.date || x.d || x.from), normYMD(x.to || x.end), x.name || x.label || x.title || '');
+      });
+    } catch (e) { out.bad.push('JSON 을 읽지 못했습니다 — ' + e.message); }
+    return out;
+  }
+  t.replace(/\r/g, '').split('\n').forEach(raw => {
+    const line = raw.trim();
+    if (!line || /^(날짜|일자|date|구분|비고)/i.test(line)) return;
+    const cells = line.split(/\t|,|;|\s{2,}|\s\|\s/).map(x => x.trim().replace(/^"|"$/g, ''));
+    const dates = cells.filter(c => normYMD(c));
+    const label = cells.filter(c => c && !normYMD(c)).join(' ').trim();
+    if (!dates.length) { out.bad.push(line); return; }
+    add(normYMD(dates[0]), dates[1] ? normYMD(dates[1]) : '', label);
+  });
+  return out;
+}
+function normYMD(s) {
+  const t = String(s || '').trim();
+  let m = t.match(/^(\d{4})[-./\s년]*(\d{1,2})[-./\s월]*(\d{1,2})/);
+  if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  m = t.match(/^(\d{1,2})[-./월\s]*(\d{1,2})$/);
+  if (m) return `${S.year}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
+  return '';
+}
+
+/* ───────── 미세먼지 (시간표 탭 안) ───────── */
+function airBlock() {
   const a = S.settings.air || {};
-  return `<div class="section" id="sec-air">
-    <h4>🌫 미세먼지 <span class="sub">오늘 일지 위쪽 오른쪽에 표시</span></h4>
-    <div class="frow">
-      <div class="field"><label>학교 동네 (측정소 기준)</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
-      <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off">
-        <div class="hint">네이버 날씨(weather.naver.com)에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리를 적어요. 예: 답십리1동 → weather.naver.com/today/09230105 → 09230105</div></div>
-    </div>
-    <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"><div class="hint">비우면 등원 대시보드와 같은 날씨 중계(네이버 날씨 · 미세먼지)를 그대로 씁니다. 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다. 중계가 응답하지 않으면 마지막 값을 보여 줍니다.</div></div>
-    <div class="row" style="gap:8px">
-      <button class="btn sm soft" id="airReload">지금 새로 고침</button>
-      <span class="small">일지를 켤 때 1회 · 매시 정각마다 자동 갱신</span>
-    </div>
-  </div>`;
+  return `<div class="setblock airset">
+      <div class="themehd"><b>🌫 미세먼지</b><span class="themehint">오늘 일지 위쪽 오른쪽에 표시</span></div>
+      <div class="frow">
+        <div class="field"><label>학교 동네 (측정소 기준)</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
+        <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off">
+          <div class="hint">네이버 날씨에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리. 예: 답십리1동 → 09230105</div></div>
+      </div>
+      <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}">
+        <div class="hint">비우면 등원 대시보드와 같은 날씨 중계를 그대로 씁니다. 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다.</div></div>
+      <div class="row" style="gap:8px">
+        <button class="btn sm soft" id="airReload">지금 새로 고침</button>
+        <span class="small">일지를 켤 때 1회 · 매시 정각마다 자동 갱신</span>
+      </div>
+    </div>`;
 }
 
-/* ───────── 구글 캘린더 ───────── */
-function gcalSection() {
-  return `<div class="section" id="sec-gcal">
-    <h4>📅 구글 캘린더 연결 <span class="sub">업무 · 학사일정 두 캘린더만</span></h4>
-    <div class="field"><label>Apps Script 웹앱 주소</label>
-      <input type="url" data-set="calendarUrl" value="${esc(S.settings.calendarUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
-      <div class="hint">내 구글 캘린더의 <b>업무</b>·<b>학사일정</b> 두 캘린더만 읽어와 일정에 캘린더 이름을 붙이고, 학급일지에서 추가한 일정은 <b>업무</b> 캘린더에 넣습니다.</div>
-    </div>
-    <button class="btn sm soft" id="calTest">연결 확인</button>
-    <span class="small" id="calTestMsg" style="margin-left:8px"></span>
-  </div>`;
-}
-
-/* ───────── 백업 ───────── */
-function backupSection() {
+/* ───────── ⑤ 기타 설정 — 화면 테마 · 구글 캘린더 · 클라우드 백업 · 데이터 · 학년도 마감 ───────── */
+function etcSection() {
   const b = S.settings.backup || {};
-  return `<div class="section" id="sec-backup">
-    <h4>☁️ 클라우드 백업 · 실시간 동기화</h4>
-    <div class="frow">
-      <div class="field"><label>백업 서버 주소</label><input type="url" data-backup="url" value="${esc(b.url || '')}" placeholder="https://cloud-backup.psy6742.workers.dev">
-        <div class="hint">Worker 주소만 넣으세요 (끝의 <code>/backup</code> 은 빼도 됩니다).</div></div>
-      <div class="field"><label>백업 코드</label><input type="text" data-backup="code" value="${esc(b.code || '')}" placeholder="다른 앱과 같은 코드" autocomplete="off"></div>
-    </div>
-    <label class="checkline"><input type="checkbox" data-backup="auto" ${b.auto ? 'checked' : ''}> 고친 내용을 2초 뒤 클라우드에 자동 저장</label>
-    <label class="checkline"><input type="checkbox" data-backup="sync" ${b.sync ? 'checked' : ''}> 아이패드 ↔ 데스크탑 실시간 동기화 (5초마다 확인)</label>
-    <div class="row" style="gap:8px;margin-top:8px">
-      <button class="btn sm primary" id="doBackup">지금 백업</button>
-      <button class="btn sm soft" id="doRestore">클라우드에서 불러오기</button>
-      <span class="small" id="backupMsg">${esc(backup.statusText())}</span>
-    </div>
-    <div class="hint" style="margin-top:8px">같은 백업 코드를 쓰는 기기끼리 같은 기록을 봅니다. 두 기기에서 동시에 고치면 나중에 저장한 쪽이 남습니다.</div>
-  </div>`;
-}
+  const cur = THEMES.find(t => t.id === themeId()) || THEMES[0];
+  return `<div class="section" id="sec-etc">
+    <h4>🧰 기타 설정 <span class="sub">테마 · 캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
 
-/* ───────── 데이터 ───────── */
-function dataSection() {
-  return `<div class="section" id="sec-data">
-    <h4>💾 데이터</h4>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      <button class="btn sm soft" id="doExport">JSON 내보내기</button>
-      <button class="btn sm soft" id="doImport">JSON 가져오기</button>
-      <button class="btn sm soft" id="doSeedSample">✨ 예시 20명 불러오기</button>
-      <button class="btn sm danger" id="doWipe">전부 지우고 새로 시작</button>
+    <div class="setblock themesec">
+      <div class="themehd">
+        <b>🎨 화면 테마 <span class="tsub">일지 전체의 종이색·강조색이 바뀝니다</span></b>
+        <span class="themehint" id="themeHint">지금 · ${cur.name}</span>
+      </div>
+      <div class="themegrid">
+        ${THEMES.map(t => `
+          <button type="button" class="themecard ${t.id === cur.id ? 'on' : ''}" data-theme-pick="${t.id}"
+                  aria-pressed="${t.id === cur.id ? 'true' : 'false'}">
+            <span class="thsw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+            <span class="thtx"><b>${t.name}</b><em>${t.sub}</em></span>
+            <span class="thck">✓</span>
+          </button>`).join('')}
+      </div>
     </div>
-    <div class="hint" style="margin-top:6px">예시 20명을 불러오면 지금 이 기기의 학급 기록(명단·출결·평가·하교)이 예시 데이터로 바뀝니다. 남겨 둘 기록은 먼저 JSON 내보내기를 해 주세요.</div>
-    <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
-    <div class="small" id="storageInfo" style="margin-top:8px">저장 공간 확인 중…</div>
-    <div class="hint" style="margin-top:6px">기록은 이 기기(브라우저) 안에 저장됩니다. 기기를 바꾸거나 사파리 기록을 지우기 전에 JSON 내보내기나 클라우드 백업을 해 두세요.</div>
+
+    <div class="setblock">
+      <div class="themehd"><b>📅 구글 캘린더 연결</b><span class="themehint">업무 · 학사일정</span></div>
+      <div class="field"><label>Apps Script 웹앱 주소</label>
+        <input type="url" data-set="calendarUrl" value="${esc(S.settings.calendarUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
+        <div class="hint">내 구글 캘린더의 <b>업무</b>·<b>학사일정</b> 두 캘린더만 읽어오고, 학급일지에서 추가한 일정은 <b>업무</b> 캘린더에 넣습니다.</div>
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn sm soft" id="calTest">연결 확인</button>
+        <span class="small" id="calTestMsg"></span>
+      </div>
+    </div>
+
+    <div class="setblock">
+      <div class="themehd"><b>☁️ 클라우드 백업 · 실시간 동기화</b></div>
+      <div class="frow">
+        <div class="field"><label>백업 서버 주소</label><input type="url" data-backup="url" value="${esc(b.url || '')}" placeholder="https://cloud-backup.psy6742.workers.dev">
+          <div class="hint">Worker 주소만 넣으세요 (끝의 <code>/backup</code> 은 빼도 됩니다).</div></div>
+        <div class="field"><label>백업 코드</label><input type="text" data-backup="code" value="${esc(b.code || '')}" placeholder="다른 앱과 같은 코드" autocomplete="off"></div>
+      </div>
+      <label class="checkline"><input type="checkbox" data-backup="auto" ${b.auto ? 'checked' : ''}> 고친 내용을 2초 뒤 클라우드에 자동 저장</label>
+      <label class="checkline"><input type="checkbox" data-backup="sync" ${b.sync ? 'checked' : ''}> 아이패드 ↔ 데스크탑 실시간 동기화 (5초마다 확인)</label>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn sm primary" id="doBackup">지금 백업</button>
+        <button class="btn sm soft" id="doRestore">클라우드에서 불러오기</button>
+        <span class="small" id="backupMsg">${esc(backup.statusText())}</span>
+      </div>
+    </div>
+
+    <div class="setblock">
+      <div class="themehd"><b>💾 데이터</b></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn sm soft" id="doExport">JSON 내보내기</button>
+        <button class="btn sm soft" id="doImport">JSON 가져오기</button>
+        <button class="btn sm soft" id="doSeedSample">✨ 예시 20명 불러오기</button>
+        <button class="btn sm danger" id="doWipe">전부 지우고 새로 시작</button>
+      </div>
+      <div class="hint" style="margin-top:6px">예시 20명을 불러오면 지금 이 기기의 학급 기록(명단·출결·평가·하교)이 예시 데이터로 바뀝니다. 남겨 둘 기록은 먼저 JSON 내보내기를 해 주세요.</div>
+      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
+      <div class="small" id="storageInfo" style="margin-top:8px">저장 공간 확인 중…</div>
+    </div>
+
+    <div class="setblock yearbook">
+      <div class="themehd">
+        <b>📦 학년도 마감 · 영구 보존 파일 만들기</b>
+        <span class="themehint">${S.year}학년도</span>
+      </div>
+      <div class="small" style="line-height:1.6;margin:2px 0 9px">
+        지금 학년도의 <b>출결 · 시간표 · 진도 · 일지 · 체크리스트 · 평가 · 학생정보 · 상담 · 하교</b> 기록을
+        <b>인터넷 없이도 브라우저에서 그대로 열어 볼 수 있는 HTML 파일 하나</b>로 내려받습니다.
+        학년도가 끝나 기기를 바꾸거나 기록을 정리할 때, 이 파일만 있으면 그대로 다시 볼 수 있습니다.
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn primary" id="doYearbook">📦 영구 보존 파일 만들기 (HTML)</button>
+        <button class="btn sm soft" id="doYearbookJson">기록 원본(JSON)도 함께</button>
+        <span class="small" id="yearbookMsg"></span>
+      </div>
+      <div class="hint" style="margin-top:7px">파일은 이 기기에서만 만들어지고 어디로도 올라가지 않습니다. 만든 파일은 ‘파일’ 앱이나 드라이브에 두세요.</div>
+    </div>
   </div>`;
 }
 
@@ -505,6 +636,25 @@ function wireSettings(el, close) {
     const nw = el.querySelector('#layoutNow');
     if (nw) nw.textContent = layoutName(r.mode, r.now) + (r.mode === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정');
     toast(`${LAYOUTS.find(l => l.id === r.mode).name}(으)로 바꿨습니다`, 'ok');
+  });
+  /* v1.5 — 화면 돌리기 (기본 0° / 시계 90° / 반시계 -90°)
+     아이패드 회전 잠금과 상관없이 학급일지만 돌린다 — 손글씨 펜 좌표도 함께 보정한다 */
+  el.querySelectorAll('[data-rot-pick]').forEach(b => b.onclick = () => {
+    const r = applyRotation(Number(b.dataset.rotPick), { save: true });
+    el.querySelectorAll('[data-rot-pick]').forEach(x => {
+      const on = Number(x.dataset.rotPick) === r.rot;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const h = el.querySelector('#rotHint');
+    if (h) h.textContent = r.rot === 0 ? '지금 · 0°' : `지금 · ${r.rot === 90 ? '시계 90°' : '반시계 -90°'}`;
+    const nw = el.querySelector('#rotNow');
+    if (nw) nw.textContent = r.rot === 0 ? '지금 · 돌리지 않음' : `지금 · ${r.rot === 90 ? '시계 방향' : '반시계 방향'} 90° — 손글씨 펜 위치도 함께 맞춰집니다`;
+    const lh = el.querySelector('#layoutHint');
+    if (lh) lh.textContent = `지금 · ${r.now === 'portrait' ? '세로' : '가로'}`;
+    const ln = el.querySelector('#layoutNow');
+    if (ln) ln.textContent = layoutName(layoutMode(), r.now) + (layoutMode() === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정');
+    toast(r.rot === 0 ? '화면을 돌리지 않았습니다' : `화면을 ${r.rot === 90 ? '시계' : '반시계'} 90°로 돌렸습니다 — 설정을 닫으면 그대로 유지됩니다`, 'ok');
   });
   const refresh = () => app.render();
   ensureSettingsSchema();            // v1.4.2 — 빈 설정 객체를 기본값으로 채워 두고 시작
@@ -770,6 +920,147 @@ function wireSettings(el, close) {
     app.date = todayISO(); app.attDate = todayISO(); app.wmDate = todayISO();
     close(); app.render();
     toast('처음 상태로 되돌렸습니다');
+  };
+
+  /* ═══ v1.5 ② 평가 단계 편집 (3단계/4단계 · 기호 · 문구) ═══ */
+  const lvSeg = el.querySelector('#lvCountSeg');
+  const lvDefs = el.querySelector('#lvDefs');
+  const lvCountNow = () => {
+    const on = el.querySelector('#lvCountSeg [data-lvcount].on');
+    return on && on.dataset.lvcount === '3' ? 3 : 4;
+  };
+  const paintLvPreview = () => {
+    el.querySelectorAll('[data-lvrow]').forEach(r => {
+      const i = Number(r.dataset.lvrow);
+      const mark = (r.querySelector('[data-lvmark]') || {}).value || '';
+      const ko = (r.querySelector('[data-lvko]') || {}).value || '';
+      const pv = r.querySelector('[data-lvprev]');
+      if (pv) pv.innerHTML = `<i>${esc(mark)}</i>${esc(ko)}`;
+    });
+  };
+  if (lvSeg) {
+    lvSeg.querySelectorAll('[data-lvcount]').forEach(b => b.onclick = () => {
+      lvSeg.querySelectorAll('[data-lvcount]').forEach(x => x.classList.toggle('on', x === b));
+      const n = Number(b.dataset.lvcount);
+      el.querySelectorAll('[data-lvrow]').forEach(r => { r.hidden = Number(r.dataset.lvrow) >= n; });
+      const hint = el.querySelector('#sec-class .evalset .themehint');
+      if (hint) hint.textContent = `${S.year}학년도 · ${n}단계`;
+    });
+    el.querySelectorAll('[data-lvmark],[data-lvko]').forEach(inp => inp.addEventListener('input', paintLvPreview));
+    const lvSaveBtn = el.querySelector('#lvSave');
+    if (lvSaveBtn) lvSaveBtn.onclick = () => {
+      const n = lvCountNow();
+      const levels = [];
+      for (let i = 0; i < n; i++) {
+        const mark = (el.querySelector(`[data-lvmark="${i}"]`) || {}).value || '';
+        const ko = (el.querySelector(`[data-lvko="${i}"]`) || {}).value || '';
+        if (!mark.trim() || !ko.trim()) { toast(`${i + 1}단계 기호와 문구를 모두 적어 주세요`, 'err'); return; }
+        levels.push({ mark: mark.trim(), ko: ko.trim() });
+      }
+      setEvalLevelDefs(S.year, levels);
+      const hidden = n < 4 ? hiddenEvalRecordCount(S.year) : 0;   // 4→3단계 — 지우지 않고 보관한 기록 수
+      touch();
+      app.render();
+      close();
+      openSettings('class');
+      toast(`${S.year}학년도 평가를 ${n}단계(${levels.map(l => l.mark).join(' ')} ${levels.map(l => l.ko).join(' · ')})로 저장했습니다${hidden ? ` — 보관한 ‘노력요함’ 기록 ${hidden}건은 다시 4단계로 돌리면 살아납니다` : ''}`, 'ok');
+    };
+    const lvResetBtn = el.querySelector('#lvReset');
+    if (lvResetBtn) lvResetBtn.onclick = () => {
+      setEvalLevelDefs(S.year, EVAL_LEVELS.map(l => ({ mark: l.mark, ko: l.ko })));
+      touch();
+      app.render();
+      close();
+      openSettings('class');
+      toast('평가 단계를 기본값(◎ ○ △ ×)으로 되돌렸습니다', 'ok');
+    };
+  }
+
+  /* ═══ v1.5 ③ 공휴일·방학 파일 불러오기 ═══ */
+  const holBtn = el.querySelector('#holImport');
+  const holFile = el.querySelector('#holFile');
+  if (holBtn && holFile) {
+    let parsed = null;
+    holBtn.onclick = () => holFile.click();
+    holFile.onchange = async () => {
+      const f = holFile.files && holFile.files[0];
+      if (!f) return;
+      const msg = el.querySelector('#holImportMsg');
+      const box = el.querySelector('#holImportPrev');
+      const modeSel = el.querySelector('#holImportMode');
+      try {
+        const text = await f.text();
+        parsed = parseHolidayFile(text, f.name, modeSel.value === 'replace' ? 'auto' : modeSel.value);
+        msg.textContent = `${f.name} — 공휴일 ${parsed.holidays.length} · 방학 ${parsed.vacations.length}${parsed.bad.length ? ` · 못 읽은 줄 ${parsed.bad.length}` : ''}`;
+        box.innerHTML = `<div class="holimp-prev">
+          <div class="hi-hd"><b>읽은 내용</b><span class="small">${esc(f.name)}</span></div>
+          <div class="hi-body">
+            ${parsed.holidays.length ? `<div class="hi-row"><span class="hi-tag amber">공휴일</span><span>${parsed.holidays.slice(0, 40).map(h => `${esc(h.date)}${h.name ? ' ' + esc(h.name) : ''}`).join(' · ')}</span></div>` : ''}
+            ${parsed.vacations.length ? `<div class="hi-row"><span class="hi-tag blue">방학</span><span>${parsed.vacations.map(v => `${esc(v.from)}~${esc(v.to)} ${esc(v.label)}`).join(' · ')}</span></div>` : ''}
+            ${parsed.bad.length ? `<div class="hi-row"><span class="hi-tag coral">못 읽음</span><span>${parsed.bad.slice(0, 8).map(esc).join(' / ')}</span></div>` : ''}
+          </div>
+          <div class="hi-foot"><button class="btn primary sm" id="holApply">＋ ${S.year}학년도에 넣기</button>
+            <span class="small">이미 있는 날짜는 두 번 들어가지 않습니다</span></div>
+        </div>`;
+        const ap = box.querySelector('#holApply');
+        if (ap) ap.onclick = () => {
+          const clear = modeSel.value === 'replace';
+          const hol = clear ? [] : (S.settings.holidays[S.year] || []).slice();
+          const vac = clear ? [] : (S.settings.vacations[S.year] || []).slice();
+          let n = 0;
+          parsed.holidays.forEach(h => { if (!hol.some(x => x.date === h.date)) { hol.push(h); n++; } });
+          parsed.vacations.forEach(v => { if (!vac.some(x => x.from === v.from && x.to === v.to)) { vac.push(v); n++; } });
+          hol.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+          vac.sort((a, b) => String(a.from).localeCompare(String(b.from)));
+          S.settings.holidays[S.year] = hol;
+          S.settings.vacations[S.year] = vac;
+          touch({ silent: true });
+          app.render();
+          close();
+          openSettings('calendar');
+          toast(`${n}개를 넣었습니다 — 공휴일 ${hol.length} · 방학 ${vac.length}`, 'ok');
+        };
+      } catch (e) {
+        msg.textContent = '파일을 읽지 못했습니다 — ' + e.message;
+      }
+    };
+  }
+
+  /* ═══ v1.5 ⑥ 학년도 마감 — 영구 보존 HTML ═══ */
+  const yb = el.querySelector('#doYearbook');
+  if (yb) yb.onclick = async () => {
+    const msg = el.querySelector('#yearbookMsg');
+    try {
+      msg.textContent = '만드는 중…';
+      await flushNow();
+      const html = buildYearbookHTML();
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = yearbookFileName();
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      const mb = (new Blob([html]).size / 1024 / 1024).toFixed(2);
+      msg.textContent = `${a.download} · ${mb}MB`;
+      toast('학년도 영구 보존 파일을 내려받았습니다 — 인터넷 없이 열립니다', 'ok');
+    } catch (e) {
+      msg.textContent = '만들지 못했습니다 — ' + e.message;
+      toast('보존 파일을 만들지 못했습니다', 'err');
+    }
+  };
+  const ybj = el.querySelector('#doYearbookJson');
+  if (ybj) ybj.onclick = async () => {
+    const obj = await exportObject();
+    const only = { app: obj.app, version: obj.version, exportedAt: obj.exportedAt, settings: obj.settings, years: { [S.year]: obj.years[S.year] } };
+    const blob = new Blob([JSON.stringify(only, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `학급일지-${S.year}-보존-${todayISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast(`${S.year}학년도 기록 원본(JSON)을 내려받았습니다`, 'ok');
   };
 
   db.usage().then(u => {

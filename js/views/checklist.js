@@ -78,10 +78,10 @@ export function renderChecklist(root) {
           </div>
           <div class="card-bd tight">
             ${tableHTML(listStudents, list)}
-            <div class="small" style="margin-top:8px">칸을 누르면 <b>미완료 → 완료 → 해당없음</b> 순서로 바뀝니다 · 항목 이름을 누르면 이름·마감일·기록 방식을 고칩니다.</div>
           </div>
+          <div class="card-ft">칸을 누르면 <b>미완료 → 완료 → 해당없음</b> 순서로 바뀝니다 · 항목 이름을 누르면 이름·마감일·기록 방식을 고칩니다.</div>
         </section>
-        <div class="col" style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div class="col miss-col">
           ${missingCard(list, tab.name)}
           ${teacherTodoCard()}
         </div>
@@ -135,23 +135,66 @@ function tableHTML(listStudents, list) {
   </div>`;
 }
 
+/* ══════════════════════════════════════════════════════════════
+   ⚠️ 미완료 안내 — v1.5 상하 블록형 카드
+   · v1.4.3 은 좁은 오른쪽 칸 안에서 3열 grid(번호·이름·마감)로 찍어
+     제목·학생 이름·마감일이 세로로 찌그러졌다.
+   · v1.5 는 항목마다 위/아래 두 줄 블록:
+       윗줄 — 항목 제목(왼쪽) + 마감일 배지(오른쪽)
+       아랫줄 — 미완료 학생 이름을 읽기 좋은 칩으로 줄바꿈
+   ══════════════════════════════════════════════════════════════ */
+function dueBadge(c, k) {
+  const days = (() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.due || ''))) return null;
+    const t = new Date(todayISO() + 'T00:00:00').getTime();
+    const d = new Date(c.due + 'T00:00:00').getTime();
+    return Math.round((d - t) / 86400000);
+  })();
+  if (days == null) return `<span class="mb-due none">마감일 없음</span>`;
+  const cls = days < 0 ? 'over' : days <= 2 ? 'soon' : '';
+  const tail = days < 0 ? '지남' : days === 0 ? '오늘' : days === 1 ? '내일' : `${days}일 남음`;
+  return `<span class="mb-due ${cls}"><b>${esc(shortMD(c.due))}</b> 마감<i>${tail}</i></span>`;
+}
+
 function missingCard(list, tabName) {
   const rows = list.filter(c => counts(c).none > 0 && c.mode !== 'text' && c.mode !== 'score');
   const recRows = list.filter(c => (c.mode === 'text' || c.mode === 'score') && counts(c).none > 0);
+  const missOf = c => students().filter(s => cellOf(c, s.id) === '' || cellOf(c, s.id) === undefined);
   return `<section class="card misscard">
-    <div class="card-hd"><h2>⚠️ 미완료 안내 <span class="pill">${esc(tabName)}</span></h2><span class="sub">${esc(korDate(todayISO(), false))}</span></div>
+    <div class="card-hd"><h2>⚠️ 미완료 안내 <span class="pill">${esc(tabName)}</span></h2>
+      <span class="sub">${esc(korDate(todayISO(), false))} · ${rows.length + recRows.length}항목</span></div>
     <div class="card-bd">
       ${rows.length || recRows.length ? `
+        <div class="misslist">
         ${rows.map(c => {
-    const miss = students().filter(s => cellOf(c, s.id) === '' || cellOf(c, s.id) === undefined);
-    return `<div class="missrow">
-        <div class="row" style="gap:5px"><b>${esc(c.title)}</b>
-          <span class="pill coral" style="margin-left:auto">미완료 ${miss.length}명</span></div>
-        <div class="namelist">${miss.map(s => `<span class="n">${esc(s.name)}</span>`).join('')}</div>
-        ${c.due ? `<div class="small" style="margin-top:4px">${esc(korDate(c.due))} 마감</div>` : ''}
-      </div>`;
+    const miss = missOf(c);
+    const k = counts(c);
+    return `<article class="missblock">
+        <div class="mb-top">
+          <b class="mb-title" title="${esc(c.title)}">${esc(c.title)}</b>
+          ${dueBadge(c, k)}
+        </div>
+        <div class="mb-names">${miss.map(s => `<span class="mbn">${esc(s.name)}</span>`).join('')}</div>
+        <div class="mb-meta"><span class="mb-cnt">미완료 <b>${miss.length}</b>명</span>
+          <span class="mb-bar"><i style="width:${k.pct}%"></i></span>
+          <span>완료 ${k.done}/${k.effective}</span></div>
+      </article>`;
   }).join('')}
-        ${recRows.map(c => `<div class="missrow"><div class="row" style="gap:5px"><b>${esc(c.title)}</b><span class="pill" style="margin-left:auto">${counts(c).done}/${counts(c).total} 기록</span></div></div>`).join('')}
+        ${recRows.map(c => {
+    const k = counts(c);
+    const left = students().filter(s => String(cellOf(c, s.id)).trim() === '');
+    return `<article class="missblock rec">
+        <div class="mb-top">
+          <b class="mb-title" title="${esc(c.title)}">${esc(c.title)}</b>
+          ${dueBadge(c, k)}
+        </div>
+        <div class="mb-names">${left.map(s => `<span class="mbn quiet">${esc(s.name)}</span>`).join('') || '<span class="mbn quiet">모두 기록함</span>'}</div>
+        <div class="mb-meta"><span class="mb-cnt">기록 <b>${k.done}</b>/${k.total}</span>
+          <span class="mb-bar blue"><i style="width:${k.pct}%"></i></span>
+          <span>${c.mode === 'score' ? '점수 기록' : '메모 기록'}</span></div>
+      </article>`;
+  }).join('')}
+        </div>
         ${rows.length ? '<button class="btn primary block" data-copynote="1">📋 알림장 문구 복사</button>' : ''}
       ` : '<div class="empty">미완료자가 없습니다 🎉</div>'}
     </div>

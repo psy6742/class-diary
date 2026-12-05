@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="학급일지">
 <meta name="theme-color" content="#FAF6EF">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="1.4.4">
+<meta name="app-version" content="1.5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -20,7 +20,8 @@
 <link rel="stylesheet" href="styles-v142.css">
 <link rel="stylesheet" href="styles-v144-themes.css">
 <link rel="stylesheet" href="styles-v144.css">
-<script>/* v1.4.4 — 첫 그림 전에 저장된 화면 테마·배치 적용 */
+<link rel="stylesheet" href="styles-v15.css">
+<script>/* v1.5 — 첫 그림 전에 저장된 화면 테마·배치 적용 */
 (function () {
   var d = document.documentElement;
   d.dataset.theme = 'cream';
@@ -30,7 +31,14 @@
   try { l = localStorage.getItem('cd-layout') || 'auto'; } catch (e) { }
   if (l !== 'portrait' && l !== 'landscape') l = 'auto';
   d.dataset.layoutMode = l;
+  d.dataset.layoutForced = l === 'auto' ? '0' : '1';
   var portrait = l === 'portrait' || (l === 'auto' && window.matchMedia('(orientation: portrait)').matches);
+  /* v1.5 — 화면 돌리기(0° / 90° / -90°)도 첫 그림 전에 적용 — 돌리면 가로/세로가 뒤집힌다 */
+  var r = 0;
+  try { r = Number(localStorage.getItem('cd-rot')) || 0; } catch (e) { r = 0; }
+  if (r !== 90 && r !== -90) r = 0;
+  d.dataset.rot = String(r);
+  if (r !== 0) portrait = !portrait;
   d.dataset.layout = portrait ? 'portrait' : 'landscape';
 })();</script>
 </head>
