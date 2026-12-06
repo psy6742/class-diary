@@ -23,7 +23,7 @@ import * as backup from './backup.js';
 import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
 import { applySavedTheme } from './theme.js';
-import { applySavedLayout, watchLayout } from './layout.js';
+import { applySavedLayout, watchLayout, applyRotation, rotationDeg } from './layout.js';
 
 const RENDERERS = {
   today: renderToday,
@@ -188,6 +188,29 @@ function renderHeader() {
 function wireHeader() {
   $('settingsBtn').onclick = () => openSettings();
   $('searchBtn').onclick = () => openSearch();
+  /* v1.5.1 — 🔍 과 ⚙ 사이의 화면 돌리기 버튼 — 0° → 90° → -90° → 0° 순서로 */
+  const rot = $('rotateBtn');
+  if (rot) rot.onclick = () => {
+    const cur = rotationDeg();
+    const next = cur === 0 ? 90 : cur === 90 ? -90 : 0;
+    applyRotation(next, { save: true });
+    paintRotBtn();
+    toast(next === 0 ? '화면을 원래대로 돌렸습니다' : `화면을 ${next === 90 ? '시계' : '반시계'} 90°로 돌렸습니다`, 'ok');
+  };
+  paintRotBtn();
+  window.addEventListener('cd:rot', paintRotBtn);
+}
+
+/** 화면 돌리기 버튼의 지금 각도 표시 (설정에서 돌려도 맞춰진다) */
+function paintRotBtn() {
+  const b = $('rotateBtn');
+  if (!b) return;
+  const r = rotationDeg();
+  const label = r === 0 ? '화면 돌리기' : `화면 돌리기 (지금 ${r === 90 ? '시계' : '반시계'} 90°)`;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.setAttribute('aria-pressed', r !== 0 ? 'true' : 'false');
+  b.classList.toggle('on', r !== 0);
 }
 
 /* ───────── 본문 ───────── */

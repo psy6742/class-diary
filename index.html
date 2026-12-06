@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="학급일지">
 <meta name="theme-color" content="#FAF6EF">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="1.5">
+<meta name="app-version" content="1.5.1">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -21,18 +21,15 @@
 <link rel="stylesheet" href="styles-v144-themes.css">
 <link rel="stylesheet" href="styles-v144.css">
 <link rel="stylesheet" href="styles-v15.css">
-<script>/* v1.5 — 첫 그림 전에 저장된 화면 테마·배치 적용 */
+<script>/* v1.5.1 — 첫 그림 전에 저장된 화면 테마·화면 돌리기 적용 */
 (function () {
   var d = document.documentElement;
   d.dataset.theme = 'cream';
-  d.dataset.layoutMode = 'auto';
   try { var t = localStorage.getItem('cd-theme'); if (t) d.dataset.theme = t; } catch (e) { }
-  var l = 'auto';
-  try { l = localStorage.getItem('cd-layout') || 'auto'; } catch (e) { }
-  if (l !== 'portrait' && l !== 'landscape') l = 'auto';
-  d.dataset.layoutMode = l;
-  d.dataset.layoutForced = l === 'auto' ? '0' : '1';
-  var portrait = l === 'portrait' || (l === 'auto' && window.matchMedia('(orientation: portrait)').matches);
+  /* 배치는 언제나 기기 방향 — '화면 배치' 설정은 v1.5.1 에서 없앴다 */
+  d.dataset.layoutMode = 'auto';
+  d.dataset.layoutForced = '0';
+  var portrait = window.matchMedia('(orientation: portrait)').matches;
   /* v1.5 — 화면 돌리기(0° / 90° / -90°)도 첫 그림 전에 적용 — 돌리면 가로/세로가 뒤집힌다 */
   var r = 0;
   try { r = Number(localStorage.getItem('cd-rot')) || 0; } catch (e) { r = 0; }
@@ -59,6 +56,12 @@
       <select id="yearSelect" aria-label="학년도 선택"></select>
     </div>
     <button class="iconbtn" id="searchBtn" title="학생·기록 검색 (Ctrl+K)" aria-label="학생·기록 검색">🔍</button>
+    <button class="iconbtn rotbtn" id="rotateBtn" title="화면 돌리기" aria-label="화면 돌리기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 12a8 8 0 0 1 13.7-5.6"/><path d="M17.7 2.8v3.9h-3.9"/>
+        <path d="M20 12a8 8 0 0 1-13.7 5.6"/><path d="M6.3 21.2v-3.9h3.9"/>
+      </svg>
+    </button>
     <button class="iconbtn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
   </div>
 </header>

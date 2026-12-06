@@ -999,3 +999,55 @@ html[data-rot="-90"] body.v14{transform:translateY(var(--rvh)) rotate(-90deg)}
 .sr-mob.cnt:hover{background:var(--mo-bg)}
 .sr-mob.cnt[disabled]{opacity:.45;cursor:default;box-shadow:none}
 .sr-mocntn{font-weight:900;color:var(--t-mint-tx);margin-left:2px}
+
+/* ══════════════════════════════════════════════════════════════
+   H. 🔢 자리 칸 번호 (v1.5.1)
+   · 번호 뱃지는 책상이 아니라 자리 칸(.sr-slot)마다 — 빈 자리에 크게 보인다
+   · 학생이 앉으면 이름이 들어오고 번호는 숨는다 (빼면 다시 번호)
+   ══════════════════════════════════════════════════════════════ */
+.sr-slot{position:relative}
+.sr-seatnum{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.04em;color:#B9832E}
+.sr-emptyseats .sr-seatnum{font-size:27px;color:#C08D33}
+.sr-slotplus{font-size:15px;font-weight:900;line-height:1;color:#E4CB9F}
+.sr-ecell.hasnum{background:rgba(255,251,240,.86)}
+.sr-slot-empty.hasnum{border-style:solid;border-color:#EBD3A6;background:rgba(255,252,243,.8)}
+.sr-slot .sr-slotpen{
+  position:absolute;left:2px;top:2px;z-index:3;
+  width:15px;height:15px;min-width:0;padding:0;border-radius:5px;
+  font-size:9px;line-height:1;opacity:.9;
+}
+.sr-slot .sr-numin{width:calc(100% - 8px);height:calc(100% - 8px);min-height:30px;font-size:17px;border-radius:7px}
+
+/* ══════════════════════════════════════════════════════════════
+   I. 🧭 상단 탭 줄 — 화면 배치에 맞춘다 (v1.5.1)
+   · 가로(data-layout=landscape): 제목 옆에 8탭이 한 줄
+   · 세로(data-layout=portrait): 실제 세로 화면처럼 제목 아래 2줄째로 내려와
+     가로 스크롤 없이 8탭이 한눈에 보인다 (화면 돌리기 90°/-90° 로 세로가 된 때도 같다)
+   ══════════════════════════════════════════════════════════════ */
+html[data-layout="portrait"] body.v14 header#appHeader{
+  flex-wrap:wrap;min-height:0;
+  padding:10px calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
+  gap:10px 12px;
+}
+html[data-layout="portrait"] body.v14 header#appHeader .brand{flex:1 1 auto}
+html[data-layout="portrait"] body.v14 header#appHeader nav.tabs{
+  order:3;width:100%;flex:1 1 100%;gap:2px;padding-bottom:2px;overflow-x:auto;
+}
+html[data-layout="portrait"] body.v14 header#appHeader nav.tabs button{height:32px;padding:0 12px;font-size:12.5px}
+html[data-layout="portrait"] body.v14 header#appHeader .hright{order:2;gap:6px}
+html[data-layout="portrait"] body.v14 header#appHeader .yearpick select{height:32px;font-size:11.5px}
+html[data-layout="portrait"] body.v14 header#appHeader .iconbtn{height:32px;min-width:32px;padding:0 8px}
+html[data-layout="landscape"] body.v14 header#appHeader{flex-wrap:nowrap;min-height:68px}
+html[data-layout="landscape"] body.v14 header#appHeader nav.tabs{order:0;width:auto;flex:0 1 auto}
+html[data-layout="landscape"] body.v14 header#appHeader .hright{order:0}
+
+/* 🔄 화면 돌리기 — 돋보기(🔍)와 설정(⚙) 사이의 기호 버튼 */
+.iconbtn.rotbtn{padding:0;width:34px;min-width:34px;justify-content:center}
+.iconbtn.rotbtn svg{display:block;width:18px;height:18px}
+.iconbtn.rotbtn.on{border-color:var(--mint);color:var(--t-mint-tx);background:var(--mint-soft)}
+html[data-layout="portrait"] body.v14 header#appHeader .iconbtn.rotbtn{width:32px;min-width:32px}
+/* 정보 › 자리배치도 — 빈 자리 칸에 그 자리 번호 (v1.5.1) */
+.rowsdesk .dempty2.dseatnum{
+  border:1px dashed #EBD3A6;background:rgba(255,252,243,.75);color:#B9832E;
+  font-size:14px;font-weight:900;line-height:1.45;min-width:22px;text-align:center;padding:0 4px;
+}

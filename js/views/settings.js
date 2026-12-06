@@ -19,7 +19,7 @@ import { clearSample, isSampleMode, seedSample } from '../seed.js';
 import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
 import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
 import { THEMES, themeId, applyTheme } from '../theme.js';
-import { LAYOUTS, ROTATIONS, layoutMode, resolvedLayout, layoutName, applyLayout, rotationDeg, applyRotation } from '../layout.js';
+import { ROTATIONS, rotationDeg, applyRotation } from '../layout.js';
 import { buildYearbookHTML, yearbookFileName } from '../yearbook.js';
 
 const OFFICES = [
@@ -127,34 +127,14 @@ export function openSettings(startSection) {
   return m;
 }
 
-/* ───────── ④ 화면·기능 — 화면 배치 (v1.5: 테마는 기타 설정으로, 바로가기는 뺌) ───────── */
+/* ───────── ④ 화면·기능 — 화면 돌리기 · 화면 테마 (v1.5.1) ───────── */
 function featuresSection() {
-  const lay = layoutMode();
-  const layNow = resolvedLayout(lay);
   const rot = rotationDeg();
+  const cur = THEMES.find(t => t.id === themeId()) || THEMES[0];
   return `<div class="section" id="sec-features">
-    <h4>🧩 화면·기능 <span class="sub">배치만 남기고 나머지는 옮겼습니다</span></h4>
-    <div class="laysec">
-      <div class="themehd">
-        <b>🖥 화면 배치 <span class="tsub">기기를 돌리지 않아도 이 배치로 고정합니다 — 모든 탭에 바로 적용됩니다</span></b>
-        <span class="themehint" id="layoutHint">지금 · ${layNow === 'portrait' ? '세로' : '가로'}</span>
-      </div>
-      <div class="layseg">
-        ${LAYOUTS.map(l => `
-          <button type="button" class="${l.id === lay ? 'on' : ''}" data-layout-pick="${l.id}"
-                  aria-pressed="${l.id === lay ? 'true' : 'false'}">
-            <span class="lic">${l.ic}</span><span>${l.name}</span>
-          </button>`).join('')}
-      </div>
-      <div class="laynow" id="layoutNow">${layoutName(lay, layNow)}${lay === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정'}</div>
-      <div class="laydemo">
-        <span class="dmono ${layNow === 'landscape' ? 'on' : ''}">🖥 가로 — 카드를 옆으로 나란히</span>
-        <span class="dmono ${layNow === 'portrait' ? 'on' : ''}">📱 세로 — 카드를 위아래로</span>
-      </div>
-      <div class="hint" style="margin-top:8px">바꾸면 지금 보고 있는 탭을 포함해 <b>8개 탭 전부</b>가 그 자리에서 다시 그려집니다. 손글씨판 크기도 새 배치에 맞춰 다시 잡힙니다.</div>
-    </div>
+    <h4>🧩 화면·기능 <span class="sub">화면 돌리기 · 화면 테마</span></h4>
 
-    <div class="laysec" style="margin-top:10px">
+    <div class="laysec">
       <div class="themehd">
         <b>🔄 화면 돌리기 <span class="tsub">아이패드 화면 회전 잠금이 켜져 있어도 학급일지만 돌려 씁니다</span></b>
         <span class="themehint" id="rotHint">지금 · ${rot === 0 ? '0°' : rot === 90 ? '시계 90°' : '반시계 -90°'}</span>
@@ -167,7 +147,23 @@ function featuresSection() {
           </button>`).join('')}
       </div>
       <div class="laynow" id="rotNow">${rot === 0 ? '지금 · 돌리지 않음' : `지금 · ${rot === 90 ? '시계 방향' : '반시계 방향'} 90° — 손글씨 펜 위치도 함께 맞춰집니다`}</div>
-      <div class="hint" style="margin-top:8px">화면을 <b>시계 90°</b> 로 돌리면 아이패드를 세워 두어도 가로로 쓸 수 있고, <b>반시계 -90°</b> 는 반대 방향입니다. 돌리면 <b>가로/세로 배치도 서로 바뀌어</b> 그 방향에 맞게 다시 그려집니다. 손글씨는 펜이 닿은 자리에 그대로 그려집니다.</div>
+      <div class="hint" style="margin-top:8px">화면을 <b>시계 90°</b> 로 돌리면 아이패드를 세워 두어도 가로로 쓸 수 있고, <b>반시계 -90°</b> 는 반대 방향입니다. 돌리면 <b>가로/세로 배치도 서로 바뀌어</b> 그 방향에 맞게 다시 그려지고, 상단 8개 탭은 세로일 때 제목 아래 줄로 내려옵니다. 손글씨는 펜이 닿은 자리에 그대로 그려집니다. 헤더 오른쪽 <b>🔄</b> 버튼으로도 바로 돌릴 수 있어요.</div>
+    </div>
+
+    <div class="setblock themesec" style="margin-top:10px">
+      <div class="themehd">
+        <b>🎨 화면 테마 <span class="tsub">일지 전체의 종이색·강조색이 바뀝니다</span></b>
+        <span class="themehint" id="themeHint">지금 · ${cur.name}</span>
+      </div>
+      <div class="themegrid">
+        ${THEMES.map(t => `
+          <button type="button" class="themecard ${t.id === cur.id ? 'on' : ''}" data-theme-pick="${t.id}"
+                  aria-pressed="${t.id === cur.id ? 'true' : 'false'}">
+            <span class="thsw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+            <span class="thtx"><b>${t.name}</b><em>${t.sub}</em></span>
+            <span class="thck">✓</span>
+          </button>`).join('')}
+      </div>
     </div>
   </div>`;
 }
@@ -514,28 +510,11 @@ function airBlock() {
     </div>`;
 }
 
-/* ───────── ⑤ 기타 설정 — 화면 테마 · 구글 캘린더 · 클라우드 백업 · 데이터 · 학년도 마감 ───────── */
+/* ───────── ⑤ 기타 설정 — 구글 캘린더 · 클라우드 백업 · 데이터 · 학년도 마감 ───────── */
 function etcSection() {
   const b = S.settings.backup || {};
-  const cur = THEMES.find(t => t.id === themeId()) || THEMES[0];
   return `<div class="section" id="sec-etc">
-    <h4>🧰 기타 설정 <span class="sub">테마 · 캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
-
-    <div class="setblock themesec">
-      <div class="themehd">
-        <b>🎨 화면 테마 <span class="tsub">일지 전체의 종이색·강조색이 바뀝니다</span></b>
-        <span class="themehint" id="themeHint">지금 · ${cur.name}</span>
-      </div>
-      <div class="themegrid">
-        ${THEMES.map(t => `
-          <button type="button" class="themecard ${t.id === cur.id ? 'on' : ''}" data-theme-pick="${t.id}"
-                  aria-pressed="${t.id === cur.id ? 'true' : 'false'}">
-            <span class="thsw">${t.sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>
-            <span class="thtx"><b>${t.name}</b><em>${t.sub}</em></span>
-            <span class="thck">✓</span>
-          </button>`).join('')}
-      </div>
-    </div>
+    <h4>🧰 기타 설정 <span class="sub">캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
 
     <div class="setblock">
       <div class="themehd"><b>📅 구글 캘린더 연결</b><span class="themehint">업무 · 학사일정</span></div>
@@ -622,21 +601,6 @@ function wireSettings(el, close) {
     if (hint) hint.textContent = `지금 · ${t.name}`;
     toast(`${t.name} 테마로 바꿨습니다`, 'ok');
   });
-  /* v1.4.4 — 화면 배치 (자동 / 가로 / 세로)
-     기기를 돌리지 않아도 html[data-layout] 을 바꿔 그 배치를 바로 볼 수 있다 */
-  el.querySelectorAll('[data-layout-pick]').forEach(b => b.onclick = () => {
-    const r = applyLayout(b.dataset.layoutPick, { save: true });
-    el.querySelectorAll('[data-layout-pick]').forEach(x => {
-      const on = x.dataset.layoutPick === r.mode;
-      x.classList.toggle('on', on);
-      x.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    const h = el.querySelector('#layoutHint');
-    if (h) h.textContent = `지금 · ${r.now === 'portrait' ? '세로' : '가로'}`;
-    const nw = el.querySelector('#layoutNow');
-    if (nw) nw.textContent = layoutName(r.mode, r.now) + (r.mode === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정');
-    toast(`${LAYOUTS.find(l => l.id === r.mode).name}(으)로 바꿨습니다`, 'ok');
-  });
   /* v1.5 — 화면 돌리기 (기본 0° / 시계 90° / 반시계 -90°)
      아이패드 회전 잠금과 상관없이 학급일지만 돌린다 — 손글씨 펜 좌표도 함께 보정한다 */
   el.querySelectorAll('[data-rot-pick]').forEach(b => b.onclick = () => {
@@ -650,10 +614,6 @@ function wireSettings(el, close) {
     if (h) h.textContent = r.rot === 0 ? '지금 · 0°' : `지금 · ${r.rot === 90 ? '시계 90°' : '반시계 -90°'}`;
     const nw = el.querySelector('#rotNow');
     if (nw) nw.textContent = r.rot === 0 ? '지금 · 돌리지 않음' : `지금 · ${r.rot === 90 ? '시계 방향' : '반시계 방향'} 90° — 손글씨 펜 위치도 함께 맞춰집니다`;
-    const lh = el.querySelector('#layoutHint');
-    if (lh) lh.textContent = `지금 · ${r.now === 'portrait' ? '세로' : '가로'}`;
-    const ln = el.querySelector('#layoutNow');
-    if (ln) ln.textContent = layoutName(layoutMode(), r.now) + (layoutMode() === 'auto' ? '' : ' · 기기 방향과 관계없이 이 배치로 고정');
     toast(r.rot === 0 ? '화면을 돌리지 않았습니다' : `화면을 ${r.rot === 90 ? '시계' : '반시계'} 90°로 돌렸습니다 — 설정을 닫으면 그대로 유지됩니다`, 'ok');
   });
   const refresh = () => app.render();

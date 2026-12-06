@@ -220,21 +220,28 @@ function rowsHTML(st, n) {
       if (st.gone.includes(di)) continue;
       const desk = st.desks[di] || [];
       const ids = desk.filter(Boolean);
-      const num = st.nums && st.nums[di] ? st.nums[di] : di + 1;
       const seats = desk.length;
+      // v1.5.1 — 번호는 자리 칸마다. 책상 이름은 그 책상 자리 번호들(11·12)로
+      const sNs = (st.slotNums && Array.isArray(st.slotNums[di])) ? st.slotNums[di] : [];
+      // 교사 시점이라 자리 칸은 좌우 반전 — 번호 뱃지도 화면에 보이는 순서대로
+      const numList = Array.from({ length: seats }, (_, i) => sNs[seats - 1 - i]).filter(v => v != null);
+      const num = numList.length ? numList.join('·') : String(di + 1);
+      // 자리 칸별 번호 — 빈 자리는 번호가 보인다
+      const seatNo = k => (sNs[k] != null ? sNs[k] : null);
       // 자리 칸마다 모둠 — 짝 안에서도 왼쪽 자리 / 오른쪽 자리를 따로 묶을 수 있다
       const gAt = k => ((st.slotGroups && st.slotGroups[di] && st.slotGroups[di][k]) || 0);
-      // 자리 수만큼 칸을 나눈다 — 짝 안에서도 좌우 반전(교사 시점). 빈 자리는 '＋'
+      // 자리 수만큼 칸을 나눈다 — 짝 안에서도 좌우 반전(교사 시점). 빈 자리는 번호(없으면 '＋')
       const dcellHTML = k => {
         const sid = desk[k];
         const s = sid ? students().find(x => x.id === sid) : null;
         const g = gAt(k);
+        const sn = seatNo(k);
         return `<span class="dcell${s ? '' : ' vac'}${g ? ` mo mo${g}` : ''}">${s
           ? `<span class="dname">${esc(s.name)}</span>`
-          : '<span class="dempty2">＋</span>'}</span>`;
+          : sn != null ? `<span class="dempty2 dseatnum">${sn}</span>` : '<span class="dempty2">＋</span>'}</span>`;
       };
       const cellsHTML = Array.from({ length: seats }, (_, i) => dcellHTML(seats - 1 - i)).join('');
-      cells.push(`<button class="desk rowsdesk ${ids.length ? 'on' : 'empty'}" data-seat="${di}" title="${num}번 책상 (${seats}자리) — 눌러서 바꾸기">
+      cells.push(`<button class="desk rowsdesk ${ids.length ? 'on' : 'empty'}" data-seat="${di}" title="자리 ${num} (${seats}자리) — 눌러서 바꾸기">
         <span class="dn">${num}번</span>
         <span class="dnames" data-n="${seats}" style="--n:${seats}">${cellsHTML}</span>
         ${seats !== pair ? `<span class="dtag">${seats}자리</span>` : ''}
@@ -424,11 +431,13 @@ function printModel() {
         if (st.gone.includes(di) || !Array.isArray(st.desks[di])) continue;
         const desk = st.desks[di];
         const rev = desk.map((_, k) => desk.length - 1 - k);   // 짝 안의 좌우도 반전
+        const pNos = rev.map(k => { const a = st.slotNums && st.slotNums[di]; const v = a ? a[k] : null; return v == null ? null : v; }).filter(v => v != null);
         cells.push({
-          num: (st.nums && st.nums[di]) || di + 1,
+          num: pNos.length ? pNos.join('·') : String(di + 1),
           groups: rev.map(k => grp(di, k)),
           names: rev.filter(k => desk[k]).map(k => nm(desk[k])),
           slots: rev.map(k => (desk[k] ? nm(desk[k]) : null)),   // 자리 칸 그대로 (빈 칸 = null)
+          slotNos: rev.map(k => { const a = st.slotNums && st.slotNums[di]; const v = a ? a[k] : null; return v == null ? null : v; }),
           seats: desk.length,
         });
       }
@@ -468,11 +477,12 @@ function seatSheetHTML(m) {
     const k = named.length || c.seats;
     const fs = k >= 4 ? 21 : k === 3 ? 25 : k === 2 ? 30 : 34;
     // 자리 수만큼 칸을 나란히 — 칸 사이 은은한 세로 점선 · 자리 칸마다 모둠 색
+    const nos = Array.isArray(c.slotNos) ? c.slotNos : [];
     const inner = slots.map((nmv, i) => {
       const g = gs[i] || 0;
       return (nmv
         ? `<span class="fscell${g ? ` mo mo${g}` : ''}"><b>${esc(nmv)}</b></span>`
-        : `<span class="fscell vac${g ? ` mo mo${g}` : ''}"><span class="fsempty">빈자리</span></span>`);
+        : `<span class="fscell vac${g ? ` mo mo${g}` : ''}"><span class="fsempty">${nos[i] != null ? `${nos[i]}번` : '빈자리'}</span></span>`);
     }).join('');
     const n = Math.max(1, slots.length);
     return `<div class="fsdesk${named.length ? '' : ' empty'}" style="--fs:${fs}px">

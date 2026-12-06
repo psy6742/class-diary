@@ -13,7 +13,9 @@
      같은 모둠이면서 위아래·좌우로 붙은 자리 칸들은 '한 덩어리' 외곽선(SVG path) 하나로 감싸고,
      모둠 배지('1모둠')는 덩어리마다 1개만 왼쪽 위 자리 칸 모서리에 붙인다 (mooutline.js)
      (자리 확정 시 정보 › 자리배치도·A4 출력용 파일에도 그대로 담긴다)
-   · 🎲 번호 랜덤 매기기 → 책상마다 1~N번 번호를 새로 섞는다
+   · 🎲 번호 랜덤 매기기 → 자리 칸마다 1~총 자리 수 번호를 새로 섞는다 (v1.5.1)
+     · 번호는 책상이 아니라 '자리 칸(.sr-slot)'마다 매긴다 — 2인 책상이면 왼쪽 자리·오른쪽 자리가
+       각각 다른 번호(예: 24자리면 1~24번)를 갖는다
    · 칠판 안쪽 오른쪽 끝의 🎲 주사위 버튼 → 대기열에 남은 학생 중 1명을 뽑는다
      - 누르면 곧바로 나오지 않고, 남은 이름들이 칠판 안에서 위→아래로 드르륵~ 지나가다
        (처음엔 빠르게, 끝으로 갈수록 느려지며) 최종 이름에 딱 멈춘다 — 슬롯/롤렛 애니메이션
@@ -22,7 +24,7 @@
        (30초 안에 그 학생을 자리에 앉히거나, 대기열이 0명이 되면 타이머를 정리한다)
      - 대기열이 0명이 되면 "자기 이름이 적힌 자리에 앉으세요!"가 뜨고 주사위는 사라진다
    · 오른쪽 대기열의 이름을 책상으로 끌어다 놓는다 (마우스·터치 Pointer Events)
-     - 빈 책상 → 번호가 사라지고 이름이 보인다
+     - 빈 자리 칸 → 그 자리의 번호가 사라지고 이름이 보인다 (학생을 빼면 다시 번호가 보인다)
      - 학생이 있는 책상 → 그 학생은 대기열로 돌아가고 새 학생이 앉는다
      - 앉은 학생을 누르거나 대기열로 끌어다 놓으면 빠진다
    · 이전 짝 중복 알림(ON/OFF) — 같은 책상(짝)이었거나, 1명씩 대형이면 좌우 옆자리였던 학생은
@@ -66,7 +68,39 @@ const nameOf = sid => {
   const s = CUR && CUR.students.find(x => x.id === sid);
   return s ? s.name : '';
 };
-const dlabel = di => (CUR && CUR.nums[di] != null ? `${CUR.nums[di]}번 책상` : '이 책상');
+const dlabel = di => {
+  const arr = (CUR && CUR.slotNums && Array.isArray(CUR.slotNums[di])) ? CUR.slotNums[di].filter(v => v != null) : [];
+  if (!arr.length) return '이 책상';
+  const lo = Math.min(...arr), hi = Math.max(...arr);
+  return lo === hi ? `${lo}번 자리` : `${lo}~${hi}번 자리`;
+};
+
+/* ── v1.5.1 — 번호는 책상이 아니라 자리 칸마다 ── */
+/** 책상 하나의 자리 칸별 번호 배열 — 자리 수가 바뀌어도 길이를 맞춰 준다 */
+function slotNs(R, di) {
+  const n = R.seatsOf[di] || 0;
+  let arr = R.slotNums[di];
+  if (!Array.isArray(arr)) arr = R.slotNums[di] = [];
+  while (arr.length < n) arr.push(null);
+  if (arr.length > n) arr.length = n;
+  return arr;
+}
+
+/** 지금 보이는(뺀 책상 제외) 자리 칸 [책상, 자리] 목록 — 책상 순서 · 자리 칸 순서 */
+function activeRefs(R) {
+  const out = [];
+  R.seatsOf.forEach((n, di) => {
+    if (R.gone.includes(di)) return;
+    for (let si = 0; si < n; si++) out.push([di, si]);
+  });
+  return out;
+}
+
+/** 1번부터 차례대로 — 책상 순서 · 자리 칸 순서 (뺀 책상은 번호 없음) */
+function seqSlotNums(R) {
+  let k = 1;
+  return R.seatsOf.map((n, di) => Array.from({ length: n }, () => (R.gone.includes(di) ? null : k++)));
+}
 
 export function isSeatRoomOpen() { return !!CUR; }
 
@@ -76,7 +110,7 @@ export function openSeatRoom(opts = {}) {
   const R = {
     ym: opts.ym || currentYM(),
     pair: 2, cols: 3, rows: 4,
-    nums: [], desks: [], seatsOf: [], gone: [],
+    slotNums: [], desks: [], seatsOf: [], gone: [],
     dup: true, pen: false, penN: 0,
     students: students(),
     dirty: false, conflicts: [], dups: { sids: new Map() }, last: '', clockT: 0,
@@ -172,7 +206,9 @@ function snapshot() {
   return {
     ym: R.ym, month: monthOfYM(R.ym), pair: R.pair, cols: R.cols, rows: R.rows,
     deskCount: R.cols * R.rows, capacity: capacity(R),
-    nums: R.nums.slice(), seatsOf: R.seatsOf.slice(), gone: R.gone.slice(), pen: R.pen,
+    nums: R.slotNums.map(a => { const v = (a || []).filter(x => x != null); return v.length ? Math.min(...v) : null; }),
+    slotNums: R.slotNums.map(a => (Array.isArray(a) ? a.slice() : [])),
+    seatsOf: R.seatsOf.slice(), gone: R.gone.slice(), pen: R.pen,
     desks: R.desks.map(d => d.map(sid => (sid ? nameOf(sid) : null))),
     queue: poolList().map(s => s.name),
     pick: R.pick ? nameOf(R.pick) : null, lastPick: R.lastPick ? nameOf(R.lastPick) : null,
@@ -191,7 +227,7 @@ function blank(R, pair, cols, rows) {
   R.seatsOf = Array.from({ length: n }, () => pair);
   R.desks = Array.from({ length: n }, () => Array.from({ length: pair }, () => null));
   R.gone = [];
-  R.nums = seq(n);
+  R.slotNums = seqSlotNums(R);
   R.groups = Array.from({ length: n }, (_, i) => Array.from({ length: R.seatsOf[i] }, () => 0));
 }
 
@@ -231,8 +267,28 @@ function loadRecord(R, ym) {
       let i = 0;
       R.desks.forEach(desk => desk.forEach((_, k) => { const sid = rec.seats[i++]; if (sid && valid.has(sid)) desk[k] = sid; }));
     }
-    if (Array.isArray(rec.nums) && rec.nums.length === n) {
-      R.nums = rec.nums.map(v => (v == null || v === '' ? null : Number(v)));   // 직접 매기기로 비워 둔 책상은 null
+    // 자리 칸 번호 (v1.5.1) — ① 새 기록: slotNums[책상][자리]
+    //    ② 옛 기록: 책상별 nums[책상] 을 그 책상 번호 순서대로 자리 칸 번호로 옮긴다
+    //       (2인 책상이면 번호 순서대로 1·2번, 3·4번 … 자리 칸마다 하나)
+    R.slotNums = seqSlotNums(R);
+    if (Array.isArray(rec.slotNums) && rec.slotNums.length === n) {
+      R.slotNums = Array.from({ length: n }, (_, di) => {
+        const src = Array.isArray(rec.slotNums[di]) ? rec.slotNums[di] : [];
+        return Array.from({ length: R.seatsOf[di] }, (_, si) => {
+          const v = Math.round(Number(src[si]));
+          return Number.isFinite(v) && v >= 1 && v <= 999 ? v : null;
+        });
+      });
+    } else if (Array.isArray(rec.nums) && rec.nums.length === n) {
+      const order = R.seatsOf.map((_, di) => di)
+        .sort((a, b) => (Number(rec.nums[a]) || 9999) - (Number(rec.nums[b]) || 9999) || a - b);
+      let k = 1;
+      const out = Array.from({ length: n }, (_, di) => Array.from({ length: R.seatsOf[di] }, () => null));
+      order.forEach(di => {
+        if (R.gone.includes(di)) return;
+        out[di] = out[di].map(() => k++);
+      });
+      R.slotNums = out;
     }
     // 🎨 모둠 묶기 — ① 새 기록: 자리 칸별(slotGroups[책상][자리]) ② 옛 기록: 책상별(groups[책상] 숫자)
     //    옛 기록은 그 책상의 모든 자리에 같은 모둠이 들어가게 읽는다 (호환)
@@ -260,21 +316,25 @@ function loadRecord(R, ym) {
 function saveRecord(R) {
   const y = Y();
   y.seats = y.seats || {};
-  // ✏️ 직접 매기기로 비워 둔 책상은 남은 번호로 채운다 (자리배치도가 항상 1~N 순열이 되게)
+  // ✏️ 직접 매기기로 비워 둔 자리 칸은 남은 번호로 채운다 (자리마다 1~N 번호가 되게)
   let filled = 0;
-  const nums = R.nums.slice();
-  if (nums.some(v => v == null)) {
-    const used = new Set(nums.filter(v => v != null));
-    let k = 1;
-    for (let i = 0; i < nums.length; i++) {
-      if (nums[i] != null) continue;
-      while (used.has(k)) k++;
-      nums[i] = k;
-      used.add(k);
-      filled++;
-    }
-    R.nums = nums.slice();
-  }
+  const refs = activeRefs(R);
+  const used = new Set();
+  refs.forEach(([di, si]) => { const v = slotNs(R, di)[si]; if (v != null) used.add(v); });
+  let k = 1;
+  refs.forEach(([di, si]) => {
+    const arr = slotNs(R, di);
+    if (arr[si] != null) return;
+    while (used.has(k)) k++;
+    arr[si] = k;
+    used.add(k);
+    filled++;
+  });
+  // 옛 앱(책상 단위 번호)이 읽어도 크게 틀리지 않게 — 책상마다 가장 작은 자리 번호를 함께 남긴다
+  const deskNums = R.slotNums.map(a => {
+    const v = (a || []).filter(x => x != null);
+    return v.length ? Math.min(...v) : null;
+  });
   const flat = [];
   R.desks.forEach((d, i) => { if (!R.gone.includes(i)) d.forEach(sid => flat.push(sid || null)); });
   // 자리 칸별 모둠 — slotGroups[책상][자리]. 옛 앱이 읽어도 틀리지 않게 groups(책상 단위)도 함께 남긴다
@@ -283,7 +343,8 @@ function saveRecord(R) {
   y.seats[R.ym] = {
     layout: 'rows',
     pair: R.pair, cols: R.cols, rows: R.rows,
-    nums: nums.slice(),
+    nums: deskNums,
+    slotNums: R.slotNums.map(a => (Array.isArray(a) ? a.slice() : [])),
     seatsOf: R.seatsOf.slice(),
     groups: deskGroups,
     slotGroups,
@@ -480,7 +541,7 @@ function configHTML() {
     <span class="sr-cfl">몇 줄</span>${seg('rows', ROW_OPTS, R.rows, '')}
     <button class="btn sm soft sr-mobtn ${R.moOn ? 'on' : ''}" data-sr="mo" aria-pressed="${R.moOn ? 'true' : 'false'}" title="모둠 색을 골라 책상을 눌러 묶습니다">🎨 모둠 묶기</button>
     <button class="btn sm soft sr-shuffle" data-sr="shuffle">🎲 번호 랜덤 매기기</button>
-    <button class="btn sm soft sr-pen ${R.pen ? 'on' : ''}" data-sr="pen" aria-pressed="${R.pen ? 'true' : 'false'}" title="빈 책상을 누른 순서대로 번호를 매깁니다">✏️ 번호 직접 매기기</button>
+    <button class="btn sm soft sr-pen ${R.pen ? 'on' : ''}" data-sr="pen" aria-pressed="${R.pen ? 'true' : 'false'}" title="빈 자리 칸을 누른 순서대로 번호를 매깁니다">✏️ 번호 직접 매기기</button>
     <button class="sr-toggle ${R.dup ? 'on' : ''}" data-sr="dup" role="switch" aria-checked="${R.dup ? 'true' : 'false'}">
       <span class="sr-sw" aria-hidden="true"></span><span class="sr-tglabel">이전 짝 중복 알림</span><b>${R.dup ? 'ON' : 'OFF'}</b>
     </button>
@@ -500,7 +561,7 @@ function moHTML() {
     <button class="sr-mob cnt" data-sr="moles" ${R.moN <= MIN_GROUPS ? 'disabled aria-disabled="true"' : ''} title="모둠 수 줄이기 (최소 ${MIN_GROUPS}모둠) — 사라진 모둠 번호는 지워집니다">−</button>
     <button class="sr-mob cnt" data-sr="momore" ${R.moN >= MAX_GROUPS ? 'disabled aria-disabled="true"' : ''} title="모둠 수 늘리기 (최대 ${MAX_GROUPS}모둠)">＋ 추가</button>
     <button class="sr-mob clr ${R.moG === 0 ? 'on' : ''}" data-sr="moclr" aria-pressed="${R.moG === 0 ? 'true' : 'false'}"><i class="sr-modot" aria-hidden="true"></i>지우기</button>
-    <span class="sr-mohint">모둠을 고른 뒤 <b>자리 칸</b>을 누르면 그 자리만 묶여요 · <b>번호</b>를 누르면 책상 전체 · 같은 색을 다시 누르면 풀려요</span>
+    <span class="sr-mohint">모둠을 고른 뒤 <b>자리 칸</b>을 누르면 그 자리만 묶여요 · 책상 <b>여백</b>을 누르면 책상 전체 · 같은 색을 다시 누르면 풀려요</span>
   </div>`;
 }
 
@@ -508,7 +569,7 @@ function alertHTML() {
   const R = CUR;
   // ⚠️ 이전 짝 중복은 상단 배너로 띄우지 않는다 — 그 자리에 붉은 테두리로만 표시(dupMarks)
   return R.pen
-    ? `<div class="sr-alerts"><div class="sr-tip"><span aria-hidden="true">✏️</span><span><b>번호 직접 매기기</b> — 빈 책상을 누른 순서대로 <b>1, 2, 3…</b> · 방금 매긴 책상을 다시 누르면 지워져요 · <b>✎</b> 로 직접 입력</span></div></div>`
+    ? `<div class="sr-alerts"><div class="sr-tip"><span aria-hidden="true">✏️</span><span><b>번호 직접 매기기</b> — 빈 자리 칸을 누른 순서대로 <b>1, 2, 3…</b> · 방금 매긴 자리를 다시 누르면 지워져요 · <b>✎</b> 로 원하는 숫자를 직접 입력</span></div></div>`
     : '';
 }
 
@@ -597,8 +658,8 @@ function deskHTML(di, gmax) {
   const R = CUR;
   const desk = R.desks[di];
   const ids = desk.filter(Boolean);
-  const num = R.nums[di];
   const seats = R.seatsOf[di] || R.pair;
+  const ns = slotNs(R, di);
   const extra = seats - R.pair;
   const gw = Math.max(gmax || seats, seats);
   const dstyle = `--n:${seats};--dw:${(seats / gw * 100).toFixed(2)}%`;
@@ -608,29 +669,36 @@ function deskHTML(di, gmax) {
   const gs = slotGs(R, di);
   const slotCls = si => { const g = gs[si] || 0; return g ? ` mo mo${g}` : ''; };
   const moBadge = '';        // 모둠 배지는 덩어리마다 1개 (외곽선 층이 그린다)
+  /* v1.5.1 — 빈 자리 칸의 번호 — 학생이 앉으면 이름이 보이고 번호는 숨는다 */
+  const numIn = si => {
+    const n = ns[si];
+    return n == null ? '<span class="sr-slotplus">＋</span>' : `<span class="sr-seatnum">${n}</span>`;
+  };
+  const penIn = si => (R.pen
+    ? `<button class="sr-tool pen sr-slotpen" data-sr="pennum" data-d="${di}" data-slot="${si}" title="이 자리 번호 직접 입력">✎</button>`
+    : '');
+  const cellCls = si => `sr-slot${slotCls(si)}${ns[si] != null ? ' hasnum' : ''}`;
   const tools = `<span class="sr-tools">
       ${ids.length ? '' : `<button class="sr-tool del" data-sr="deld" data-d="${di}" title="빈 책상 빼기">×</button>`}
       ${extra > 0 ? `<button class="sr-tool" data-sr="subseat" data-d="${di}" title="한 자리 줄이기">−</button>` : ''}
       ${seats < MAX_SEATS ? `<button class="sr-tool add" data-sr="addseat" data-d="${di}" title="이 자리만 한 칸 늘리기 (3명 자리)">＋</button>` : ''}
-      ${ids.length || !R.pen ? '' : `<button class="sr-tool pen" data-sr="pennum" data-d="${di}" title="번호 직접 입력">✎</button>`}
     </span>`;
   // 🪑 의자 등받이 — 이 책상의 자리 수만큼, 학생 칸마다 하나씩
   const backs = `<span class="sr-backs" aria-hidden="true" style="--pcols:${pcols};--prows:${prows}">${Array.from({ length: seats }, () => '<i class="sr-chair"></i>').join('')}</span>`;
   if (!ids.length) {
     // 빈 책상일 때도 책상 면을 자리 수만큼 나눈다 — 2자리면 2칸, 3자리면 3칸 (등받이와 1:1)
-    const eplus = '＋';
+    // 자리 칸마다 번호를 보여 준다 (예: 왼쪽 3번 · 오른쪽 17번)
     const ecells = Array.from({ length: seats }, (_, si) =>
-      `<div class="sr-ecell sr-slot${slotCls(si)}" data-sit="1" data-slot="${si}">${eplus}</div>`).join('');
+      `<div class="sr-ecell ${cellCls(si)}" data-sit="1" data-slot="${si}">${numIn(si)}${penIn(si)}</div>`).join('');
     return `<div class="sr-desk empty${R.pen ? ' penmode' : ''}" data-desk="${di}" data-seats="${seats}" style="${dstyle}">
       ${tools}${backs}
-      <span class="sr-dnum${num == null ? ' none' : ''}">${num == null ? '–' : num}</span>
       <div class="sr-seats sr-emptyseats" data-n="${seats}" style="--pcols:${pcols};--prows:${prows}">${ecells}</div>
       ${extra > 0 ? `<span class="sr-dtag">${seats}자리</span>` : ''}
       ${moBadge}
     </div>`;
   }
   const cells = desk.map((sid, si) => {
-    if (!sid) return `<div class="sr-slot-empty sr-slot${slotCls(si)}" data-sit="1" data-slot="${si}">＋</div>`;
+    if (!sid) return `<div class="sr-slot-empty ${cellCls(si)}" data-sit="1" data-slot="${si}">${numIn(si)}${penIn(si)}</div>`;
     const s = R.students.find(x => x.id === sid);
     const dupMonths = R.dups && R.dups.sids.get(sid);
     return `<button class="sr-sit sr-slot${slotCls(si)}${dupMonths ? ' dupm' : ''}" data-sid="${sid}" data-sit="1" data-slot="${si}" title="${s ? `${s.num}번 ${s.name}` : ''} — ${R.moOn ? '눌러서 이 자리 모둠 색 묶기/풀기 · 끌어서 옮기기' : '끌어서 옮기거나 눌러서 대기열로 빼기'}">
@@ -819,9 +887,10 @@ function onClickRoom(e) {
   const b = e.target.closest('[data-sr]');
   if (!b) {
     const dEl = e.target.closest('.sr-desk');
-    // 번호 직접 매기기 — 빈 책상을 누를 때마다 차례대로 번호
+    // 번호 직접 매기기 — 빈 자리 칸을 누를 때마다 차례대로 번호 (v1.5.1: 자리 칸마다)
     if (R.pen) {
-      if (dEl && dEl.classList.contains('empty')) tapDeskNum(Number(dEl.dataset.desk));
+      const slotEl = e.target.closest('[data-slot]');
+      if (dEl && slotEl && dEl.contains(slotEl)) tapSlotNum(Number(dEl.dataset.desk), Number(slotEl.dataset.slot));
     } else if (R.moOn) {
       // 🎨 모둠 묶기 — 누른 곳으로 정한다
       //   · 자리 칸 → 그 자리만   · 책상 번호 뱃지·책상 여백 → 그 책상의 모든 자리
@@ -845,6 +914,8 @@ function onClickRoom(e) {
     R.seatsOf[di] += 1;
     R.desks[di].push(null);
     slotGs(R, di).push(0);
+    const ns = slotNs(R, di);
+    if (ns[ns.length - 1] == null) ns[ns.length - 1] = nextFreeNum(R);   // 새 자리에도 번호 하나
     R.dirty = true;
     afterChange(`${dlabel(di)}을 ${R.seatsOf[di]}명 자리로 늘렸습니다`);
   } else if (act === 'subseat') {
@@ -900,19 +971,22 @@ function onClickRoom(e) {
     R.moOn = true;
     afterChange('모둠 색 지우기 — 책상을 누르면 묶인 색이 풀립니다');
   } else if (act === 'shuffle') {
-    const arr = seq(R.cols * R.rows);
+    // 🎲 전체 자리 칸에 1~총 자리 수 번호를 무작위로 (2인 책상도 왼쪽·오른쪽 번호가 따로)
+    const refs = activeRefs(R);
+    const arr = seq(refs.length);
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
-    R.nums = arr;
+    R.slotNums = R.slotNums.map(a => (Array.isArray(a) ? a.map(() => null) : []));
+    refs.forEach(([di, si], i) => { slotNs(R, di)[si] = arr[i]; });
     R.pen = false; R.penN = 0;
     R.dirty = true;
-    afterChange('책상 번호를 새로 섞었습니다');
+    afterChange('자리 칸 번호를 새로 섞었습니다');
   } else if (act === 'pen') {
     R.pen = !R.pen;
     R.penN = 0;
-    afterChange(R.pen ? '번호 직접 매기기를 켰습니다 — 빈 책상을 눌러 주세요' : '번호 직접 매기기를 껐습니다');
-    toast(R.pen ? '빈 책상을 누른 순서대로 1, 2, 3… 번호를 매길 수 있어요' : '번호 직접 매기기를 껐습니다');
+    afterChange(R.pen ? '번호 직접 매기기를 켰습니다 — 빈 자리 칸을 눌러 주세요' : '번호 직접 매기기를 껐습니다');
+    toast(R.pen ? '빈 자리 칸을 누른 순서대로 1, 2, 3… 번호를 매길 수 있어요 (✎ 로 원하는 숫자도)' : '번호 직접 매기기를 껐습니다');
   } else if (act === 'pennum') {
-    editDeskNum(Number(b.dataset.d));
+    editSlotNum(Number(b.dataset.d), Number(b.dataset.slot));
   } else if (act === 'dup') {
     R.dup = !R.dup;
     afterChange();
@@ -1135,55 +1209,65 @@ function rollPick() {
   R.rollTimers.push(setTimeout(stepOnce, slow ? 80 : 55));
 }
 
-/* ══════════════════ 번호 직접 매기기 ══════════════════ */
-/** 아직 안 쓰인 가장 작은 번호 */
+/* ══════════════════ 번호 직접 매기기 (자리 칸마다 · v1.5.1) ══════════════════ */
+/** 아직 안 쓰인 가장 작은 번호 — 뺀 책상의 번호는 세지 않는다 */
 function nextFreeNum(R) {
-  const used = new Set(R.nums.filter(v => v != null));
+  const used = new Set();
+  R.seatsOf.forEach((n, di) => {
+    if (R.gone.includes(di)) return;
+    slotNs(R, di).forEach(v => { if (v != null) used.add(v); });
+  });
   let n = 1;
   while (used.has(n)) n++;
   return n;
 }
 
-/** 빈 책상 누르기 — 처음 누르면 1번부터 새로, 매긴 번호를 다시 누르면 지움 */
-function tapDeskNum(di) {
+/** 빈 자리 칸 누르기 — 처음 누르면 1번부터 새로, 매긴 번호를 다시 누르면 지움 */
+function tapSlotNum(di, si) {
   const R = CUR;
-  if (!R || !R.pen || di == null || di < 0) return;
-  if (!R.desks[di] || R.gone.includes(di) || R.desks[di].some(Boolean)) return;
-  if (!R.penN) {                       // 이번에 처음 누른 책상 — 번호를 1번부터 새로 시작
-    R.nums = R.nums.map(() => null);
+  if (!R || !R.pen || di == null || di < 0 || R.gone.includes(di)) return;
+  const desk = R.desks[di];
+  if (!desk || si == null || si < 0 || si >= desk.length) return;
+  if (desk[si]) return;                // 학생이 앉은 자리는 이름이 보인다 — 번호 칸이 아니다
+  if (!R.penN) {                       // 이번에 처음 누른 자리 — 번호를 1번부터 새로 시작
+    R.slotNums = R.slotNums.map(a => (Array.isArray(a) ? a.map(() => null) : []));
     R.penN = 1;
   }
-  if (R.nums[di] != null) {
-    const was = R.nums[di];
-    R.nums[di] = null;
+  const ns = slotNs(R, di);
+  if (ns[si] != null) {
+    const was = ns[si];
+    ns[si] = null;
     R.dirty = true;
     afterChange(`${was}번을 지웠습니다 — 다시 누르면 새 번호`);
     return;
   }
   const n = nextFreeNum(R);
-  R.nums[di] = n;
+  ns[si] = n;
   R.penN = n + 1;
   R.dirty = true;
-  afterChange(`${n}번을 매겼습니다`);
+  afterChange(`${dlabel(di)} ${si + 1}번째 자리에 ${n}번을 매겼습니다`);
 }
 
-/** ✎ — 이 책상 번호를 직접 입력 (이미 있는 번호면 서로 바꿈) */
-function editDeskNum(di) {
+/** ✎ — 이 자리 칸 번호를 직접 입력 (이미 있는 번호면 서로 바꿈) */
+function editSlotNum(di, si) {
   const R = CUR;
-  if (!R) return;
+  if (!R || di == null || si == null) return;
   const dEl = R.el.querySelector(`.sr-desk[data-desk="${di}"]`);
-  if (!dEl || dEl.querySelector('.sr-numin')) return;
-  const numEl = dEl.querySelector('.sr-dnum');
-  if (numEl) numEl.style.visibility = 'hidden';
+  const slotEl = dEl && dEl.querySelector(`.sr-slot[data-slot="${si}"]`);
+  if (!slotEl || slotEl.querySelector('.sr-numin')) return;
+  if (R.desks[di] && R.desks[di][si]) return;    // 학생이 앉은 자리는 번호가 없다
+  const ns = slotNs(R, di);
+  const showEl = slotEl.querySelector('.sr-seatnum, .sr-slotplus');
+  if (showEl) showEl.style.visibility = 'hidden';
   const inp = document.createElement('input');
   inp.className = 'sr-numin';
   inp.type = 'number';
   inp.setAttribute('inputmode', 'numeric');
-  inp.min = '1'; inp.max = '99';
-  inp.value = R.nums[di] == null ? '' : String(R.nums[di]);
+  inp.min = '1'; inp.max = '999';
+  inp.value = ns[si] == null ? '' : String(ns[si]);
   inp.placeholder = '번호';
-  inp.setAttribute('aria-label', '이 책상 번호 직접 입력');
-  dEl.appendChild(inp);
+  inp.setAttribute('aria-label', '이 자리 번호 직접 입력');
+  slotEl.appendChild(inp);
   inp.focus();
   inp.select();
   let done = false;
@@ -1194,21 +1278,25 @@ function editDeskNum(di) {
     if (inp.parentNode) inp.remove();
     if (!apply) { render(); return; }
     const v = Number(raw);
-    if (!raw || !Number.isFinite(v) || v < 1 || v > 99) {
-      if (R.nums[di] == null) { render(); return; }
-      R.nums[di] = null;
+    if (!raw || !Number.isFinite(v) || v < 1 || v > 999) {
+      if (ns[si] == null) { render(); return; }
+      ns[si] = null;
       R.dirty = true;
-      afterChange(`${di + 1}번째 책상의 번호를 지웠습니다`);
+      afterChange(`${dlabel(di)} ${si + 1}번째 자리의 번호를 지웠습니다`);
       return;
     }
     const n = Math.round(v);
-    const prev = R.nums[di];
-    const other = R.nums.findIndex((x, i) => i !== di && x === n);
-    R.nums[di] = n;
-    if (other >= 0) R.nums[other] = prev;      // 이미 매긴 번호면 서로 바꾼다
+    const prev = ns[si];
+    let other = null;                             // 이미 매긴 번호면 그 자리와 서로 바꾼다
+    R.seatsOf.forEach((cnt, dj) => {
+      if (dj === di || R.gone.includes(dj)) return;
+      slotNs(R, dj).forEach((x, sj) => { if (x === n) other = [dj, sj]; });
+    });
+    ns[si] = n;
+    if (other) slotNs(R, other[0])[other[1]] = prev;
     R.pen = true;
     R.dirty = true;
-    afterChange(`${n}번을 매겼습니다${other >= 0 ? ' — 다른 책상과 서로 바꿨어요' : ''}`);
+    afterChange(`${dlabel(di)} ${si + 1}번째 자리에 ${n}번을 매겼습니다${other ? ' — 다른 자리와 서로 바꿨어요' : ''}`);
   };
   inp.addEventListener('keydown', ev => {
     ev.stopPropagation();
@@ -1234,7 +1322,7 @@ function setCfg(key, val) {
   R.seatsOf = Array.from({ length: n }, () => R.pair);
   R.desks = nd;
   R.gone = R.gone.filter(i => i < n);
-  R.nums = seq(n);
+  R.slotNums = seqSlotNums(R);
   // 자리 번호가 같은 자리는 모둠 색 유지 (자리 수가 줄면 그 자리 모둠은 사라진다)
   R.groups = Array.from({ length: n }, (_, i) => {
     const prev = Array.isArray(prevGroups[i]) ? prevGroups[i] : [];
