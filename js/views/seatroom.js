@@ -31,9 +31,9 @@
      그 자리 자체를 붉은 테두리 + '10·11월 짝' 배지로 표시한다 (위쪽 알림 배너 없음)
    · ✅ 자리 확정하기 → 그 달 자리배치도(y.seats[YYYY-MM])로 저장하고 닫는다
    ══════════════════════════════════════════════════════════════ */
-import { S, Y, students, touch } from '../store.js';
+import { S, Y, students, touch, seatNumRuleOf, saveSeatNumRuleYear, saveSeatNumRuleMonth } from '../store.js';
 import { esc, todayISO } from '../util.js';
-import { toast, confirmDlg } from '../ui.js';
+import { toast, confirmDlg, openModal } from '../ui.js';
 import { drawGroupOutlines } from './mooutline.js';
 import { currentRotation } from '../layout.js';
 
@@ -102,6 +102,92 @@ function seqSlotNums(R) {
   return R.seatsOf.map((n, di) => Array.from({ length: n }, () => (R.gone.includes(di) ? null : k++)));
 }
 
+/* ── v1.5.2 — 🔢 번호 범위 · 제외 번호 ──
+   · 처음 열면 번호는 비어 있다 (바로 🎲 랜덤 · ✏️ 직접)
+   · 범위는 '1~12, 51~62' 처럼 여러 구간, 제외는 '4, 15' 처럼
+   · 규칙은 학년도 기본값으로 저장하거나 그 달만 고칠 수 있다 */
+const NUMBER_MAX = 999;
+
+/** '1~12, 51~62' · '1-12' · '1, 3, 5' → [1..12, 51..62] (쓰인 순서대로, 중복 없이) */
+function parseNumList(text) {
+  const out = [];
+  const seen = new Set();
+  String(text || '').split(/[,，·;\s]+/).forEach(tok => {
+    if (!tok) return;
+    const m = tok.match(/^(\d{1,3})\s*[~\-–]\s*(\d{1,3})$/);
+    if (m) {
+      let a = Number(m[1]), b = Number(m[2]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+      if (a > b) { const t = a; a = b; b = t; }
+      a = Math.max(1, a); b = Math.min(NUMBER_MAX, b);
+      for (let n = a; n <= b; n++) { if (!seen.has(n)) { seen.add(n); out.push(n); } }
+      return;
+    }
+    if (/^\d{1,3}$/.test(tok)) {
+      const n = Number(tok);
+      if (n >= 1 && n <= NUMBER_MAX && !seen.has(n)) { seen.add(n); out.push(n); }
+    }
+  });
+  return out;
+}
+
+/** 지금 규칙에서 쓸 수 있는 번호 — 범위가 비어 있으면 1~자리 수 */
+function validNums(R) {
+  const rule = R.rule || {};
+  const range = parseNumList(rule.ranges);
+  const base = range.length ? range : seq(Math.max(1, capacity(R)));
+  const ex = new Set(parseNumList(rule.exclude));
+  return base.filter(n => !ex.has(n));
+}
+
+function usedNums(R) {
+  const used = new Set();
+  R.seatsOf.forEach((n, di) => {
+    if (R.gone.includes(di)) return;
+    slotNs(R, di).forEach(v => { if (v != null) used.add(v); });
+  });
+  return used;
+}
+
+/** 규칙 안에서 아직 안 쓰인 다음 번호 (없으면 null) */
+function nextNumInRule(R) {
+  const used = usedNums(R);
+  for (const n of validNums(R)) if (!used.has(n)) return n;
+  return null;
+}
+
+/** 번호를 전부 지운다 */
+function clearSlotNums(R) {
+  R.slotNums = R.seatsOf.map(n => Array.from({ length: n }, () => null));
+}
+
+/** 규칙대로 자리 칸에 번호를 매긴다 — 순서대로(seq) 또는 섞어서(random) */
+function fillNumbersFromRule(R, random) {
+  const refs = activeRefs(R);
+  const list = validNums(R).slice();
+  if (random) {
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  }
+  const pick = list.slice(0, refs.length);
+  clearSlotNums(R);
+  refs.forEach(([di, si], i) => { if (i < pick.length) slotNs(R, di)[si] = pick[i]; });
+  return { filled: pick.length, left: Math.max(0, refs.length - pick.length), pool: list.length };
+}
+
+/** 규칙을 사람이 읽기 쉽게 — '1~12, 51~62 · 제외 4' */
+function ruleText(rule) {
+  const r = String((rule && rule.ranges) || '').trim();
+  const e = String((rule && rule.exclude) || '').trim();
+  if (!r && !e) return '1~' + '자리 수';
+  return `${r || '1~자리 수'}${e ? ` · 제외 ${e}` : ''}`;
+}
+function ruleShort(rule) {
+  const r = String((rule && rule.ranges) || '').trim();
+  const e = String((rule && rule.exclude) || '').trim();
+  if (!r && !e) return '정하기 전';
+  return `${r || '1~자리 수'}${e ? ` · 제외 ${e}` : ''}`;
+}
+
 export function isSeatRoomOpen() { return !!CUR; }
 
 /* ══════════════════ 열기 / 닫기 ══════════════════ */
@@ -118,6 +204,7 @@ export function openSeatRoom(opts = {}) {
     rolling: false, rollTimers: [],      // 🎲 롤링 중복 클릭 막기 / 롤링 타이머
     pickT: 0, pickHold: 30000,           // 🎲 뽑힌 이름을 칠판에 두는 시간 (30초)
     groups: [], moOn: false, moG: 1, moN: 6,   // 🎨 모둠 묶기 — 자리 칸별 모둠 번호([책상][자리] 0=없음) / 모드 / 고른 모둠 / 모둠 수(2~10)
+    rule: { ranges: '', exclude: '', from: 'none' },   // 🔢 번호 범위·제외 번호 (학년도 기본 / 이번 달)
     moObs: null, moObsHost: null,        // 🎨 한 덩어리 외곽선 — 크기 변화 감시
     onClose: typeof opts.onClose === 'function' ? opts.onClose : null,
     el: null,
@@ -155,6 +242,17 @@ export function openSeatRoom(opts = {}) {
       return true;
     },
     roll: () => rollPick(),
+    openRule: () => openNumRule(),
+    setRule: (ranges, exclude, scope) => {
+      if (!CUR) return null;
+      const rule = { ranges: String(ranges || ''), exclude: String(exclude || '') };
+      if (scope === 'year') saveSeatNumRuleYear({ ...rule, ym: CUR.ym });
+      else if (scope === 'month') saveSeatNumRuleMonth(CUR.ym, rule);
+      CUR.rule = { ...rule, from: scope === 'year' ? 'year' : scope === 'month' ? 'month' : CUR.rule.from };
+      const res = fillNumbersFromRule(CUR, false);
+      CUR.dirty = true; touch(); afterChange(`번호 규칙 — ${ruleText(CUR.rule)}`);
+      return res;
+    },
     hold: ms => { if (CUR) { CUR.pickHold = Math.max(200, Number(ms) || 0); return CUR.pickHold; } return 0; },
     outline: () => drawMoOutline(),
     close: () => closeRoom(true),
@@ -214,6 +312,7 @@ function snapshot() {
     pick: R.pick ? nameOf(R.pick) : null, lastPick: R.lastPick ? nameOf(R.lastPick) : null,
     rolling: !!R.rolling, pickHold: R.pickHold, pickT: !!R.pickT,
     groups: (R.groups || []).map(a => (Array.isArray(a) ? a.slice() : [])), moOn: !!R.moOn, moG: R.moG, moN: R.moN,
+    numRule: { ...(R.rule || {}) }, validNums: validNums(R), ruleText: ruleText(R.rule),
     dice: !!R.el && !!R.el.querySelector('[data-sr="roll"]'),
     conflicts: R.conflicts.map(c => ({ pair: [nameOf(c.a), nameOf(c.b)], months: c.months.slice(), desk: c.desk + 1 })),
     dup: R.dup, dirty: R.dirty,
@@ -227,7 +326,7 @@ function blank(R, pair, cols, rows) {
   R.seatsOf = Array.from({ length: n }, () => pair);
   R.desks = Array.from({ length: n }, () => Array.from({ length: pair }, () => null));
   R.gone = [];
-  R.slotNums = seqSlotNums(R);
+  R.slotNums = R.seatsOf.map(n => Array.from({ length: n }, () => null));   // v1.5.2 — 처음엔 비어 있다
   R.groups = Array.from({ length: n }, (_, i) => Array.from({ length: R.seatsOf[i] }, () => 0));
 }
 
@@ -244,6 +343,7 @@ function slotGs(R, di) {
 function loadRecord(R, ym) {
   const rec = (Y().seats || {})[ym];
   const ok = rec && rec.confirmed;
+  R.rule = seatNumRuleOf(ym);              // v1.5.2 — 학년도 기본 / 이 달만 고친 번호 규칙
   const pair = clamp(ok ? rec.pair : 2, 1, 4, 2);
   const cols = clamp(ok ? rec.cols : 3, 2, 5, 3);
   const rows = clamp(ok ? rec.rows : 4, 2, 6, 4);
@@ -316,18 +416,20 @@ function loadRecord(R, ym) {
 function saveRecord(R) {
   const y = Y();
   y.seats = y.seats || {};
-  // ✏️ 직접 매기기로 비워 둔 자리 칸은 남은 번호로 채운다 (자리마다 1~N 번호가 되게)
+  // ✏️ 직접 매기기로 비워 둔 자리 칸은 남은 번호로 채운다 (규칙이 있으면 규칙 안의 남은 번호)
   let filled = 0;
   const refs = activeRefs(R);
   const used = new Set();
   refs.forEach(([di, si]) => { const v = slotNs(R, di)[si]; if (v != null) used.add(v); });
-  let k = 1;
+  const pool = validNums(R).filter(n => !used.has(n));
+  let pi = 0, k = 1;
   refs.forEach(([di, si]) => {
     const arr = slotNs(R, di);
     if (arr[si] != null) return;
-    while (used.has(k)) k++;
-    arr[si] = k;
-    used.add(k);
+    let v = pi < pool.length ? pool[pi++] : null;
+    if (v == null) { while (used.has(k)) k++; v = k; }
+    arr[si] = v;
+    used.add(v);
     filled++;
   });
   // 옛 앱(책상 단위 번호)이 읽어도 크게 틀리지 않게 — 책상마다 가장 작은 자리 번호를 함께 남긴다
@@ -349,6 +451,7 @@ function saveRecord(R) {
     groups: deskGroups,
     slotGroups,
     groupCount: R.moN,          // 🎨 모둠 개수 (2~10)
+    numRule: { ranges: String((R.rule || {}).ranges || ''), exclude: String((R.rule || {}).exclude || '') },   // 🔢 매길 때 쓴 번호 규칙
     gone: R.gone.slice(),
     desks: R.desks.map(d => d.slice()),
     seats: flat,
@@ -540,12 +643,14 @@ function configHTML() {
     <span class="sr-cfl">몇 열</span>${seg('cols', COL_OPTS, R.cols, '')}
     <span class="sr-cfl">몇 줄</span>${seg('rows', ROW_OPTS, R.rows, '')}
     <button class="btn sm soft sr-mobtn ${R.moOn ? 'on' : ''}" data-sr="mo" aria-pressed="${R.moOn ? 'true' : 'false'}" title="모둠 색을 골라 책상을 눌러 묶습니다">🎨 모둠 묶기</button>
+    <button class="btn sm soft sr-numbtn ${R.rule.from === 'month' ? 'on' : ''}" data-sr="numrule" title="번호 범위·제외 번호 — 학년도 기본값 또는 이번 달만">
+      <span aria-hidden="true">🔢</span> 번호 설정${R.rule.from === 'none' ? '' : ` <span class="sum">${esc(ruleShort(R.rule))}</span>`}${R.rule.from === 'month' ? '<span class="mon">이번 달</span>' : ''}
+    </button>
     <button class="btn sm soft sr-shuffle" data-sr="shuffle">🎲 번호 랜덤 매기기</button>
     <button class="btn sm soft sr-pen ${R.pen ? 'on' : ''}" data-sr="pen" aria-pressed="${R.pen ? 'true' : 'false'}" title="빈 자리 칸을 누른 순서대로 번호를 매깁니다">✏️ 번호 직접 매기기</button>
     <button class="sr-toggle ${R.dup ? 'on' : ''}" data-sr="dup" role="switch" aria-checked="${R.dup ? 'true' : 'false'}">
       <span class="sr-sw" aria-hidden="true"></span><span class="sr-tglabel">이전 짝 중복 알림</span><b>${R.dup ? 'ON' : 'OFF'}</b>
     </button>
-    <span class="sr-cap">책상 ${R.cols * R.rows - R.gone.length}개 · <b>${cap}자리</b> · ${R.students.length}명</span>
   </div>`;
 }
 
@@ -569,7 +674,7 @@ function alertHTML() {
   const R = CUR;
   // ⚠️ 이전 짝 중복은 상단 배너로 띄우지 않는다 — 그 자리에 붉은 테두리로만 표시(dupMarks)
   return R.pen
-    ? `<div class="sr-alerts"><div class="sr-tip"><span aria-hidden="true">✏️</span><span><b>번호 직접 매기기</b> — 빈 자리 칸을 누른 순서대로 <b>1, 2, 3…</b> · 방금 매긴 자리를 다시 누르면 지워져요 · <b>✎</b> 로 원하는 숫자를 직접 입력</span></div></div>`
+    ? `<div class="sr-alerts"><div class="sr-tip"><span aria-hidden="true">✏️</span><span><b>번호 직접 매기기</b> — 빈 자리 칸을 누른 순서대로 번호가 매겨집니다 <span class="rule">(지금 규칙 <b>${esc(ruleText(R.rule))}</b>)</span> · 방금 매긴 자리를 다시 누르면 지워져요 · <b>✎</b> 로 원하는 숫자를 직접 입력</span></div></div>`
     : '';
 }
 
@@ -735,7 +840,7 @@ function footHTML() {
   return `<div class="sr-foot">
     <button class="btn sm soft" data-sr="clear">↩ 모두 대기열로</button>
     ${R.gone.length ? `<button class="btn sm soft" data-sr="restored" title="마지막으로 뺀 빈 책상을 되돌립니다">↺ 뺀 책상 ${R.gone.length}개 되돌리기</button>` : ''}
-    <span class="sr-count"><b>${seated}</b> / ${cap}자리 · ${R.students.length}명</span>
+    <span class="sr-count"><b>${seated}</b> / ${cap}자리 · ${R.students.length}명 · 책상 ${R.cols * R.rows - R.gone.length}개</span>
     ${short ? `<span class="sr-warn">자리가 ${short}개 모자라요 — 열·줄을 늘리거나 ＋로 한 칸 더</span>` : ''}
     ${R.last ? `<span class="sr-last">방금: ${esc(R.last)}</span>` : ''}
     <div class="sr-push"></div>
@@ -915,7 +1020,8 @@ function onClickRoom(e) {
     R.desks[di].push(null);
     slotGs(R, di).push(0);
     const ns = slotNs(R, di);
-    if (ns[ns.length - 1] == null) ns[ns.length - 1] = nextFreeNum(R);   // 새 자리에도 번호 하나
+    const nextN = nextNumInRule(R);
+    if (ns[ns.length - 1] == null && nextN != null) ns[ns.length - 1] = nextN;   // 새 자리에도 규칙 안의 번호 하나
     R.dirty = true;
     afterChange(`${dlabel(di)}을 ${R.seatsOf[di]}명 자리로 늘렸습니다`);
   } else if (act === 'subseat') {
@@ -971,15 +1077,14 @@ function onClickRoom(e) {
     R.moOn = true;
     afterChange('모둠 색 지우기 — 책상을 누르면 묶인 색이 풀립니다');
   } else if (act === 'shuffle') {
-    // 🎲 전체 자리 칸에 1~총 자리 수 번호를 무작위로 (2인 책상도 왼쪽·오른쪽 번호가 따로)
-    const refs = activeRefs(R);
-    const arr = seq(refs.length);
-    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
-    R.slotNums = R.slotNums.map(a => (Array.isArray(a) ? a.map(() => null) : []));
-    refs.forEach(([di, si], i) => { slotNs(R, di)[si] = arr[i]; });
+    // 🎲 전체 자리 칸에 규칙 안의 번호를 무작위로 (2인 책상도 왼쪽·오른쪽 번호가 따로)
+    const res = fillNumbersFromRule(R, true);
     R.pen = false; R.penN = 0;
     R.dirty = true;
-    afterChange('자리 칸 번호를 새로 섞었습니다');
+    afterChange(`자리 칸 번호를 새로 섞었습니다${res.left ? ` — 번호가 ${res.pool}개뿐이라 ${res.left}칸은 비워 뒀어요` : ''}`);
+    if (res.left) toast(`쓸 수 있는 번호가 ${res.pool}개뿐입니다 — [🔢 번호 설정] 에서 범위를 넓혀 주세요`, 'err');
+  } else if (act === 'numrule') {
+    openNumRule();
   } else if (act === 'pen') {
     R.pen = !R.pen;
     R.penN = 0;
@@ -1210,27 +1315,15 @@ function rollPick() {
 }
 
 /* ══════════════════ 번호 직접 매기기 (자리 칸마다 · v1.5.1) ══════════════════ */
-/** 아직 안 쓰인 가장 작은 번호 — 뺀 책상의 번호는 세지 않는다 */
-function nextFreeNum(R) {
-  const used = new Set();
-  R.seatsOf.forEach((n, di) => {
-    if (R.gone.includes(di)) return;
-    slotNs(R, di).forEach(v => { if (v != null) used.add(v); });
-  });
-  let n = 1;
-  while (used.has(n)) n++;
-  return n;
-}
-
-/** 빈 자리 칸 누르기 — 처음 누르면 1번부터 새로, 매긴 번호를 다시 누르면 지움 */
+/** 빈 자리 칸 누르기 — 처음 누르면 규칙의 첫 번호부터 새로, 매긴 번호를 다시 누르면 지움 */
 function tapSlotNum(di, si) {
   const R = CUR;
   if (!R || !R.pen || di == null || di < 0 || R.gone.includes(di)) return;
   const desk = R.desks[di];
   if (!desk || si == null || si < 0 || si >= desk.length) return;
   if (desk[si]) return;                // 학생이 앉은 자리는 이름이 보인다 — 번호 칸이 아니다
-  if (!R.penN) {                       // 이번에 처음 누른 자리 — 번호를 1번부터 새로 시작
-    R.slotNums = R.slotNums.map(a => (Array.isArray(a) ? a.map(() => null) : []));
+  if (!R.penN) {                       // 이번에 처음 누른 자리 — 번호를 규칙의 첫 번호부터 새로 시작
+    clearSlotNums(R);
     R.penN = 1;
   }
   const ns = slotNs(R, di);
@@ -1238,10 +1331,14 @@ function tapSlotNum(di, si) {
     const was = ns[si];
     ns[si] = null;
     R.dirty = true;
-    afterChange(`${was}번을 지웠습니다 — 다시 누르면 새 번호`);
+    afterChange(`${was}번을 지웠습니다 — 다시 누르면 다음 번호`);
     return;
   }
-  const n = nextFreeNum(R);
+  const n = nextNumInRule(R);
+  if (n == null) {
+    toast(`규칙(${ruleText(R.rule)}) 안의 번호를 다 썼습니다 — [🔢 번호 설정] 에서 범위를 넓혀 주세요`, 'err');
+    return;
+  }
   ns[si] = n;
   R.penN = n + 1;
   R.dirty = true;
@@ -1322,7 +1419,7 @@ function setCfg(key, val) {
   R.seatsOf = Array.from({ length: n }, () => R.pair);
   R.desks = nd;
   R.gone = R.gone.filter(i => i < n);
-  R.slotNums = seqSlotNums(R);
+  fillNumbersFromRule(R, false);        // v1.5.2 — 책상 구성을 바꾸면 규칙대로 다시 매긴다
   // 자리 번호가 같은 자리는 모둠 색 유지 (자리 수가 줄면 그 자리 모둠은 사라진다)
   R.groups = Array.from({ length: n }, (_, i) => {
     const prev = Array.isArray(prevGroups[i]) ? prevGroups[i] : [];
@@ -1331,6 +1428,88 @@ function setCfg(key, val) {
   R.penN = 0;
   R.dirty = true;
   afterChange(`책상 구성을 바꿨습니다 — ${R.pair}명씩 짝 · ${R.cols}열 · ${R.rows}줄`);
+}
+
+/* ══════════════════ 🔢 번호 설정 — 범위 · 제외 번호 (v1.5.2) ══════════════════ */
+function openNumRule() {
+  const R = CUR;
+  if (!R) return;
+  const month = monthOfYM(R.ym);
+  const cur = { ranges: String((R.rule || {}).ranges || ''), exclude: String((R.rule || {}).exclude || '') };
+  const yearRule = Y().seatNumRule || null;
+  openModal({
+    title: '🔢 번호 범위 · 제외 번호',
+    sub: `${month}월 자리 · ${S.settings.className || '우리 반'} · ${capacity(R)}자리`,
+    size: 'slim', key: 'sr-numrule',
+    body: `<div class="nr-wrap">
+      <div class="nr-two">
+        <div class="field"><label>번호 범위</label>
+          <input type="text" class="nr-in" id="nr-ranges" value="${esc(cur.ranges)}" placeholder="1~12, 51~62" autocomplete="off" inputmode="numeric"></div>
+        <div class="field"><label>제외 번호</label>
+          <input type="text" class="nr-in" id="nr-ex" value="${esc(cur.exclude)}" placeholder="4, 15" autocomplete="off" inputmode="numeric"></div>
+      </div>
+      <div class="nr-hint">학년도 기본값: <b>${yearRule ? esc(ruleText(yearRule)) : '아직 없음'}</b>${R.rule.from === 'month' ? ' · 이 달은 따로 고친 값으로 뜹니다' : ''}<br>쉼표로 여러 구간을 넣을 수 있어요 — <b>1~12, 51~62</b> 라고 쓰면 12번 다음이 바로 51번입니다. 제외 번호는 전학·결석처럼 그 달에 빼는 번호예요.</div>
+      <div class="nr-prev">
+        <div class="nr-prevh"><span>매길 수 있는 번호</span><span class="cnt" id="nr-cnt"></span></div>
+        <div class="nr-nums" id="nr-nums"></div>
+      </div>
+      <div class="nr-note" id="nr-note"></div>
+    </div>`,
+    footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"></div>
+      <button class="btn" data-a="month">이번 달만 저장</button>
+      <button class="btn primary" data-a="year">학년도 기본으로 저장</button>`,
+    onMount: ({ el, close }) => {
+      const inR = el.querySelector('#nr-ranges');
+      const inE = el.querySelector('#nr-ex');
+      const numsBox = el.querySelector('#nr-nums');
+      const cnt = el.querySelector('#nr-cnt');
+      const note = el.querySelector('#nr-note');
+      const paint = () => {
+        const ranges = parseNumList(inR.value);
+        const ex = new Set(parseNumList(inE.value));
+        const base = ranges.length ? ranges : seq(Math.max(1, capacity(R)));
+        const ok = base.filter(n => !ex.has(n));
+        cnt.textContent = `${ok.length}개`;
+        numsBox.innerHTML = base.map(n => `<span class="nr-num ${ex.has(n) ? 'off' : 'on'}">${n}</span>`).join('');
+        const cap = capacity(R);
+        note.innerHTML = ok.length < cap
+          ? `<span style="color:#B4462F;font-weight:900">자리가 ${cap}칸인데 번호는 ${ok.length}개</span> — 모자란 ${cap - ok.length}칸은 비어 있게 됩니다.`
+          : `자리 ${cap}칸에 번호 ${ok.length}개 — ${ok.length > cap ? `${ok.slice(cap, cap + 1)[0]}번 이후는 이번 자리에서 쓰지 않습니다.` : '딱 맞습니다.'}`;
+      };
+      inR.addEventListener('input', paint);
+      inE.addEventListener('input', paint);
+      paint();
+      setTimeout(() => { inR.focus(); inR.select(); }, 40);
+
+      const save = (scope) => {
+        const rule = { ranges: inR.value.trim(), exclude: inE.value.trim() };
+        if (!rule.ranges && !rule.exclude) { toast('번호 범위나 제외 번호를 적어 주세요', 'err'); return; }
+        if (scope === 'year') saveSeatNumRuleYear({ ...rule, ym: R.ym });
+        else saveSeatNumRuleMonth(R.ym, rule);
+        R.rule = { ...rule, from: scope === 'year' ? 'year' : 'month' };
+        const res = fillNumbersFromRule(R, false);
+        R.pen = false; R.penN = 0;
+        R.dirty = true;
+        close();
+        touch();
+        afterChange(`번호 규칙을 저장했습니다 — ${ruleText(R.rule)}`);
+        setTimeout(() => {
+          toast(
+            `${scope === 'year' ? '학년도 기본' : `${month}월만`} 번호 규칙으로 저장했습니다 · ${ruleText(R.rule)}`
+            + (res.left ? ` (번호가 ${res.pool}개라 ${res.left}칸은 비워 둠)` : ` — ${res.filled}칸에 번호를 매겼어요`),
+            res.left ? 'err' : 'ok'
+          );
+        }, 60);
+      };
+      el.querySelector('[data-a=cancel]').onclick = () => close();
+      el.querySelector('[data-a=month]').onclick = () => save('month');
+      el.querySelector('[data-a=year]').onclick = () => save('year');
+      el.querySelectorAll('.nr-in').forEach(inp => inp.addEventListener('keydown', ev => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); save('year'); }
+      }));
+    }
+  });
 }
 
 async function setMonth(m) {

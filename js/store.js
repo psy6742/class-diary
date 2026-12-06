@@ -129,10 +129,11 @@ export function ensureSettingsSchema() {
     if (!S.years[y] || typeof S.years[y] !== 'object') S.years[y] = emptyYear(y);
     const d = S.years[y];
     if (Number(d.year) !== Number(y)) d.year = Number(y);
-    ['students', 'events', 'counsel', 'checklists', 'todos', 'infos', 'evals'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
-    ['leave', 'leaveSubject', 'leaveSubjects', 'afterPrograms', 'seats'].forEach(k => {
+    ['students', 'events', 'counsel', 'checklists', 'todos', 'infos', 'evals', 'memos'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+    ['leave', 'leaveSubject', 'leaveSubjects', 'afterPrograms', 'seats', 'seatNumByMonth'].forEach(k => {
       if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
     });
+    if (!Array.isArray(d.memoTabs) || !d.memoTabs.length) d.memoTabs = DEFAULT_MEMO_TABS.map(t => ({ ...t }));
     if (!d.days || typeof d.days !== 'object' || Array.isArray(d.days)) d.days = {};
     if (!Array.isArray(d.checkTabs) || !d.checkTabs.length) d.checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
     d.students.forEach(s => { if (!Array.isArray(s.allergies)) s.allergies = []; });
@@ -149,6 +150,10 @@ export function emptyYear(year) {
     year, students: [], days: {}, events: [], counsel: [], checklists: [], todos: [],
     infos: [], checkTabs: null, evals: [], leave: {}, leaveSubject: {}, leaveSubjects: {}, afterPrograms: {},
     seats: {},                                  // v1.4.2 — 자리배치도 (월별)
+    memoTabs: null,                             // v1.5.2 — 메모 안쪽 탭 (없으면 기본 4개)
+    memos: [],                                  // v1.5.2 — 메모 카드
+    seatNumRule: null,                          // v1.5.2 — 자리 번호 범위·제외 (학년도 기본)
+    seatNumByMonth: {},                         // v1.5.2 — 달마다 임시로 고친 번호 범위·제외
     updatedAt: new Date().toISOString()
   };
 }
@@ -159,6 +164,14 @@ export const DEFAULT_CHECK_TABS = [
   { id: 'tab-diary', name: '일기' },
   { id: 'tab-eval', name: '평가' },
 ];
+/* v1.5.2 — 메모 안쪽 탭 기본값 */
+export const DEFAULT_MEMO_TABS = [
+  { id: 'mt-class', name: '수업 메모' },
+  { id: 'mt-work', name: '업무 메모' },
+  { id: 'mt-meet', name: '회의·연수' },
+  { id: 'mt-me', name: '개인 메모' },
+];
+
 export const ALLERGENS = [
   { code: 1, name: '난류', kw: ['계란', '달걀', '난류'] },
   { code: 2, name: '우유', kw: ['우유', '유제품', '치즈', '버터'] },
@@ -222,6 +235,9 @@ export async function bootStore() {
     if (!Array.isArray(S.years[y].todos)) S.years[y].todos = [];
     if (!Array.isArray(S.years[y].infos)) S.years[y].infos = [];
     if (!Array.isArray(S.years[y].evals)) S.years[y].evals = [];
+    if (!Array.isArray(S.years[y].memos)) S.years[y].memos = [];
+    if (!Array.isArray(S.years[y].memoTabs) || !S.years[y].memoTabs.length) S.years[y].memoTabs = DEFAULT_MEMO_TABS.map(t => ({ ...t }));
+    if (!S.years[y].seatNumByMonth || typeof S.years[y].seatNumByMonth !== 'object') S.years[y].seatNumByMonth = {};
     if (!S.years[y].leave || typeof S.years[y].leave !== 'object') S.years[y].leave = {};
     if (!S.years[y].leaveSubject || typeof S.years[y].leaveSubject !== 'object') S.years[y].leaveSubject = {};
     if (!S.years[y].leaveSubjects || typeof S.years[y].leaveSubjects !== 'object') S.years[y].leaveSubjects = {};
@@ -614,7 +630,8 @@ export async function exportObject() {
   Object.keys(S.years).forEach(y => { years[y] = S.years[y]; });
   return {
     app: 'class-diary', version: 1, exportedAt: new Date().toISOString(),
-    settings: S.settings, years
+    settings: S.settings, years,
+    photos: await allPhotoMaps()      // v1.5.2 — 상담 사진 (학년도별)
   };
 }
 
@@ -640,6 +657,8 @@ export async function importObject(obj, opts = {}) {
   S.settings.years = settings.years.map(Number).sort((a, b) => a - b);
   S.year = opts.year && S.settings.years.includes(Number(opts.year)) ? Number(opts.year) : S.settings.years[S.settings.years.length - 1];
   S.settings.year = S.year;
+  // v1.5.2 — 상담 사진
+  await restorePhotoMaps(obj.photos || (obj.data && obj.data.photos) || null);
   // v1.4.2 — 옛 백업에 school·meal·air 등이 없어도 화면이 깨지지 않게 틀을 맞춘다
   ensureSettingsSchema();
   await db.dbSet('settings', S.settings);
@@ -741,6 +760,121 @@ export function itemsOfTab(tabId) {
   const tabs = checkTabs();
   const first = tabs[0] ? tabs[0].id : null;
   return (Y().checklists || []).filter(c => (c.tabId || first) === tabId);
+}
+
+/* ══════════════════════════════════════════════════════════
+   v1.5.2 — 📝 메모 탭 (안쪽 탭마다 다른 메모장)
+   ══════════════════════════════════════════════════════════ */
+export function memoTabs() {
+  const y = Y();
+  if (!Array.isArray(y.memoTabs) || !y.memoTabs.length) y.memoTabs = DEFAULT_MEMO_TABS.map(t => ({ ...t }));
+  return y.memoTabs;
+}
+export function addMemoTab(name) {
+  const t = { id: uid('mt'), name: String(name || '').trim() || '새 탭' };
+  memoTabs().push(t);
+  return t;
+}
+export function renameMemoTab(id, name) {
+  const t = memoTabs().find(x => x.id === id);
+  if (t) t.name = String(name || '').trim() || t.name;
+  return t;
+}
+export function deleteMemoTab(id) {
+  const y = Y();
+  const left = memoTabs().filter(t => t.id !== id);
+  y.memoTabs = left.length ? left : DEFAULT_MEMO_TABS.map(x => ({ ...x }));
+  y.memos = (y.memos || []).filter(m => m.tabId !== id);
+  return y.memoTabs;
+}
+/** 탭에 속한 메모 — 고정 먼저, 그 다음 최근 것 먼저 */
+export function memosOfTab(tabId) {
+  const tabs = memoTabs();
+  const first = tabs[0] ? tabs[0].id : null;
+  return (Y().memos || [])
+    .filter(m => (m.tabId || first) === tabId)
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
+      || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+}
+
+/* ══════════════════════════════════════════════════════════
+   v1.5.2 — 🪑 자리 번호 범위·제외 번호 (학년도 기본 + 달별 임시)
+   · 한 번 저장하면 그 학년도 전체에 기본값으로 뜨고,
+     그 달만 결석생 등에 맞춰 따로 고칠 수 있다
+   ══════════════════════════════════════════════════════════ */
+export function seatNumRuleOf(ym) {
+  const y = Y();
+  const monthRule = (y.seatNumByMonth || {})[ym];
+  if (monthRule && (monthRule.ranges || monthRule.exclude)) return { ...monthRule, from: 'month' };
+  if (y.seatNumRule && (y.seatNumRule.ranges || y.seatNumRule.exclude)) return { ...y.seatNumRule, from: 'year' };
+  return { ranges: '', exclude: '', from: 'none' };
+}
+/** 학년도 기본으로 저장 — 이 달의 임시 수정은 지운다 */
+export function saveSeatNumRuleYear(rule) {
+  const y = Y();
+  y.seatNumRule = { ranges: String(rule.ranges || ''), exclude: String(rule.exclude || '') };
+  if (y.seatNumByMonth) delete y.seatNumByMonth[rule.ym];
+}
+/** 이번 달만 수정 */
+export function saveSeatNumRuleMonth(ym, rule) {
+  const y = Y();
+  y.seatNumByMonth = y.seatNumByMonth || {};
+  y.seatNumByMonth[ym] = { ranges: String(rule.ranges || ''), exclude: String(rule.exclude || '') };
+}
+export function clearSeatNumRuleMonth(ym) {
+  const y = Y();
+  if (y.seatNumByMonth) delete y.seatNumByMonth[ym];
+}
+
+/* ══════════════════════════════════════════════════════════
+   v1.5.2 — 📷 사진 (상담 첨부)
+   · 사진은 학년도 기록(years/...) 과 따로  'photos:학년도'  칸에 둔다
+     — 상담·일지 기록을 고칠 때마다 사진까지 다시 쓰지 않게
+   · 백업(exportObject)·복원(importObject)에도 함께 실린다
+   ══════════════════════════════════════════════════════════ */
+const photoCache = new Map();          // year → { id: { data, name, w, h, at } }
+
+export async function loadPhotos(year) {
+  const k = Number(year || S.year);
+  if (photoCache.has(k)) return photoCache.get(k);
+  let map = {};
+  try { map = (await db.dbGet('photos:' + k)) || {}; } catch (e) { map = {}; }
+  if (!map || typeof map !== 'object') map = {};
+  photoCache.set(k, map);
+  return map;
+}
+export function photosCached(year) { return photoCache.get(Number(year || S.year)) || null; }
+export async function photoGet(id, year) {
+  const map = await loadPhotos(year);
+  return map[id] || null;
+}
+export async function photoPut(id, obj, year) {
+  const k = Number(year || S.year);
+  const map = await loadPhotos(k);
+  map[id] = obj;
+  try { await db.dbSet('photos:' + k, map); } catch (e) { console.warn('사진을 저장하지 못했습니다', e); }
+  return obj;
+}
+export async function photoDelete(id, year) {
+  const k = Number(year || S.year);
+  const map = await loadPhotos(k);
+  if (!(id in map)) return;
+  delete map[id];
+  try { await db.dbSet('photos:' + k, map); } catch (e) { /* 무시 */ }
+}
+export async function allPhotoMaps() {
+  const out = {};
+  for (const y of (S.settings.years || [])) out[y] = await loadPhotos(y);
+  return out;
+}
+export async function restorePhotoMaps(maps) {
+  photoCache.clear();
+  if (!maps || typeof maps !== 'object') return;
+  for (const y of Object.keys(maps)) {
+    const map = (maps[y] && typeof maps[y] === 'object') ? maps[y] : {};
+    photoCache.set(Number(y), map);
+    try { await db.dbSet('photos:' + Number(y), map); } catch (e) { /* 무시 */ }
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════
