@@ -3,10 +3,10 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.5.3';
+const VERSION = 'class-diary-v1.5.4';
 const ASSETS = [
   './', './index.html', './styles.css', './styles-v14.css', './styles-v142.css',
-  './styles-v144.css', './styles-v144-themes.css', './styles-v15.css', './styles-v152.css', './styles-v153.css', './manifest.json',
+  './styles-v144.css', './styles-v144-themes.css', './styles-v15.css', './styles-v152.css', './styles-v153.css', './styles-v154.css', './manifest.json',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
   './js/pen.js', './js/backup.js', './js/gcal.js', './js/gcal-sample.js', './js/seed.js', './js/runtime.js',
   './js/air.js', './js/meal.js', './js/theme.js', './js/layout.js',
