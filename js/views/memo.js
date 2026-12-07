@@ -83,8 +83,10 @@ function inkSVG(strokes) {
 function noteHTML(m) {
   const strokes = hwOf(m);
   const body = String(m.body || '');
+  /* 손글씨만 있는 메모에는 아무 글자도 넣지 않는다 — 노트에 적힌 그대로만 보이게 */
+  const inside = body ? esc(body) : (strokes.length ? '' : '<span class="mc-note-none">내용 없음</span>');
   return `<div class="mc-note" aria-hidden="true">
-    <div class="mc-note-page"><div class="mc-note-text">${body ? esc(body) : '<span class="mc-note-none">내용 없음</span>'}</div></div>
+    <div class="mc-note-page"><div class="mc-note-text">${inside}</div></div>
     ${strokes.length ? `<svg class="mc-note-ink" viewBox="0 0 ${NOTE_W} ${NOTE_H}" preserveAspectRatio="none" focusable="false">${inkSVG(strokes)}</svg>` : ''}
   </div>`;
 }
