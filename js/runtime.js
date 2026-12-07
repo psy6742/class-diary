@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.5.4';
+export const APP_VERSION = '1.5.5';
 
 export const app = {
   tab: 'today',
@@ -16,7 +16,10 @@ export const app = {
   memoMode: 'pen',           // 오늘 일지 오른쪽 카드: 'pen' 수업 필기 | 'life' 생활 메모
   selPeriod: null,           // 고른 교시 index (-1 = 예전 한 장 메모)
   rosterId: null,
-  counselFilter: 'all',
+  counselFilter: 'all',       // v1.5.5 — all | student | parent | follow
+  counselStudentId: null,     // v1.5.5 — 왼쪽 학생 목록에서 고른 학생
+  counselPage: 0,             // v1.5.5 — 카드 목록 쪽
+  counselPageSize: 10,        // v1.5.5 — 10 / 20 / 50건씩 보기
   counselQuery: '',
   counselId: null,
   checkMissingOnly: false,
