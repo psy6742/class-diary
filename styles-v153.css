@@ -1,0 +1,163 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v153.css — v1.5.3 📝 메모 '한 장의 통합 노트'
+   · 메모 작성·수정 창을 화면에 꽉 차게 (가로 1180 / 세로 820 모두)
+   · 위 textarea + 아래 손글씨판으로 나뉘던 구조를 없애고,
+     줄노트 한 장 위에 textarea(투명)와 캔버스를 겹쳐 놓는다
+     — ⌨️ 글쓰기: 캔버스 pointer-events:none (손글씨는 보인 채로 타이핑)
+     — ✏️ 펜·🧽 지우개: textarea pointer-events:none (노트 전체에 손글씨)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 창: 화면에 꽉 차게 ───────── */
+.modal.memo-full{
+  width:min(96vw,1120px);
+  height:min(92vh,1060px);
+  max-height:calc(100vh - 20px);
+  border-radius:16px;
+}
+.modal.memo-full .modal-hd{
+  padding:10px 12px 10px 14px;
+  border-bottom:1px solid var(--t-ln2);
+  background:var(--t-sf1);
+}
+.modal.memo-full .modal-hd h3{width:100%;margin:0;font-size:13px;letter-spacing:normal}
+.modal.memo-full .modal-hd .mhd-main{flex:1 1 auto;min-width:0}
+.modal.memo-full .modal-hd .x{display:none}
+.modal.memo-full .modal-bd{
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  padding:12px 14px 14px;
+  overflow:hidden;
+}
+
+/* ───────── 윗줄: 제목 · 메모장 탭 · 📌 고정 · 취소/저장 ───────── */
+.mf-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.mf-top .push{margin-left:auto}
+.mf-title{
+  flex:1 1 200px;min-width:130px;height:36px;
+  padding:0 12px;border-radius:10px;
+  border:1px solid var(--t-ln2);background:var(--t-sf0);color:var(--t-tx0);
+  font-size:13.5px;font-weight:700;letter-spacing:-0.01em;
+}
+.mf-title::placeholder{color:var(--t-tx5);font-weight:600}
+.mf-title:focus{outline:none;border-color:var(--t-mint-line);box-shadow:0 0 0 3px var(--t-mint-soft)}
+.mf-tab{
+  height:36px;max-width:170px;padding:0 8px;border-radius:10px;
+  border:1px solid var(--t-ln2);background:var(--t-sf0);color:var(--t-tx1);
+  font-size:12px;font-weight:700;
+}
+.mf-pin{
+  display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 11px;
+  border-radius:10px;border:1px solid var(--t-ln2);background:var(--t-sf2);
+  color:var(--t-tx3);font-size:12px;font-weight:700;flex:0 0 auto;
+}
+.mf-pin span{font-size:11.5px}
+.mf-pin.on{background:var(--amber-soft);border-color:var(--t-amber-line);color:var(--t-amber-tx)}
+.mf-btn{height:36px;padding:0 16px;flex:0 0 auto}
+
+/* ───────── 노트: 도구 한 줄 + 줄노트 한 장 ───────── */
+.mnote{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.mnote-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+.mnote-tools .tool{height:32px;padding:0 10px;font-size:12px}
+.mnote-tools .dots .d{width:18px;height:18px}
+.mnote-hint{font-size:11px;font-weight:700;color:var(--t-tx4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto;text-align:right}
+.mnote-tools .tb-right{flex:1 1 0;min-width:0;overflow:hidden}
+
+.mnote-sheet{
+  position:relative;flex:1 1 auto;min-height:0;
+  border-radius:13px;overflow:hidden;
+  border:1px solid var(--t-ln3);
+  background:var(--t-paper);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 2px rgba(0,0,0,.04);
+}
+/* 줄노트 — 세로 여백선 + 42px 줄 (글자 첫 줄이 줄 위에 앉도록 13px 내림) */
+.mnote-sheet::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(90deg,transparent 0 43px,var(--t-paper-margin) 43px 44px,transparent 44px),
+    repeating-linear-gradient(180deg,transparent 0 41px,var(--t-paper-line) 41px 42px);
+  background-position:0 0,0 13px;
+}
+.mnote-sheet canvas{
+  position:absolute;inset:0;width:100%;height:100%;
+  touch-action:none;cursor:crosshair;
+}
+.mnote-sheet textarea{
+  position:absolute;inset:0;width:100%;height:100%;
+  margin:0;border:0;outline:0;resize:none;background:transparent;
+  color:#28323F;font-family:inherit;font-size:16px;line-height:42px;
+  letter-spacing:0;padding:26px 22px 30px 58px;
+  overflow-y:auto;-webkit-overflow-scrolling:touch;
+}
+.mnote-sheet textarea::placeholder{color:#B3ADA1}
+/* 글쓰기 — 캔버스는 손을 받지 않고(그린 획은 그대로 보인다) 글자만 받는다 */
+.mnote-sheet[data-mode="type"] canvas{pointer-events:none;cursor:default}
+/* 펜·지우개 — 캔버스가 노트 전체에서 손을 받는다 */
+.mnote-sheet[data-mode="pen"] textarea,
+.mnote-sheet[data-mode="eraser"] textarea{pointer-events:none;caret-color:transparent}
+.mnote-sheet[data-mode="pen"] textarea::placeholder,
+.mnote-sheet[data-mode="eraser"] textarea::placeholder{opacity:.45}
+
+/* ───────── 세로 화면(820×1180) ───────── */
+html[data-layout="portrait"] .modal.memo-full .modal-bd{padding:10px 12px 12px}
+html[data-layout="portrait"] .mf-title{flex:1 1 170px;min-width:110px;height:34px;font-size:13.5px;padding:0 10px}
+html[data-layout="portrait"] .mf-tab{flex:0 1 150px;max-width:150px;height:34px}
+html[data-layout="portrait"] .mf-pin{height:34px;padding:0 9px}
+html[data-layout="portrait"] .mf-btn{height:34px;padding:0 14px}
+html[data-layout="portrait"] .mnote-tools .tool{height:30px;padding:0 9px;font-size:11.5px}
+html[data-layout="portrait"] .mnote-hint{display:none}
+html[data-layout="portrait"] .mnote-sheet textarea{font-size:16px;padding:26px 18px 28px 52px}
+
+/* 화면 돌리기(90°/-90°) — body 가 뒤집혀도 창이 화면 밖으로 잘리지 않게 */
+html[data-rot="90"] .modal.memo-full,
+html[data-rot="-90"] .modal.memo-full{
+  width:min(96vh,1120px);
+  height:min(92vw,1060px);
+  max-height:calc(100vw - 20px);
+}
+
+/* 좁은 가로(작은 태블릿)에서도 한 줄 유지 */
+@media (max-height:760px){
+  .modal.memo-full{height:calc(100vh - 20px)}
+  .mnote-tools .tool{height:30px;font-size:11.5px}
+}
+
+/* ══════════════════════════════════════════════════════════════
+   📝 메모 카드 — 미니 노트 (v1.5.3)
+   카드 안에 통합 노트 한 장(1088×623)과 같은 비율의 종이를 두고,
+   타이핑한 글과 손글씨 획을 편집 창과 같은 좌표에 그린 뒤
+   카드 너비에 맞춰 통째로 축소한다(JS 가 .mc-note-page 의 scale 을 맞춘다).
+   ══════════════════════════════════════════════════════════════ */
+.mc .mc-note{
+  position:relative;width:100%;aspect-ratio:1088 / 623;
+  margin-top:6px;border-radius:9px;overflow:hidden;
+  border:1px solid #E7D6B6;background:#FFFDF7;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(120,90,50,.05);
+  transition:border-color .12s,box-shadow .12s;
+}
+.mc:hover .mc-note{border-color:#DCC49A;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 2px 6px -3px rgba(120,90,50,.35)}
+.mc.pinned .mc-note{border-color:#E7CB8C}
+
+/* 종이 한 장 — 편집 창 줄노트와 같은 여백선·42px 줄 */
+.mc-note-page{position:absolute;left:0;top:0;width:1088px;height:623px;transform-origin:0 0;transform:scale(.28)}
+.mc-note-page::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(90deg,transparent 0 43px,var(--t-paper-margin) 43px 44px,transparent 44px),
+    repeating-linear-gradient(180deg,transparent 0 41px,var(--t-paper-line) 41px 42px);
+  background-position:0 0,0 13px;
+}
+/* 타이핑한 글 — 편집 창 textarea 와 같은 글꼴 크기·줄 높이·여백이라 줄 위치가 같다 */
+.mc-note-text{
+  position:absolute;inset:0;overflow:hidden;
+  padding:26px 22px 30px 58px;
+  color:#28323F;font-family:inherit;font-size:13px;line-height:42px;letter-spacing:0;
+  white-space:pre-wrap;overflow-wrap:break-word;word-break:break-word;
+}
+.mc-note-none{color:#B3ADA1}
+/* 손글씨 획 — 같은 0~1 비율 좌표를 그대로 옮긴 SVG */
+.mc-note-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+
+/* 카드 — 미니 노트가 주인공이 되도록 위아래를 살짝 조인다 */
+.mc{padding-bottom:6px}
+.mc-ft{margin-top:6px}
