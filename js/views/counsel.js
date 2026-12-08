@@ -1,11 +1,15 @@
 /* ══════════════════════════════════════════════════════════════
-   views/counsel.js — ⑤ 상담기록 (v1.5.5)
+   views/counsel.js — ⑤ 상담기록 (v1.5.6)
    · 위: 🔍 검색 + 전체 / 👦 학생 / 👨‍👩‍👧 학부모 / 📌 후속필요 칩 + [+ 새 상담]
    · 📌 후속 확인 필요 배너 — 미완료 후속 할 일을 위에 모아 [✓ 완료 처리]
    · 왼쪽: 학생 목록(번호·이름·건수), 오른쪽: 상담 카드 목록 (10건씩 보기)
    · 카드: 대상·형태·주제·날짜·고정 / 경위·학생 의견·지도 내용·추후 계획 / #이름 · 📌 고정 · ✓ 완료
    · 작성 창: 학생 · 대상 · 형태(대면/전화/문자) · 주제(생활/교우/학업/가정) · 일시
              + 📋 상담 양식(4칸) ↔ 📝 자유 노트(v1.5.4 통합 줄노트)
+   · v1.5.6 — 새 상담 작성 때 `＋ 학생 추가` 로 여러 학생을 한 번에:
+             고른 학생은 학생 칸에 칩으로 쌓이고, 저장하면 학생마다 같은
+             내용(대상·형태·주제·일시·사진·후속 할 일·손글씨)의 기록이 각각 생긴다.
+             사진은 학생마다 따로 복사해 두어 한 기록을 지워도 다른 기록이 멀쩡하다.
    · '엑셀 통계' 는 넣지 않는다 (서연 님 요청 — 통계 기능 빼기)
    · v1.5.5 이전 기록의 주제값(면담·생활습관·교우관계·학습·기타)은 그대로 보여 준다
    ══════════════════════════════════════════════════════════════ */
@@ -688,6 +692,8 @@ export function openCounselForm(rec, preset = {}) {
   };
   const hasFields = !!fieldsOf(c);
   let mode = hasFields ? 'fields' : (isNew ? 'fields' : 'note');
+  /* v1.5.6 — 새 상담에서 함께 기록할 학생들 (첫 번째가 기본 학생) */
+  const picked = [c.studentId || (list[0] && list[0].id) || ''].filter(Boolean);
   let pad = null;
   let saved = false;
   const addedIds = new Set();          // 새로 붙인 사진 — 저장하지 않고 닫으면 지운다
@@ -697,10 +703,11 @@ export function openCounselForm(rec, preset = {}) {
     title: isNew ? '새 상담 기록' : '상담 기록 수정',
     size: 'consult-full',
     titleHtml: `<div class="cf-top">
-      <span class="cf-field"><label class="cf-lb" for="c-student">학생</label>
-        <select id="c-student" class="cf-sel">
-          ${list.map(s => `<option value="${s.id}" ${s.id === c.studentId ? 'selected' : ''}>${s.num}. ${esc(s.name)}</option>`).join('') || '<option value="">학생 없음</option>'}
-        </select></span>
+      <span class="cf-field cf-stuf"><span class="cf-lb" id="cStuLb">학생</span>
+        <div class="cf-stu-box" id="cStuBox" role="group" aria-labelledby="cStuLb">
+          <div class="cf-stu-chips" id="cStuChips"></div>
+          ${isNew ? '<button type="button" class="cf-stu-add" id="cStuAdd" title="같은 상담 내용을 여러 학생에게 한 번에 남기기">＋ 학생 추가</button>' : ''}
+        </div></span>
       <span class="cf-field"><label class="cf-lb" for="c-target">대상</label>
         <select id="c-target" class="cf-sel cf-target">
           ${Object.keys(COUNSEL_TARGETS).map(k => `<option value="${k}" ${targetOf(c) === k ? 'selected' : ''}>${COUNSEL_TARGETS[k].icon} ${COUNSEL_TARGETS[k].ko}</option>`).join('')}
@@ -718,6 +725,14 @@ export function openCounselForm(rec, preset = {}) {
       <span class="push"></span>
       <button type="button" class="btn sm soft cf-photo" id="cPhotoAdd" title="사진 붙이기"><span>📷 사진 첨부</span><b class="pn" id="cPhotoN" hidden>0</b></button>
       <input type="file" id="cPhotoFile" accept="image/*" multiple hidden>
+      ${isNew ? `<div class="cf-stu-pick" id="cStuPick" hidden>
+        <span class="hd">👦 학생 고르기</span>
+        <span class="hint">같은 상담을 여러 학생에게 — 이름을 눌러 넣고 빼세요</span>
+        <span class="push"></span>
+        <b class="n" id="cStuPickN">1명</b>
+        <button type="button" class="btn sm soft" id="cStuPickDone">완료</button>
+        <div class="list" id="cStuPickList"></div>
+      </div>` : ''}
     </div>
     <div class="cf-photos" id="cPhotoList"></div>`,
     body: `
@@ -778,6 +793,58 @@ export function openCounselForm(rec, preset = {}) {
         fields: '경위·의견·지도·계획을 나눠 적으면 카드에 항목별로 보여요',
         note: '⌨️ 글쓰기로 타이핑, ✏️ 펜으로 손글씨 — 한 노트에 함께',
       };
+
+      /* ── 👦 학생 칸 · ＋ 학생 추가 (v1.5.6) ── */
+      const chipsBox = el.querySelector('#cStuChips');
+      const pickBox = el.querySelector('#cStuPick');
+      const pickList = el.querySelector('#cStuPickList');
+      const pickN = el.querySelector('#cStuPickN');
+      const addBtn = el.querySelector('#cStuAdd');
+
+      const drawStu = () => {
+        chipsBox.innerHTML = picked.map(id => {
+          const s = studentById(id);
+          const no = s ? `<span class="no">${s.num}</span>` : '';
+          const nm = s ? esc(s.name) : '(지운 학생)';
+          const x = (isNew && picked.length > 1)
+            ? `<button type="button" class="cx" data-rm="${id}" title="이 학생 빼기" aria-label="${nm} 빼기">✕</button>` : '';
+          return `<span class="cf-stu-chip">${no}<span class="nm">${nm}</span>${x}</span>`;
+        }).join('') || '<span class="cf-stu-none">학생이 없습니다</span>';
+        chipsBox.querySelectorAll('[data-rm]').forEach(b => b.onclick = ev => { ev.stopPropagation(); dropStu(b.dataset.rm); });
+        if (pickN) pickN.textContent = `${picked.length}명`;
+      };
+
+      const dropStu = id => {
+        if (picked.length <= 1) { toast('학생은 한 명 이상 골라 주세요', 'err'); return; }
+        const i = picked.indexOf(id);
+        if (i >= 0) picked.splice(i, 1);
+        drawStu(); drawPick();
+      };
+
+      const drawPick = () => {
+        if (!pickList) return;
+        pickList.innerHTML = list.map(s => {
+          const on = picked.includes(s.id);
+          return `<button type="button" class="cf-stu-opt${on ? ' on' : ''}" data-pick="${s.id}" aria-pressed="${on ? 'true' : 'false'}">
+            <span class="no">${s.num}</span><span class="nm">${esc(s.name)}</span><b class="ck">${on ? '✓' : ''}</b></button>`;
+        }).join('');
+        pickList.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+          const id = b.dataset.pick;
+          if (picked.includes(id)) { dropStu(id); return; }
+          picked.push(id);
+          drawStu(); drawPick();
+        });
+      };
+      drawStu();
+      if (addBtn) {
+        addBtn.onclick = () => {
+          const openNow = pickBox.hidden;
+          pickBox.hidden = !openNow;
+          addBtn.classList.toggle('on', openNow);
+          if (openNow) { drawPick(); pickList.scrollTop = 0; }
+        };
+        el.querySelector('#cStuPickDone').onclick = () => { pickBox.hidden = true; addBtn.classList.remove('on'); };
+      }
 
       /* ── 손글씨 판 — 자유 노트를 처음 열 때 만든다 (숨은 채로 만들면 크기를 못 잡는다) ── */
       let penMode = 'type';
@@ -967,11 +1034,29 @@ export function openCounselForm(rec, preset = {}) {
         drawPhotos();
       });
 
+      /* ── 📷 사진을 학생마다 따로 복사 (여러 학생 저장 때) ── */
+      const copyPhotos = async src => {
+        const pmap = await loadPhotos(S.year);
+        const out = [];
+        for (const p of src) {
+          const got = pmap[p.id] || (imgCache[p.id] ? { data: imgCache[p.id], name: p.name, at: p.at } : null);
+          if (!got || !got.data) continue;      // 사진 자료를 못 찾으면 그 학생은 글만 남긴다
+          const obj = Object.assign({}, got);
+          delete obj.id;
+          const nid = uid('ph');
+          await photoPut(nid, obj, S.year);
+          out.push({ id: nid, name: p.name || got.name || '사진', at: p.at || got.at || '' });
+        }
+        return out;
+      };
+
       /* ── 저장 ── */
       el.querySelector('[data-a=cancel]').onclick = () => close();
-      el.querySelector('[data-a=save]').onclick = () => {
-        const studentId = el.querySelector('#c-student').value;
-        if (!studentId) { toast('학생을 먼저 등록해 주세요', 'err'); return; }
+      el.querySelector('[data-a=save]').onclick = async () => {
+        const saveBtn = el.querySelector('[data-a=save]');
+        if (saveBtn.dataset.busy === '1') return;
+        const ids = picked.filter(Boolean);
+        if (!ids.length) { toast('학생을 먼저 등록해 주세요', 'err'); return; }
         const date = el.querySelector('#c-date').value || (todayISO() + 'T' + nowHHMM());
         const target = el.querySelector('#c-target').value;
         const form = el.querySelector('#c-form').value || null;
@@ -1000,29 +1085,64 @@ export function openCounselForm(rec, preset = {}) {
           }
         }
         const strokes = pad ? pad.getStrokes() : hwOf(c);
+        const clone = o => JSON.parse(JSON.stringify(o));
+
+        /* 학생마다 따로 쓰는 한 벌 — 손글씨·후속 할 일·사진이 서로 엮이지 않게 복사한다 */
+        const payloadOf = (studentId, ph) => ({
+          studentId, date, target, form, topic, pinned,
+          fields: fields ? clone(fields) : null,
+          summary, memoText: summary,
+          followups: clone(followups),
+          strokes: clone(strokes),
+          photos: ph,
+          type: target === 'parent' ? 'parent' : (topic === 'habit' ? 'behavior' : 'student'),
+        });
 
         const y = Y();
-        const payload = {
-          studentId, date, target, form, topic, pinned, fields, summary, memoText: summary,
-          followups, strokes, photos,
-          type: target === 'parent' ? 'parent' : (topic === 'habit' ? 'behavior' : 'student'),
-        };
-        if (isNew) {
-          const nr = Object.assign({ id: uid('cs'), done: false, createdAt: new Date().toISOString() }, payload);
-          y.counsel.push(nr);
-          app.counselId = nr.id;
-          app.counselFilter = 'all';
-          app.counselStudentId = null;
-          app.counselQuery = '';
-        } else {
+
+        if (!isNew) {
           removed.forEach(id => photoDelete(id, S.year));
-          Object.assign(rec, payload);
+          Object.assign(rec, payloadOf(ids[0] || rec.studentId, photos));
           app.counselId = rec.id;
+          saved = true;
+          close();
+          touch();
+          toast('상담 기록을 고쳤습니다', 'ok');
+          return;
         }
+
+        /* 새 기록 — 고른 학생 수만큼 기록을 만든다 (첫 학생은 지금 붙인 사진 그대로) */
+        saveBtn.dataset.busy = '1';
+        saveBtn.disabled = true;
+        const made = [];
+        try {
+          for (let i = 0; i < ids.length; i++) {
+            let ph;
+            if (!photos.length) ph = [];
+            else if (i === 0) ph = clone(photos);
+            else ph = await copyPhotos(photos);
+            const nr = Object.assign({ id: uid('cs'), done: false, createdAt: new Date().toISOString() }, payloadOf(ids[i], ph));
+            y.counsel.push(nr);
+            made.push(nr.id);
+          }
+        } catch (err) {
+          toast(err.message || '상담 기록을 저장하지 못했습니다', 'err');
+        } finally {
+          saveBtn.dataset.busy = '0';
+          saveBtn.disabled = false;
+        }
+        if (!made.length) return;
+        app.counselId = made[0];
+        app.counselFilter = 'all';
+        app.counselStudentId = null;
+        app.counselQuery = '';
+        app.counselPage = 0;
         saved = true;
         close();
         touch();
-        toast(isNew ? '상담 기록을 저장했습니다' : '상담 기록을 고쳤습니다', 'ok');
+        toast(made.length > 1
+          ? `${made.length}명에게 상담 기록을 저장했습니다`
+          : '상담 기록을 저장했습니다', 'ok');
       };
 
       if (mode === 'note') setPenMode('type');
