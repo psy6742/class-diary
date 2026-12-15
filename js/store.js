@@ -635,6 +635,20 @@ export async function exportObject() {
   };
 }
 
+/* v1.6.0 — 화면을 떠나는 순간(pagehide·앱 전환)처럼 기다릴 수 없을 때 쓰는 '지금 메모리 그대로' 내보내기
+   · exportObject() 와 같은 모양이지만 IndexedDB 를 다시 읽지 않는다(이미 메모리에 올라온 학년도·사진).
+   · 아직 화면에 없는(메모리에 없는) 학년도 사진은 빈 칸으로 둔다 — 사진은 불러올 때 캐시에 올라온다. */
+export function exportObjectNow() {
+  const years = {};
+  Object.keys(S.years).forEach(y => { years[y] = S.years[y]; });
+  const photos = {};
+  (S.settings.years || []).forEach(y => { const m = photosCached(y); if (m) photos[y] = m; });
+  return {
+    app: 'class-diary', version: 1, exportedAt: new Date().toISOString(),
+    settings: S.settings, years, photos,
+  };
+}
+
 export async function importObject(obj, opts = {}) {
   if (!obj || typeof obj !== 'object') throw new Error('파일 형식이 올바르지 않습니다.');
   const years = obj.years || (obj.data && obj.data.years) || null;
@@ -844,6 +858,10 @@ export async function loadPhotos(year) {
   return map;
 }
 export function photosCached(year) { return photoCache.get(Number(year || S.year)) || null; }
+/** 모든 학년도 사진이 이미 메모리에 올라와 있는가 — 화면을 떠나기 전 바로 내보낼 수 있는지 판단 */
+export function photosAllCached() {
+  return (S.settings.years || []).every(y => photoCache.has(Number(y)));
+}
 export async function photoGet(id, year) {
   const map = await loadPhotos(year);
   return map[id] || null;

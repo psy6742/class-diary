@@ -21,6 +21,7 @@ import { renderLeave } from './views/leave.js';
 import { renderEvaluation } from './views/evaluation.js';
 import { openSettings } from './views/settings.js';
 import * as backup from './backup.js';
+import * as gdrive from './gdrive.js';
 import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
 import { applySavedTheme } from './theme.js';
@@ -110,7 +111,7 @@ async function boot() {
       renderBody();
       renderHeader();
     }
-    if (detail.backup !== false) backup.scheduleBackup();
+    if (detail.backup !== false) { backup.scheduleBackup(); gdrive.markDirty(); }   // v1.6.0 — 드라이브 백업도 같은 신호로
   });
 
   wireHeader();
@@ -128,11 +129,22 @@ async function boot() {
     toast(upgraded ? '클라우드의 옛 예시를 학생 20명(1~20번)으로 다시 채웠습니다' : '다른 기기의 기록을 받아 반영했습니다', 'ok');
   });
   backup.startSync();
+  /* v1.6.0 — ☁️ 구글 드라이브 날짜별 백업 (설정·백업 코드는 이 기기 localStorage 에만 둔다) */
+  gdrive.init({
+    onApplied: async () => {
+      await afterImportFixup();          // 테마·배치·설정 틀 맞추기
+      if (!RENDERERS[app.tab]) app.tab = 'today';
+      renderHeader(); renderBody();
+    },
+  });
+  gdrive.checkBoot().then(r => {
+    if (r && r.applied) toast('☁️ 구글 드라이브의 최신 백업을 받아 반영했습니다', 'ok');
+  }).catch(() => { });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) store.flushNow();   // 앱이 가려지기 전에 적어 둔 것은 바로 저장
+    if (document.hidden) { store.flushNow(); gdrive.onHidden(); }   // 앱이 가려지기 전에 적어 둔 것은 바로 저장·올림
     else backup.onVisible();
   });
-  window.addEventListener('pagehide', () => store.flushNow());
+  window.addEventListener('pagehide', () => { store.flushNow(); gdrive.onHidden(); });
   window.addEventListener('beforeunload', () => store.flushNow());
 
   // 첫 화면
@@ -155,7 +167,7 @@ async function boot() {
     }
   });
 
-  window.__classDiary = { S, app, store, backup };
+  window.__classDiary = { S, app, store, backup, gdrive };
 }
 
 /* ───────── 머리말 ───────── */

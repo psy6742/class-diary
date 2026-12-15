@@ -1,0 +1,72 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v160.css — ☁️ 구글 드라이브 날짜별 백업 (v1.6.0)
+   · 설정 '기타 설정' 카드의 지금 상태·결과 줄
+   · 드라이브에 더 새 백업이 있을 때 띄우는 안내 띠(#gdBar)
+   · '드라이브 백업 골라서 복원' 목록
+   색은 테마 토큰(--t-*)만 쓴다 — 밤 테마에서도 그대로 보이게.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 설정 카드: 지금 상태 ───────── */
+.gdstate{
+  border:1px solid var(--t-ln3);border-radius:10px;background:var(--t-sf2);
+  padding:9px 11px;font-size:12px;font-weight:600;color:var(--t-tx2);line-height:1.45;
+  min-height:36px;display:flex;align-items:center;
+}
+
+/* ───────── 더 새 백업 안내 띠 ───────── */
+.gdbar{
+  position:fixed;right:16px;
+  top:calc(78px + env(safe-area-inset-top));
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end;
+  width:max-content;max-width:min(520px,calc(100vw - 24px));
+  background:var(--t-sf0);border:1px solid var(--mint-line);border-radius:14px;
+  padding:10px 12px;box-shadow:0 16px 36px -20px rgba(var(--t-shadow-rgb),.55);
+  z-index:260;font-size:12px;color:var(--t-tx1);text-align:left;
+}
+.gdbar.hidden{display:none}
+.gdbar .gdtx{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px;line-height:1.4}
+.gdbar .gdtx b{font-weight:700;color:var(--t-tx0)}
+.gdbar .gdsub{font-size:10.5px;font-weight:600;color:var(--t-tx4)}
+.gdbar .btn{flex:0 0 auto}
+html[data-layout="portrait"] .gdbar{top:calc(112px + env(safe-area-inset-top));right:10px;max-width:calc(100vw - 20px)}
+@media (max-width:720px){
+  .gdbar{right:8px;left:8px;width:auto;max-width:none}
+}
+
+/* ───────── 날짜 골라 복원 목록 ───────── */
+.gdlist{
+  display:flex;flex-direction:column;gap:6px;padding-right:2px;
+  max-height:min(54vh,400px);overflow:auto;overscroll-behavior:contain;
+}
+.gdrow{
+  display:grid;grid-template-columns:88px 96px minmax(0,1fr) auto;align-items:center;gap:10px;
+  width:100%;text-align:left;padding:9px 11px;border:1px solid var(--t-ln3);border-radius:11px;
+  background:var(--t-sf1);color:var(--t-tx1);font-size:12px;font-weight:600;cursor:pointer;
+}
+.gdrow:hover{border-color:var(--mint-line);background:var(--t-sf0);box-shadow:0 8px 18px -14px rgba(var(--t-shadow-rgb),.5)}
+.gdrow:disabled{opacity:.55;cursor:default}
+.gdrow .gddate{font-weight:700;letter-spacing:.01em;color:var(--t-tx0)}
+.gdrow .gdkind{
+  justify-self:start;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;
+  color:var(--t-mint-tx);background:var(--mint-soft);border:1px solid var(--mint-line);
+}
+.gdrow .gdkind.safety{color:var(--t-coral-tx);background:var(--t-coral-soft);border-color:var(--t-coral-line)}
+.gdrow .gdkind.catalog{color:var(--t-blue-tx);background:var(--t-blue-soft);border-color:var(--t-blue-line)}
+.gdrow .gdname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t-tx2);font-weight:600}
+.gdrow .gdmeta{font-size:10.5px;font-weight:600;color:var(--t-tx4);white-space:nowrap}
+
+html[data-layout="portrait"] .gdrow{
+  grid-template-columns:1fr auto;grid-template-areas:"date kind" "name meta";row-gap:5px;column-gap:8px;
+}
+html[data-layout="portrait"] .gdrow .gddate{grid-area:date}
+html[data-layout="portrait"] .gdrow .gdkind{grid-area:kind;justify-self:end}
+html[data-layout="portrait"] .gdrow .gdname{grid-area:name}
+html[data-layout="portrait"] .gdrow .gdmeta{grid-area:meta;justify-self:end}
+
+@media (max-width:720px){
+  .gdrow{grid-template-columns:1fr auto;grid-template-areas:"date kind" "name meta";row-gap:5px;column-gap:8px}
+  .gdrow .gddate{grid-area:date}
+  .gdrow .gdkind{grid-area:kind;justify-self:end}
+  .gdrow .gdname{grid-area:name}
+  .gdrow .gdmeta{grid-area:meta;justify-self:end}
+}

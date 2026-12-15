@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="학급일지">
 <meta name="theme-color" content="#FAF6EF">
 <meta name="format-detection" content="telephone=no">
-<meta name="app-version" content="1.5.6">
+<meta name="app-version" content="1.6.0">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="styles-v154.css">
 <link rel="stylesheet" href="styles-v155.css">
 <link rel="stylesheet" href="styles-v156.css">
+<link rel="stylesheet" href="styles-v160.css">
 <script>/* v1.5.2 — 첫 그림 전에 저장된 화면 테마·화면 돌리기 적용 */
 (function () {
   var d = document.documentElement;
@@ -72,6 +73,13 @@
 </header>
 
 <main id="view" tabindex="-1"></main>
+
+<!-- v1.6.0 — ☁️ 구글 드라이브에 더 새 백업이 있는데 지금은 받지 못할 때(입력 중·창 떠 있음) 띄우는 안내 -->
+<div id="gdBar" class="gdbar hidden" role="status" aria-live="polite">
+  <span class="gdtx"></span>
+  <button class="btn sm primary" id="gdBarPull" type="button">최신 백업 받아오기</button>
+  <button class="btn sm soft" id="gdBarLater" type="button">나중에</button>
+</div>
 
 <div id="modalRoot"></div>
 <div id="toastRoot" aria-live="polite"></div>

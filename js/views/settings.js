@@ -14,6 +14,7 @@ import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
 import { openModal, toast, confirmDlg, promptDlg } from '../ui.js';
 import * as db from '../db.js';
 import * as backup from '../backup.js';
+import * as gdrive from '../gdrive.js';
 import { isConfigured as calConfigured, listDay } from '../gcal.js';
 import { clearSample, isSampleMode, seedSample } from '../seed.js';
 import { searchSchool, loadMonth, schoolConfigured } from '../meal.js';
@@ -513,6 +514,7 @@ function airBlock() {
 /* ───────── ⑤ 기타 설정 — 구글 캘린더 · 클라우드 백업 · 데이터 · 학년도 마감 ───────── */
 function etcSection() {
   const b = S.settings.backup || {};
+  const gd = gdrive.cfg();
   return `<div class="section" id="sec-etc">
     <h4>🧰 기타 설정 <span class="sub">캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
 
@@ -542,6 +544,35 @@ function etcSection() {
         <button class="btn sm soft" id="doRestore">클라우드에서 불러오기</button>
         <span class="small" id="backupMsg">${esc(backup.statusText())}</span>
       </div>
+    </div>
+
+    <div class="setblock" id="sec-gdrive">
+      <div class="themehd"><b>☁️ 구글 드라이브 날짜별 백업</b><span class="themehint">덮어쓰기 잠금 · 날짜 골라 복원</span></div>
+      <div class="frow">
+        <div class="field"><label>웹 앱 URL</label><input type="url" data-gd="url" value="${esc(gd.url || '')}" placeholder="https://script.google.com/macros/s/…/exec">
+          <div class="hint">통합 백업 Apps Script 를 배포한 주소(끝이 <code>/exec</code>).</div></div>
+        <div class="field"><label>백업 코드</label><input type="text" data-gd="code" value="${esc(gd.code || '')}" placeholder="스크립트의 BACKUP_CODE" autocomplete="off">
+          <div class="hint">이 기기에만 저장되고, 백업 내용에는 실리지 않습니다.</div></div>
+      </div>
+      <div class="frow">
+        <div class="field"><label>자동 백업 주기</label>
+          <select data-gd="interval">
+            <option value="10" ${Number(gd.interval) === 10 ? 'selected' : ''}>10분마다</option>
+            <option value="30" ${Number(gd.interval) === 30 ? 'selected' : ''}>30분마다</option>
+            <option value="60" ${Number(gd.interval) === 60 ? 'selected' : ''}>1시간마다 (기본)</option>
+            <option value="0" ${Number(gd.interval) === 0 ? 'selected' : ''}>끄기 (직접 올리기만)</option>
+          </select>
+          <div class="hint">고친 내용이 있을 때만 올립니다. 창을 닫거나 다른 앱으로 바꿀 때도 한 번 더 올립니다.</div></div>
+        <div class="field"><label>지금 상태</label>
+          <div class="gdstate" id="gdMsg">${esc(gdrive.statusText())}</div></div>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn sm soft" id="gdHealth">연결 확인</button>
+        <button class="btn sm primary" id="gdSave">지금 드라이브 백업</button>
+        <button class="btn sm soft" id="gdRestore">☁️ 드라이브 백업 골라서 복원</button>
+        <span class="small" id="gdResult"></span>
+      </div>
+      <div class="hint" style="margin-top:7px">드라이브 <b>피클_앱_백업/학급일지</b> 폴더에 <code>class-diary-backup-YYYY-MM-DD.json</code> 으로 날짜별로 쌓입니다. 다른 기기에 더 새 백업이 있으면 이 기기 기록으로 덮어쓰지 않고 멈춥니다.</div>
     </div>
 
     <div class="setblock">
@@ -847,6 +878,69 @@ function wireSettings(el, close) {
       toast('클라우드에서 불러왔습니다', 'ok');
     } catch (e) { msg.textContent = e.message; toast(e.message, 'err'); }
   };
+
+  /* ═══ v1.6.0 — ☁️ 구글 드라이브 날짜별 백업 ═══ */
+  el.querySelectorAll('[data-gd]').forEach(inp => {
+    const k = inp.dataset.gd;
+    const commit = (restart) => {
+      const v = k === 'interval' ? Number(inp.value) : inp.value.trim();
+      gdrive.setCfg({ [k]: v });
+      const msg = el.querySelector('#gdMsg');
+      if (msg) msg.textContent = gdrive.statusText();
+      if (restart) gdrive.startAuto();
+    };
+    inp.addEventListener('input', () => commit(false));
+    inp.addEventListener('change', () => commit(true));
+  });
+  const gdMsg = () => el.querySelector('#gdMsg');
+  const gdRes = () => el.querySelector('#gdResult');
+  const gdHealth = el.querySelector('#gdHealth');
+  if (gdHealth) gdHealth.onclick = async () => {
+    const res = gdRes();
+    if (!gdrive.isConfigured()) { toast('웹 앱 URL 과 백업 코드를 먼저 넣어 주세요', 'err'); return; }
+    gdHealth.disabled = true;
+    if (res) { res.textContent = '확인 중…'; res.style.color = 'var(--t-tx4)'; }
+    try {
+      const d = await gdrive.health();
+      const apps = Array.isArray(d.apps) ? d.apps : [];
+      const ok = apps.includes('class-diary');
+      if (res) {
+        res.textContent = ok
+          ? `연결됨 · 폴더 ${d.folderName || '피클_앱_백업'}/학급일지`
+          : '연결은 되었지만 학급일지를 모릅니다 — 통합 스크립트를 새로 배포해 주세요';
+        res.style.color = ok ? 'var(--t-mint-tx)' : 'var(--t-coral-tx)';
+      }
+      toast(ok ? '구글 드라이브 백업에 연결되었습니다' : '스크립트를 확인해 주세요', ok ? 'ok' : 'err');
+    } catch (e) {
+      if (res) { res.textContent = e.message; res.style.color = 'var(--t-coral-tx)'; }
+      toast(e.message, 'err');
+    } finally {
+      gdHealth.disabled = false;
+      if (gdMsg()) gdMsg().textContent = gdrive.statusText();
+    }
+  };
+  const gdSave = el.querySelector('#gdSave');
+  if (gdSave) gdSave.onclick = async () => {
+    const res = gdRes();
+    gdSave.disabled = true;
+    if (res) { res.textContent = '올리는 중…'; res.style.color = 'var(--t-tx4)'; }
+    try {
+      const r = await gdrive.saveNow({ kind: 'daily', manual: true });
+      if (res) {
+        if (r && r.ok) { res.textContent = `백업 완료 · ${r.fileName || ''}${r.rev ? ' · rev ' + r.rev : ''}`; res.style.color = 'var(--t-mint-tx)'; }
+        else if (r && r.conflict) { res.textContent = '덮어쓰기를 막았습니다 — 드라이브 최신본을 받아오세요'; res.style.color = 'var(--t-coral-tx)'; }
+      }
+      if (r && r.ok) toast('구글 드라이브에 백업했습니다', 'ok');
+    } catch (e) {
+      if (res) { res.textContent = e.message; res.style.color = 'var(--t-coral-tx)'; }
+      toast(e.message, 'err');
+    } finally {
+      gdSave.disabled = false;
+      if (gdMsg()) gdMsg().textContent = gdrive.statusText();
+    }
+  };
+  const gdRestore = el.querySelector('#gdRestore');
+  if (gdRestore) gdRestore.onclick = () => gdrive.openRestoreModal();
 
   el.querySelector('#doExport').onclick = async () => {
     const obj = await exportObject();
