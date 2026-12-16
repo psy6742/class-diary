@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.1';
 
 export const app = {
   tab: 'today',
@@ -26,6 +26,11 @@ export const app = {
   checkTabId: null,          // 체크리스트 내부 탭
   memoTabId: null,           // v1.5.2 메모 내부 탭
   memoQuery: '',
+  /* v1.6.1 — 업무 탭 */
+  workDate: todayISO(),      // 업무 달력에서 고른 날
+  workYM: todayISO().slice(0, 7),   // 업무 달력에서 보고 있는 달
+  workFilter: 'all',         // all | day | todo
+  workQuery: '',             // 업무 메모 제목·내용 검색
   searchQuery: '',
   mealYM: todayISO().slice(0, 7),  // 급식에서 보고 있는 달 (기본은 이번 달)
   mealView: 'cal',                 // 급식 보기: 'cal' 달력형 | 'list' 리스트형
@@ -45,7 +50,7 @@ export const app = {
   go() { },
 };
 
-/* 상단 탭 9개 (v1.5.2 — 상담과 정보 사이에 메모) — 하교·급식은 오늘 일지 안에서 들어가는 페이지 */
+/* 상단 탭 10개 (v1.6.1 — 상담과 메모 사이에 업무) — 하교·급식은 오늘 일지 안에서 들어가는 페이지 */
 export const TABS = [
   { id: 'today', label: '오늘 일지' },
   { id: 'weekmonth', label: '주간·월간' },
@@ -54,6 +59,7 @@ export const TABS = [
   { id: 'evaluation', label: '평가' },
   { id: 'students', label: '학생정보' },
   { id: 'counsel', label: '상담' },
+  { id: 'work', label: '업무' },
   { id: 'memo', label: '메모' },
   { id: 'info', label: '정보' },
 ];

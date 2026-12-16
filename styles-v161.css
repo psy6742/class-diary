@@ -1,0 +1,357 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v161.css — v1.6.1 🗂️ 업무 탭 + 화면 가득 업무 메모 노트
+   · 왼쪽: 주말 포함 업무 달력 + 고른 날의 구글 `업무` 일정·업무 메모
+   · 오른쪽: 업무 보드 (한 줄 요약 · 필터 칩 · 제목 검색 · 2열 카드 · 새 메모 막대)
+   · 820×1180 세로(화면 돌리기 90°/-90° 포함): 보드에 카드 4개(2×2)가 넉넉히 보이고,
+     4개를 넘으면 보드 안에서만 스크롤한다 (바깥 스크롤 0)
+   색은 테마 토큰(--t-*)만 쓴다 — 밤 테마에서도 그대로 보이게.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 화면 틀: 왼쪽(달력·그날) / 오른쪽(보드) ───────── */
+html[data-layout] body.v14 main > .viewroot > .view.workview{
+  display:grid;gap:9px;min-height:0;min-width:0;
+}
+html[data-layout="landscape"] body.v14 .view.workview{
+  grid-template-columns:minmax(0,42fr) minmax(0,58fr);
+  grid-template-rows:330px minmax(0,1fr);
+  grid-template-areas:"cal board" "day board";
+}
+html[data-layout="portrait"] body.v14 .view.workview{
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:330px auto minmax(0,1fr);
+  grid-template-areas:"cal" "day" "board";
+}
+.workview .wcalcard{grid-area:cal;min-height:0}
+.workview .wdaycard{grid-area:day;min-height:0}
+.workview .wboardcard{grid-area:board;min-height:0}
+.workview .wcalcard > .card-bd{overflow:hidden;gap:6px;padding-bottom:8px}
+
+/* ───────── 작은 부품 ───────── */
+.workview .gdot{
+  display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;
+  color:var(--t-mint-tx);background:var(--mint-soft);border:1px solid var(--mint-line);
+  border-radius:6px;padding:1.5px 6px;white-space:nowrap;
+}
+.workview .gdot i{width:5px;height:5px;border-radius:50%;background:var(--mint);display:inline-block}
+.workview .gdot.off{color:var(--t-tx4);background:var(--t-sf2);border-color:var(--t-ln2)}
+.workview .gdot.off i{background:var(--t-tx5)}
+.workview .wcalmonth{font-size:12.5px;font-weight:800;letter-spacing:-0.02em;color:var(--t-tx0);white-space:nowrap}
+.workview .card-hd .push{gap:6px}
+.workview .wdchip{
+  font-size:10px;font-weight:800;color:var(--t-tx3);background:var(--t-sf2);
+  border:1px solid var(--t-ln2);border-radius:5px;padding:1px 5px;
+}
+
+/* ───────── 왼쪽 위: 주말 포함 달력 ───────── */
+.workview .wcal-wd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:0 0 auto}
+.workview .wcal-wd span{font-size:10.5px;font-weight:800;color:var(--t-tx4);text-align:center;letter-spacing:0}
+.workview .wcal-wd span.sun{color:var(--t-coral-tx)}
+.workview .wcal-wd span.sat{color:var(--t-blue-tx)}
+.workview .wcal{
+  flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+  grid-template-rows:repeat(var(--rows,6),minmax(0,1fr));gap:4px;
+}
+.workview .wday{
+  position:relative;border:1px solid var(--t-ln2);border-radius:9px;background:var(--t-sf1);
+  padding:2px 3px 3px;display:flex;flex-direction:column;gap:1px;overflow:hidden;cursor:pointer;
+  min-width:0;min-height:0;text-align:left;color:inherit;
+}
+.workview .wday.sat{background:var(--t-blue-line2);border-color:var(--t-blue-line)}
+.workview .wday.sun{background:var(--t-coral-line2);border-color:var(--t-coral-line)}
+.workview .wday.out{background:var(--t-sf2);border-color:var(--t-ln1);opacity:.55}
+.workview .wday:hover{border-color:var(--t-ln3);background:var(--t-sf0)}
+.workview .wday .dn{
+  display:flex;align-items:center;gap:3px;font-size:10px;font-weight:800;
+  color:var(--t-tx1);line-height:1.1;letter-spacing:0;
+}
+.workview .wday.sat .dn{color:var(--t-blue-tx)}
+.workview .wday.sun .dn{color:var(--t-coral-tx)}
+.workview .wday .dn em{
+  font-style:normal;font-size:8.5px;font-weight:800;color:var(--t-on-accent);
+  background:var(--mint);border-radius:4px;padding:0.5px 3px;letter-spacing:0;
+}
+.workview .wday.today{background:var(--t-sf0);border-color:var(--mint-line);box-shadow:0 0 0 1.5px var(--mint) inset}
+.workview .wday.today .dn{color:var(--t-mint-tx)}
+.workview .wday.sel{background:var(--t-sf0);border-color:var(--navy);box-shadow:0 0 0 1.5px var(--navy) inset}
+.workview .wevs{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
+.workview .wev{
+  display:block;font-size:8.4px;font-weight:700;line-height:1.25;padding:0.2px 3px;
+  border-radius:4px;border-left:2px solid var(--blue);background:var(--blue-soft);color:var(--t-blue-tx);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.02em;
+}
+.workview .wev.c-meet{border-left-color:var(--blue);background:var(--blue-soft);color:var(--t-blue-tx)}
+.workview .wev.c-check{border-left-color:var(--amber);background:var(--amber-soft);color:var(--t-amber-tx)}
+.workview .wev.c-study{border-left-color:var(--purple);background:var(--purple-soft);color:var(--t-purple-tx)}
+.workview .wev.c-report{border-left-color:var(--coral);background:var(--coral-soft);color:var(--t-coral-tx)}
+.workview .wev.c-event{border-left-color:var(--mint);background:var(--mint-soft);color:var(--t-mint-tx)}
+.workview .wev.c-etc{border-left-color:var(--t-tx5);background:var(--t-sf2);color:var(--t-tx3)}
+.workview .wev.more{background:transparent;border-left-color:transparent;color:var(--t-tx4);padding-left:2px}
+.workview .wink{
+  margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:2px;
+  font-size:8px;font-weight:800;color:var(--t-mint-tx);background:var(--mint-soft);
+  border:1px solid var(--mint-line);border-radius:4px;padding:0 3px;line-height:1.35;letter-spacing:0;
+}
+.workview .wcal-legend{flex:0 0 auto;display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:10px;font-weight:700;color:var(--t-tx4)}
+.workview .wcal-legend .lg{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.workview .wcal-legend .sw{width:7px;height:7px;border-radius:2px;display:inline-block;background:var(--blue)}
+.workview .wcal-legend .sw.c-meet{background:var(--blue)}
+.workview .wcal-legend .sw.c-check{background:var(--amber)}
+.workview .wcal-legend .sw.c-study{background:var(--purple)}
+.workview .wcal-legend .sw.c-report{background:var(--coral)}
+.workview .wcal-legend .sw.c-event{background:var(--mint)}
+.workview .wcal-legend .lg.mint{color:var(--t-mint-tx)}
+
+/* ───────── 왼쪽 아래: 그날 구글 업무 일정 + 업무 메모 ───────── */
+.workview .wdaycard > .card-bd{gap:5px}
+.workview .daysub{font-size:10.5px;font-weight:700;color:var(--t-tx4);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.workview .wevlist{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:5px;padding-right:2px}
+.workview .wevempty{font-size:11px;font-weight:700;color:var(--t-tx4);padding:6px 2px}
+.workview .wevrow{
+  display:flex;align-items:center;gap:7px;border:1px solid var(--t-ln2);border-radius:9px;
+  background:var(--t-sf1);padding:5px 8px;min-width:0;
+}
+.workview .wevrow .bar{width:3px;align-self:stretch;border-radius:2px;background:var(--blue);flex:0 0 auto}
+.workview .wevrow.c-check .bar{background:var(--amber)}
+.workview .wevrow.c-study .bar{background:var(--purple)}
+.workview .wevrow.c-report .bar{background:var(--coral)}
+.workview .wevrow.c-event .bar{background:var(--mint)}
+.workview .wevrow.c-etc .bar{background:var(--t-tx5)}
+.workview .wevrow.none{background:var(--t-sf2);border-style:dashed}
+.workview .wevrow.none .bar{background:var(--t-ln3)}
+.workview .wevrow.local .bar{background:var(--t-tx4);width:2px}
+.workview .wevrow .tx{min-width:0;flex:1 1 auto}
+.workview .wevrow .t{font-size:11.8px;font-weight:700;color:var(--t-tx0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workview .wevrow .m{font-size:10px;font-weight:600;color:var(--t-tx4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workview .wevrow .g{font-size:9.5px;font-weight:800;color:var(--t-blue-tx);background:var(--blue-soft);border-radius:4px;padding:1px 4px;flex:0 0 auto;white-space:nowrap}
+.workview .wevrow.local .g{color:var(--t-tx3);background:var(--t-sf2)}
+.workview .wmlink{
+  display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;
+  color:var(--t-mint-tx);background:var(--mint-soft);border:1px dashed var(--mint-line);
+  border-radius:8px;padding:4px 7px;min-width:0;cursor:pointer;
+}
+.workview .wmlink.done{color:var(--t-tx4);background:var(--t-sf2);border-color:var(--t-ln2)}
+.workview .wmlink .ic{flex:0 0 auto}
+.workview .wmlink .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.workview .wmlink .st{margin-left:auto;font-size:10px;font-weight:800;color:var(--t-mint-tx);flex:0 0 auto}
+.workview .wmlink.done .st{color:var(--t-tx4)}
+.workview .dayfoot{
+  margin-top:auto;flex:0 0 auto;display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;
+  color:var(--t-tx4);background:var(--t-sf2);border:1px solid var(--t-ln1);border-radius:8px;padding:4px 8px;
+  white-space:nowrap;overflow:hidden;
+}
+.workview .dayfoot b{color:var(--t-mint-tx);font-weight:800}
+
+/* ───────── 오른쪽: 업무 보드 ───────── */
+.workview .wboardcard > .card-hd{flex-direction:column;align-items:stretch;gap:6px;padding:8px 11px 9px}
+.workview .wboardcard .card-hd .r1,
+.workview .wboardcard .card-hd .r2{display:flex;align-items:center;gap:6px;min-width:0}
+.workview .wboardcard .card-hd .r1 .push{margin-left:auto;gap:6px}
+.workview .wsub{font-size:10.6px;font-weight:700;color:var(--t-tx4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workview .wsub b{font-weight:800;color:var(--t-tx2)}
+.workview .chip .n{font-size:10px;font-weight:800;padding:0 4px;border-radius:5px;background:var(--t-sf3);color:var(--t-tx3);line-height:1.55}
+.workview .chip.on .n{background:rgba(255,255,255,.24);color:#fff}
+.workview .wsearch{
+  flex:0 1 178px;margin-left:auto;min-width:0;height:28px;padding:0 9px;border-radius:8px;
+  border:1px solid var(--t-ln3);background:var(--t-sf1);color:var(--t-tx1);
+  font-size:11.3px;font-weight:600;
+}
+.workview .wsearch::placeholder{color:var(--t-tx4);font-weight:600}
+.workview .wsearch:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 2px var(--mint-soft)}
+.workview .wboardcard > .card-bd{gap:8px;padding-top:9px;display:flex;flex-direction:column;overflow:hidden}
+.workview .wboard-grid{
+  flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px;
+  align-content:start;
+}
+html[data-layout="landscape"] body.v14 .workview .wboard-grid{grid-auto-rows:186px}
+html[data-layout="portrait"] body.v14 .workview .wboard-grid{grid-auto-rows:calc((100% - 9px) / 2)}
+
+.workview .wcard{
+  border:1px solid var(--t-ln2);border-radius:13px;background:var(--t-sf1);padding:8px 10px 9px;
+  display:flex;flex-direction:column;gap:5px;min-height:0;overflow:hidden;position:relative;cursor:pointer;
+}
+.workview .wcard:hover{border-color:var(--mint-line);background:var(--t-sf0);box-shadow:0 8px 20px -18px rgba(var(--t-shadow-rgb),.5)}
+.workview .wcard.pinned{border-color:var(--t-amber-line)}
+.workview .wchd{display:flex;align-items:flex-start;gap:7px;min-width:0;flex:0 0 auto}
+.workview .wchk{
+  width:16px;height:16px;border-radius:50%;border:1.5px solid var(--t-ln3);background:var(--t-sf0);
+  display:flex;align-items:center;justify-content:center;color:transparent;font-size:9.5px;font-weight:900;
+  flex:0 0 auto;padding:0;margin-top:1px;line-height:1;
+}
+.workview .wcard.done .wchk{background:var(--mint);border-color:var(--mint);color:#fff}
+.workview .wt{
+  font-size:12.8px;font-weight:700;color:var(--t-tx0);letter-spacing:-0.02em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto;
+}
+.workview .wcard.done .wt{color:var(--t-tx3);text-decoration:line-through;text-decoration-color:var(--t-ln3)}
+.workview .wpin{font-size:10px;flex:0 0 auto;line-height:1.4}
+.workview .wmeta{
+  display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--t-tx4);
+  white-space:nowrap;overflow:hidden;flex:0 0 auto;
+}
+.workview .wmeta .wdate{letter-spacing:-0.01em}
+.workview .wmeta .tag{
+  color:var(--t-amber-tx);background:var(--amber-soft);border:1px solid var(--t-amber-line);
+  border-radius:4px;padding:0 4px;font-size:9.5px;font-weight:800;
+}
+.workview .wmeta .tag.ink{color:var(--t-blue-tx);background:var(--blue-soft);border-color:var(--t-blue-line)}
+.workview .wmeta .tag.done{color:var(--t-mint-tx);background:var(--mint-soft);border-color:var(--mint-line)}
+.workview .wmini{
+  position:relative;flex:1 1 auto;min-height:44px;border-radius:9px;overflow:hidden;
+  border:1px solid var(--t-ln2);background:var(--t-paper);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.workview .wmini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.workview .wmini img[hidden],
+.workview .wmini .fic[hidden]{display:none}
+.workview .wmini .fic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;opacity:.5}
+.workview .wmini.how-note{
+  background-image:repeating-linear-gradient(180deg,transparent 0 13px,var(--t-paper-line) 13px 14px);
+  background-position:0 7px;
+}
+.workview .wmini-tx{
+  position:absolute;inset:0;padding:4px 7px;font-size:9.8px;line-height:14px;color:var(--t-tx2);
+  font-weight:600;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;
+}
+.workview .wmini.how-empty{display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;color:var(--t-tx5);background:var(--t-sf2)}
+.workview .wink-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.workview .wmini-n{
+  position:absolute;right:5px;bottom:5px;font-size:9px;font-weight:800;color:#fff;
+  background:rgba(var(--t-shadow-rgb),.65);border-radius:5px;padding:0 4px;line-height:1.5;
+}
+.workview .wboard-empty{
+  grid-column:1/-1;align-self:start;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;min-height:110px;padding:14px;border:1px dashed var(--t-ln3);border-radius:11px;
+  background:var(--t-sf2);color:var(--t-tx3);
+}
+.workview .wboard-empty .t{font-size:12px;font-weight:800;color:var(--t-tx2)}
+.workview .wboard-empty .s{font-size:10.5px;font-weight:600;color:var(--t-tx4);text-align:center;line-height:1.45}
+.workview .waddbar{
+  flex:0 0 auto;position:relative;display:flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;border-radius:11px;border:1px dashed var(--t-ln3);background:var(--t-sf2);
+  color:var(--t-mint-tx);font-size:12px;font-weight:800;letter-spacing:-0.02em;
+}
+.workview .waddbar .plus{font-size:14px;line-height:1}
+.workview .waddbar:hover{border-color:var(--mint);background:var(--mint-soft)}
+.workview .waddbar .addhint{
+  position:absolute;right:11px;top:50%;transform:translateY(-50%);
+  font-size:10.2px;font-weight:700;color:var(--t-tx4);letter-spacing:0;white-space:nowrap;
+}
+
+/* ───────── 세로(820×1180) — 달력 → 그날 일정 띠 → 업무 보드 ───────── */
+html[data-layout="portrait"] body.v14 .workview .wcal-wd span{font-size:11px}
+html[data-layout="portrait"] body.v14 .workview .wcal{gap:5px;grid-template-rows:repeat(var(--rows,6),minmax(0,1fr))}
+html[data-layout="portrait"] body.v14 .workview .wday{padding:3px 4px 4px}
+html[data-layout="portrait"] body.v14 .workview .wday .dn{font-size:10.5px}
+html[data-layout="portrait"] body.v14 .workview .wev{font-size:9px}
+html[data-layout="portrait"] body.v14 .workview .wcal-legend{font-size:10.5px;gap:8px}
+/* 그날 일정 — 전폭 띠: 일정·메모를 두 칸으로 흘려 높이를 줄인다 */
+html[data-layout="portrait"] body.v14 .workview .wdaycard > .card-hd{padding:7px 10px}
+html[data-layout="portrait"] body.v14 .workview .wdaycard > .card-bd{padding:7px 10px 8px}
+html[data-layout="portrait"] body.v14 .workview .wevlist{
+  flex-direction:row;flex-wrap:wrap;align-content:flex-start;gap:6px;
+  max-height:96px;min-height:0;overflow:auto;
+}
+html[data-layout="portrait"] body.v14 .workview .wevrow,
+html[data-layout="portrait"] body.v14 .workview .wmlink{flex:1 1 calc(50% - 3px)}
+html[data-layout="portrait"] body.v14 .workview .wsub{font-size:11px}
+html[data-layout="portrait"] body.v14 .workview .wsearch{flex:1 1 150px;margin-left:0}
+html[data-layout="portrait"] body.v14 .workview .waddbar .addhint{display:none}
+html[data-layout="portrait"] body.v14 .workview .wcard{padding:7px 9px 8px}
+html[data-layout="portrait"] body.v14 .workview .wt{font-size:12.4px}
+
+/* ══════════════════════════════════════════════════════════════
+   화면 가득 업무 메모 노트 (.modal.memo-full.work-full)
+   ══════════════════════════════════════════════════════════════ */
+.modal.memo-full.work-full .modal-bd{padding:10px 12px 12px}
+.work-full .mf-date{
+  display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 10px;border-radius:10px;
+  border:1px solid var(--t-ln2);background:var(--t-sf2);color:var(--t-tx2);
+  font-size:12px;font-weight:700;white-space:nowrap;flex:0 0 auto;max-width:230px;
+}
+.work-full .mf-date b{font-weight:800;color:var(--t-tx1);overflow:hidden;text-overflow:ellipsis}
+.work-full .mf-date.off{color:var(--t-tx4);background:var(--t-sf1)}
+.work-full .mf-date.off b{color:var(--t-tx4)}
+.work-full .mf-date:hover{border-color:var(--mint-line);background:var(--mint-soft)}
+.work-full .wnote{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:7px}
+.work-full .wtools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:0 0 auto}
+.work-full .wtools .tool{height:31px;padding:0 9px;font-size:11.8px}
+.work-full .wtools .dots .d{width:17px;height:17px}
+.work-full .wtools .tb-right{flex:1 1 0;min-width:0;overflow:hidden}
+
+/* 첨부 줄 — 글 노트 / 사진 장 전환 썸네일 */
+.work-full .wstrip{display:flex;align-items:center;gap:5px;flex:0 0 auto;min-width:0;overflow-x:auto;padding-bottom:1px}
+.work-full .wtab{
+  height:32px;padding:0 11px;border-radius:8px;border:1px solid var(--t-ln2);background:var(--t-sf1);
+  color:var(--t-tx2);font-size:11.5px;font-weight:700;white-space:nowrap;flex:0 0 auto;
+}
+.work-full .wtab.on{background:var(--navy);border-color:var(--navy);color:var(--t-on-accent)}
+.work-full .wthumb{
+  position:relative;width:52px;height:40px;border-radius:7px;border:1px solid var(--t-ln2);
+  background:var(--t-sf1);overflow:hidden;flex:0 0 auto;cursor:pointer;
+}
+.work-full .wthumb.on{border-color:var(--navy);box-shadow:0 0 0 1.5px var(--navy) inset}
+.work-full .wthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.work-full .wthumb .fic{display:flex;align-items:center;justify-content:center;height:100%;font-size:15px;opacity:.6}
+.work-full .wthumb .n{position:absolute;left:2px;bottom:1px;font-size:8.5px;font-weight:800;font-style:normal;color:var(--t-tx3);background:rgba(255,255,255,.82);border-radius:3px;padding:0 2px;line-height:1.4}
+.work-full .wthumb .x{
+  position:absolute;right:0;top:0;width:16px;height:16px;border-radius:0 0 0 6px;padding:0;
+  background:rgba(var(--t-shadow-rgb),.62);color:#fff;font-size:9px;line-height:16px;font-weight:800;
+}
+
+/* 노트 판 — 글 노트(줄노트) 또는 사진 위 필기 */
+.work-full .wstage{
+  position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:flex-start;justify-content:center;
+  padding:0;border-radius:13px;overflow:hidden;background:var(--t-sf3);
+}
+.work-full .wpage{
+  position:relative;border-radius:13px;overflow:hidden;border:1px solid var(--t-ln3);
+  background:var(--t-paper);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 1px 2px rgba(0,0,0,.04);
+}
+.work-full .wpage[hidden]{display:none}
+.work-full .wtext{width:100%;height:100%}
+.work-full .wtext::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(90deg,transparent 0 43px,var(--t-paper-margin) 43px 44px,transparent 44px),
+    repeating-linear-gradient(180deg,transparent 0 41px,var(--t-paper-line) 41px 42px);
+  background-position:0 0,0 13px;
+}
+.work-full .wpage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.work-full .wtext textarea{
+  position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;outline:0;resize:none;
+  background:transparent;color:#28323F;font-family:inherit;font-size:16px;line-height:42px;letter-spacing:0;
+  padding:26px 22px 30px 58px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+}
+.work-full .wtext textarea::placeholder{color:#B3ADA1}
+/* 글쓰기 — 판은 손을 받지 않고(그린 획은 그대로 보인다) 글자만 받는다 */
+.work-full .wstage[data-mode="type"] .wtext canvas{pointer-events:none;cursor:default}
+.work-full .wstage[data-mode="pen"] .wtext textarea,
+.work-full .wstage[data-mode="highlighter"] .wtext textarea,
+.work-full .wstage[data-mode="eraser"] .wtext textarea{pointer-events:none;caret-color:transparent}
+.work-full .wstage[data-mode="pen"] .wtext textarea::placeholder,
+.work-full .wstage[data-mode="highlighter"] .wtext textarea::placeholder,
+.work-full .wstage[data-mode="eraser"] .wtext textarea::placeholder{opacity:.4}
+/* 사진 장 — 사진 비율에 맞춘 판(JS 가 크기를 맞춘다) 위에 그대로 필기 */
+.work-full .wimg{flex:0 0 auto;background:#fff;box-shadow:0 8px 26px -18px rgba(var(--t-shadow-rgb),.7)}
+.work-full .wimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:block}
+.work-full .wimg img[hidden]{display:none}
+.work-full .wfileph{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding:26px;text-align:center;color:var(--t-tx3);
+  background-image:repeating-linear-gradient(180deg,transparent 0 41px,var(--t-paper-line) 41px 42px);
+  background-position:0 21px;
+}
+.work-full .wfileph b{font-size:14px;font-weight:800;color:var(--t-tx2);word-break:break-all}
+.work-full .wfileph span{font-size:11px;font-weight:600;color:var(--t-tx4);max-width:80%;line-height:1.5}
+.work-full .wfileph[hidden]{display:none}
+
+/* 세로 화면 — 도구는 두 줄까지 접히고, 사진 판이 남는 높이를 다 쓴다 */
+html[data-layout="portrait"] .work-full .wtools .tool{height:29px;padding:0 8px;font-size:11.2px}
+html[data-layout="portrait"] .work-full .wtools .mnote-hint{display:none}
+html[data-layout="portrait"] .work-full .mf-date{max-width:200px;height:34px}
+/* 좁은 가로 */
+@media (max-height:760px){
+  .work-full .wtools .tool{height:29px;font-size:11.2px}
+  .work-full .mf-date{height:34px}
+}

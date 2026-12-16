@@ -15,7 +15,7 @@
      안내 창을 띄운다(이 기기 기록을 safety 사본으로 남긴 뒤 최신본을 받아온다).
    · 날짜 골라 복원: 먼저 지금 기록을 kind:'safety' 로 남기고, 고른 파일을 받아 importObject.
    ══════════════════════════════════════════════════════════════ */
-import { S, exportObject, exportObjectNow, importObject, ensureSettingsSchema, photosAllCached } from './store.js';
+import { S, exportObject, exportObjectNow, importObject, ensureSettingsSchema, photosAllCached, workFilesAllCached } from './store.js';
 import { openModal, toast, confirmDlg } from './ui.js';
 import { esc, bytesLabel } from './util.js';
 
@@ -528,9 +528,9 @@ async function tick() {
 /** 창을 닫거나 다른 앱으로 갈 때 — 기다릴 수 없으니 메모리 그대로 바로 보낸다 */
 export function onHidden() {
   if (!isConfigured() || !intervalMin() || !dirty || G.busy) return false;
-  /* 사진이 아직 메모리에 다 올라오지 않았으면, 사진 빠진 기록으로 날짜 파일을 덮지 않도록
+  /* 사진·업무 첨부가 아직 메모리에 다 올라오지 않았으면, 그것이 빠진 기록으로 날짜 파일을 덮지 않도록
      기다려서 만든 exportObject() 로 보낸다(끊기면 다음에 다시) */
-  if (!photosAllCached()) {
+  if (!photosAllCached() || !workFilesAllCached()) {
     saveNow({ kind: 'daily' }).catch(() => { });
     return true;
   }

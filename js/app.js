@@ -13,6 +13,7 @@ import { renderWeekMonth } from './views/weekmonth.js';
 import { renderAttendance } from './views/attendance.js';
 import { renderStudents } from './views/students.js';
 import { renderCounsel } from './views/counsel.js';
+import { renderWork } from './views/work.js';
 import { renderMemo } from './views/memo.js';
 import { renderChecklist } from './views/checklist.js';
 import { renderInfo } from './views/info.js';
@@ -35,6 +36,7 @@ const RENDERERS = {
   evaluation: renderEvaluation,
   students: renderStudents,
   counsel: renderCounsel,
+  work: renderWork,
   memo: renderMemo,
   info: renderInfo,
   leave: renderLeave,

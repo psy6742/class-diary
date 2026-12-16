@@ -152,6 +152,7 @@ export function emptyYear(year) {
     seats: {},                                  // v1.4.2 — 자리배치도 (월별)
     memoTabs: null,                             // v1.5.2 — 메모 안쪽 탭 (없으면 기본 4개)
     memos: [],                                  // v1.5.2 — 메모 카드
+    workMemos: [],                              // v1.6.1 — 업무 탭 메모 (첨부 사진·획은 'workfiles:학년도')
     seatNumRule: null,                          // v1.5.2 — 자리 번호 범위·제외 (학년도 기본)
     seatNumByMonth: {},                         // v1.5.2 — 달마다 임시로 고친 번호 범위·제외
     updatedAt: new Date().toISOString()
@@ -236,6 +237,7 @@ export async function bootStore() {
     if (!Array.isArray(S.years[y].infos)) S.years[y].infos = [];
     if (!Array.isArray(S.years[y].evals)) S.years[y].evals = [];
     if (!Array.isArray(S.years[y].memos)) S.years[y].memos = [];
+    if (!Array.isArray(S.years[y].workMemos)) S.years[y].workMemos = [];
     if (!Array.isArray(S.years[y].memoTabs) || !S.years[y].memoTabs.length) S.years[y].memoTabs = DEFAULT_MEMO_TABS.map(t => ({ ...t }));
     if (!S.years[y].seatNumByMonth || typeof S.years[y].seatNumByMonth !== 'object') S.years[y].seatNumByMonth = {};
     if (!S.years[y].leave || typeof S.years[y].leave !== 'object') S.years[y].leave = {};
@@ -631,7 +633,8 @@ export async function exportObject() {
   return {
     app: 'class-diary', version: 1, exportedAt: new Date().toISOString(),
     settings: S.settings, years,
-    photos: await allPhotoMaps()      // v1.5.2 — 상담 사진 (학년도별)
+    photos: await allPhotoMaps(),     // v1.5.2 — 상담 사진 (학년도별)
+    workFiles: await allWorkFileMaps() // v1.6.1 — 업무 메모 사진·파일 (학년도별)
   };
 }
 
@@ -643,9 +646,11 @@ export function exportObjectNow() {
   Object.keys(S.years).forEach(y => { years[y] = S.years[y]; });
   const photos = {};
   (S.settings.years || []).forEach(y => { const m = photosCached(y); if (m) photos[y] = m; });
+  const workFiles = {};
+  (S.settings.years || []).forEach(y => { const m = workFileCache.get(Number(y)); if (m) workFiles[y] = m; });
   return {
     app: 'class-diary', version: 1, exportedAt: new Date().toISOString(),
-    settings: S.settings, years, photos,
+    settings: S.settings, years, photos, workFiles,
   };
 }
 
@@ -673,6 +678,8 @@ export async function importObject(obj, opts = {}) {
   S.settings.year = S.year;
   // v1.5.2 — 상담 사진
   await restorePhotoMaps(obj.photos || (obj.data && obj.data.photos) || null);
+  // v1.6.1 — 업무 메모 사진·파일
+  await restoreWorkFileMaps(obj.workFiles || (obj.data && obj.data.workFiles) || null);
   // v1.4.2 — 옛 백업에 school·meal·air 등이 없어도 화면이 깨지지 않게 틀을 맞춘다
   ensureSettingsSchema();
   await db.dbSet('settings', S.settings);
@@ -809,6 +816,67 @@ export function memosOfTab(tabId) {
     .filter(m => (m.tabId || first) === tabId)
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
       || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+}
+
+/* ══════════════════════════════════════════════════════════
+   v1.6.1 — 🗂️ 업무 메모 (업무 탭)
+   · 글·날짜·완료·고정·이미지별 펜 획은 학년도 기록(years/...) 에,
+     첨부한 사진·파일의 실제 내용은 'workfiles:학년도' 칸에 따로 둔다
+     — 메모를 고칠 때마다 사진까지 다시 쓰지 않게 (상담 사진과 같은 방식)
+   · 내보내기(exportObject)·가져오기(importObject)·클라우드·드라이브 백업에 함께 실린다
+   ══════════════════════════════════════════════════════════ */
+export function workMemos() {
+  const y = Y();
+  if (!Array.isArray(y.workMemos)) y.workMemos = [];
+  return y.workMemos;
+}
+const workFileCache = new Map();       // year → { id: { data, name, kind, w, h, at } }
+
+export async function loadWorkFiles(year) {
+  const k = Number(year || S.year);
+  if (workFileCache.has(k)) return workFileCache.get(k);
+  let map = {};
+  try { map = (await db.dbGet('workfiles:' + k)) || {}; } catch (e) { map = {}; }
+  if (!map || typeof map !== 'object') map = {};
+  workFileCache.set(k, map);
+  return map;
+}
+export function workFilesCached(year) { return workFileCache.get(Number(year || S.year)) || null; }
+/** 모든 학년도 업무 사진·파일이 이미 메모리에 올라와 있는가 — 화면을 떠나기 전 바로 내보낼 수 있는지 */
+export function workFilesAllCached() {
+  return (S.settings.years || []).every(y => workFileCache.has(Number(y)));
+}
+export async function workFileGet(id, year) {
+  const map = await loadWorkFiles(year);
+  return map[id] || null;
+}
+export async function workFilePut(id, obj, year) {
+  const k = Number(year || S.year);
+  const map = await loadWorkFiles(k);
+  map[id] = obj;
+  try { await db.dbSet('workfiles:' + k, map); } catch (e) { console.warn('업무 사진·파일을 저장하지 못했습니다', e); }
+  return obj;
+}
+export async function workFileDelete(id, year) {
+  const k = Number(year || S.year);
+  const map = await loadWorkFiles(k);
+  if (!(id in map)) return;
+  delete map[id];
+  try { await db.dbSet('workfiles:' + k, map); } catch (e) { /* 무시 */ }
+}
+export async function allWorkFileMaps() {
+  const out = {};
+  for (const y of (S.settings.years || [])) out[y] = await loadWorkFiles(y);
+  return out;
+}
+export async function restoreWorkFileMaps(maps) {
+  workFileCache.clear();
+  if (!maps || typeof maps !== 'object') return;
+  for (const y of Object.keys(maps)) {
+    const map = (maps[y] && typeof maps[y] === 'object') ? maps[y] : {};
+    workFileCache.set(Number(y), map);
+    try { await db.dbSet('workfiles:' + Number(y), map); } catch (e) { /* 무시 */ }
+  }
 }
 
 /* ══════════════════════════════════════════════════════════
