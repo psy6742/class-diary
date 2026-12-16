@@ -502,8 +502,9 @@ function openWorkEditor(memo, opts = {}) {
         el.querySelectorAll('#wTools [data-color]').forEach(b => b.classList.toggle('sel', b.dataset.color === penColor && mode === 'pen'));
         const pad = padOf();
         if (pad) {
-          pad.setTool(mode === 'type' ? 'pen' : mode);
+          /* 색을 먼저 넣고 도구를 고른다 — PenPad.setColor 는 지우개 상태를 펜으로 되돌린다 */
           pad.setColor(mode === 'highlighter' ? HILITE : penColor);
+          pad.setTool(mode === 'type' ? 'pen' : mode);
         }
         hintEl.textContent = cur === 'text' ? HINTS[mode] : (mode === 'type' ? HINTS.pen : HINTS[mode]);
         if (mode !== 'type') bodyEl.blur();
