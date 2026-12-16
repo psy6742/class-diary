@@ -13,7 +13,8 @@ html[data-layout] body.v14 main > .viewroot > .view.workview{
 }
 html[data-layout="landscape"] body.v14 .view.workview{
   grid-template-columns:minmax(0,42fr) minmax(0,58fr);
-  grid-template-rows:330px minmax(0,1fr);
+  /* v1.6.2 — 왼쪽 달력이 세로로 찌그러지지 않게 달력 65~68% · 그날 카드 나머지 */
+  grid-template-rows:minmax(400px,1.65fr) minmax(175px,0.78fr);
   grid-template-areas:"cal board" "day board";
 }
 html[data-layout="portrait"] body.v14 .view.workview{
@@ -24,7 +25,7 @@ html[data-layout="portrait"] body.v14 .view.workview{
 .workview .wcalcard{grid-area:cal;min-height:0}
 .workview .wdaycard{grid-area:day;min-height:0}
 .workview .wboardcard{grid-area:board;min-height:0}
-.workview .wcalcard > .card-bd{overflow:hidden;gap:6px;padding-bottom:8px}
+.workview .wcalcard > .card-bd{overflow:hidden;gap:6px;padding-bottom:8px;display:flex;flex-direction:column;min-height:0}
 
 /* ───────── 작은 부품 ───────── */
 .workview .gdot{
@@ -102,7 +103,7 @@ html[data-layout="portrait"] body.v14 .view.workview{
 .workview .wcal-legend .lg.mint{color:var(--t-mint-tx)}
 
 /* ───────── 왼쪽 아래: 그날 구글 업무 일정 + 업무 메모 ───────── */
-.workview .wdaycard > .card-bd{gap:5px}
+.workview .wdaycard > .card-bd{gap:5px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .workview .daysub{font-size:10.5px;font-weight:700;color:var(--t-tx4);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
 .workview .wevlist{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:5px;padding-right:2px}
 .workview .wevempty{font-size:11px;font-weight:700;color:var(--t-tx4);padding:6px 2px}
