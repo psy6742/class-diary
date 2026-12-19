@@ -11,7 +11,7 @@
      · 📷 사진·파일 올리기 — 올린 사진을 배경으로 깔고 그 위에 바로 필기
        (여러 장이면 장마다 따로 필기, 썸네일로 장 전환)
    기록은 학년도 기록(workMemos)에, 첨부 사진·파일 내용은 'workfiles:학년도' 에
-   따로 저장해 내보내기·클라우드·드라이브 백업에 함께 실린다.
+   따로 저장해 내보내기·드라이브 백업에 함께 실린다.
    ══════════════════════════════════════════════════════════════ */
 import { Y, workMemos, touch, addEvent, eventsOn, loadWorkFiles, workFilesCached, workFilePut, workFileDelete } from '../store.js';
 import { app } from '../runtime.js';

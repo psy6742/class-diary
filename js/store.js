@@ -48,7 +48,6 @@ export function defaultSettings(year) {
     school: { officeCode: '', officeName: '', schoolCode: '', schoolName: '', kind: '초등학교' },
     meal: { key: '', useExample: true },
     air: { region: '답십리1동', station: '', lat: null, lon: null, url: '', code: '09230105' },
-    backup: { url: 'https://cloud-backup.psy6742.workers.dev', code: '', auto: true, sync: true, lastRev: '', lastAt: '' },
     leaveEnabled: true,                        // v1.4.2 — 하교 기능 사용
     seats: {},                                 // v1.4.2 — 자리배치도 설정 자리(실제 배치는 학년도 기록 y.seats)
     theme: 'cream',                            // v1.4.4 — 화면 테마 (cream·snow·butter·lavender·peach·night)
@@ -61,11 +60,11 @@ export function defaultSettings(year) {
 
 /* ══════════════════════════════════════════════════════════════
    v1.4.2 — 설정 틀 보정 (ensureSettingsSchema)
-   · v1.0~v1.3 백업(JSON·클라우드)에는 school · meal · air · leaveEnabled · seats 가
+   · v1.0~v1.3 백업(JSON)에는 school · meal · air · leaveEnabled · seats 가
      통째로 없을 수 있다. 그대로 쓰면 설정 화면·학교 찾기·급식에서 TypeError 가 나고
      창이 비어 버린다(‘학교 찾기 무반응’의 원인).
    · defaultSettings 를 기준으로 빠진 객체·값만 채우고, 이미 저장된 값은 건드리지 않는다.
-   · 앱 시작 · 파일 불러오기 · 클라우드 복원 뒤에 반드시 한 번 돈다.
+   · 앱 시작 · 파일 불러오기 · 드라이브 복원 뒤에 반드시 한 번 돈다.
    ══════════════════════════════════════════════════════════════ */
 export function ensureSettingsSchema() {
   const nowYear = new Date().getFullYear();
@@ -81,7 +80,7 @@ export function ensureSettingsSchema() {
   if (!S.year || !st.years.includes(Number(S.year))) S.year = Number(st.year) || st.years[st.years.length - 1];
 
   // 한 벌짜리 객체 설정 — 기본값 위에 저장된 값만 덮어 빠진 키까지 채운다
-  ['school', 'meal', 'air', 'backup', 'view', 'semesterEnd', 'seats'].forEach(k => {
+  ['school', 'meal', 'air', 'view', 'semesterEnd', 'seats'].forEach(k => {
     const dv = base[k];
     if (dv && typeof dv === 'object' && !Array.isArray(dv)) {
       const cur = st[k];
@@ -141,7 +140,7 @@ export function ensureSettingsSchema() {
   return st;
 }
 
-/* 파일 불러오기·클라우드 복원 뒤에 앱이 할 일 (예: 옛 예시 20명 갱신) */
+/* 파일 불러오기·드라이브 복원 뒤에 앱이 할 일 (예: 옛 예시 20명 갱신) */
 let afterImportHandler = null;
 export function setAfterImport(fn) { afterImportHandler = fn; }
 
@@ -257,7 +256,6 @@ export async function bootStore() {
     if (!S.settings.playground[y] || typeof S.settings.playground[y] !== 'object') S.settings.playground[y] = {};
     if (!S.settings.timetable[y]) S.settings.timetable[y] = defaultTimetable();
   });
-  if (!S.settings.backup) S.settings.backup = defaultSettings(year).backup;
   ensureSettingsSchema();          // v1.4.2 — 옛 기기 설정에 빠진 school·meal·air·leaveEnabled·seats 보충
   S.ready = true;
   return S;
@@ -823,7 +821,7 @@ export function memosOfTab(tabId) {
    · 글·날짜·완료·고정·이미지별 펜 획은 학년도 기록(years/...) 에,
      첨부한 사진·파일의 실제 내용은 'workfiles:학년도' 칸에 따로 둔다
      — 메모를 고칠 때마다 사진까지 다시 쓰지 않게 (상담 사진과 같은 방식)
-   · 내보내기(exportObject)·가져오기(importObject)·클라우드·드라이브 백업에 함께 실린다
+   · 내보내기(exportObject)·가져오기(importObject)·드라이브 백업에 함께 실린다
    ══════════════════════════════════════════════════════════ */
 export function workMemos() {
   const y = Y();

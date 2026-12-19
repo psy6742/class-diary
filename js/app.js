@@ -21,7 +21,6 @@ import { renderMeal } from './views/meal.js';
 import { renderLeave } from './views/leave.js';
 import { renderEvaluation } from './views/evaluation.js';
 import { openSettings } from './views/settings.js';
-import * as backup from './backup.js';
 import * as gdrive from './gdrive.js';
 import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
@@ -46,10 +45,9 @@ const RENDERERS = {
 const $ = id => document.getElementById(id);
 
 /* ───────── v1.4.2 — 불러온 기록 틀 맞추기 ─────────
-   파일(JSON) 불러오기와 클라우드 복원은 모두 importObject() 를 거친다.
+   파일(JSON) 불러오기와 구글 드라이브 복원은 모두 importObject() 를 거친다.
    · 옛 백업에 school·meal·air 가 없으면 설정 화면·학교 찾기가 TypeError 로 멈춘다 → ensureSettingsSchema()
-   · 클라우드에 옛 6·8명 예시가 들어 있으면 20명으로 갈아 주고, 그 기록을 다시 클라우드에 올린다 */
-let lastImportUpgraded = false;
+   · 옛 6·8명 예시가 들어 있으면 20명으로 갈아 주고, 그 기록을 드라이브 백업에도 올린다(v1.6.3) */
 async function afterImportFixup() {
   store.ensureSettingsSchema();
   applySavedTheme();                 // v1.4.4 — 백업에 실린 화면 테마·배치도 같이 맞춘다
@@ -58,8 +56,7 @@ async function afterImportFixup() {
   try {
     upgraded = await upgradeSampleIfNeeded();
   } catch (e) { console.warn('예시 학급 갱신 실패', e); }
-  if (upgraded) backup.scheduleBackup();     // 20명으로 갈아 준 기록을 클라우드에도 (2초 뒤 push)
-  lastImportUpgraded = upgraded;
+  if (upgraded) gdrive.markDirty();          // 20명으로 갈아 준 기록을 드라이브 백업에도
   return upgraded;
 }
 
@@ -113,7 +110,7 @@ async function boot() {
       renderBody();
       renderHeader();
     }
-    if (detail.backup !== false) { backup.scheduleBackup(); gdrive.markDirty(); }   // v1.6.0 — 드라이브 백업도 같은 신호로
+    if (detail.backup !== false) gdrive.markDirty();   // v1.6.3 — 구글 드라이브 백업만 (설정 백업 신호)
   });
 
   wireHeader();
@@ -121,16 +118,6 @@ async function boot() {
   renderShell();
   startAirClock(() => { if (app.tab === 'today') renderBody(); });
 
-  // 클라우드 백업·동기화
-  backup.setRemoteHandler(async () => {
-    const upgraded = lastImportUpgraded;     // importObject 끝의 후처리가 이미 갱신했는지
-    lastImportUpgraded = false;
-    await afterImportFixup();
-    app.date = app.date || todayISO();
-    renderHeader(); renderBody();
-    toast(upgraded ? '클라우드의 옛 예시를 학생 20명(1~20번)으로 다시 채웠습니다' : '다른 기기의 기록을 받아 반영했습니다', 'ok');
-  });
-  backup.startSync();
   /* v1.6.0 — ☁️ 구글 드라이브 날짜별 백업 (설정·백업 코드는 이 기기 localStorage 에만 둔다) */
   gdrive.init({
     onApplied: async () => {
@@ -144,7 +131,6 @@ async function boot() {
   }).catch(() => { });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { store.flushNow(); gdrive.onHidden(); }   // 앱이 가려지기 전에 적어 둔 것은 바로 저장·올림
-    else backup.onVisible();
   });
   window.addEventListener('pagehide', () => { store.flushNow(); gdrive.onHidden(); });
   window.addEventListener('beforeunload', () => store.flushNow());
@@ -169,7 +155,7 @@ async function boot() {
     }
   });
 
-  window.__classDiary = { S, app, store, backup, gdrive };
+  window.__classDiary = { S, app, store, gdrive };
 }
 
 /* ───────── 머리말 ───────── */

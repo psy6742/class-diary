@@ -13,7 +13,6 @@ import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
 import { openModal, toast, confirmDlg, promptDlg } from '../ui.js';
 import * as db from '../db.js';
-import * as backup from '../backup.js';
 import * as gdrive from '../gdrive.js';
 import { isConfigured as calConfigured, listDay } from '../gcal.js';
 import { clearSample, isSampleMode, seedSample } from '../seed.js';
@@ -110,7 +109,7 @@ export function openSettings(startSection) {
         if (!(await confirmDlg('현재 기기의 학급 데이터를 예시 학급(학생 20명 · 출결 · 평가 · 하교)으로 채울까요?<br>지금 저장된 학급 기록은 예시 데이터로 바뀝니다.', { ok: '예시 20명 불러오기' }))) return;
         await seedSample();                 // 명단 20명 · 출결 · 평가 · 하교 · 일정을 다시 채운다
         ensureSettingsSchema();             // 옛 설정 틀 보정
-        touch();                            // 클라우드 백업이 켜져 있으면 자동 백업 예약/갱신
+        touch();                            // 저장 알림 — 구글 드라이브 자동 백업 신호
         app.rosterId = null;
         app.selPeriod = null;
         app.date = upcomingClassDay(todayISO());   // 수업 없는 날이면 가장 가까운 수업일부터
@@ -511,9 +510,8 @@ function airBlock() {
     </div>`;
 }
 
-/* ───────── ⑤ 기타 설정 — 구글 캘린더 · 클라우드 백업 · 데이터 · 학년도 마감 ───────── */
+/* ───────── ⑤ 기타 설정 — 구글 캘린더 · 구글 드라이브 백업 · 데이터 · 학년도 마감 ───────── */
 function etcSection() {
-  const b = S.settings.backup || {};
   const gd = gdrive.cfg();
   return `<div class="section" id="sec-etc">
     <h4>🧰 기타 설정 <span class="sub">캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
@@ -527,22 +525,6 @@ function etcSection() {
       <div class="row" style="gap:8px">
         <button class="btn sm soft" id="calTest">연결 확인</button>
         <span class="small" id="calTestMsg"></span>
-      </div>
-    </div>
-
-    <div class="setblock">
-      <div class="themehd"><b>☁️ 클라우드 백업 · 실시간 동기화</b></div>
-      <div class="frow">
-        <div class="field"><label>백업 서버 주소</label><input type="url" data-backup="url" value="${esc(b.url || '')}" placeholder="https://cloud-backup.psy6742.workers.dev">
-          <div class="hint">Worker 주소만 넣으세요 (끝의 <code>/backup</code> 은 빼도 됩니다).</div></div>
-        <div class="field"><label>백업 코드</label><input type="text" data-backup="code" value="${esc(b.code || '')}" placeholder="다른 앱과 같은 코드" autocomplete="off"></div>
-      </div>
-      <label class="checkline"><input type="checkbox" data-backup="auto" ${b.auto ? 'checked' : ''}> 고친 내용을 2초 뒤 클라우드에 자동 저장</label>
-      <label class="checkline"><input type="checkbox" data-backup="sync" ${b.sync ? 'checked' : ''}> 아이패드 ↔ 데스크탑 실시간 동기화 (5초마다 확인)</label>
-      <div class="row" style="gap:8px;margin-top:8px">
-        <button class="btn sm primary" id="doBackup">지금 백업</button>
-        <button class="btn sm soft" id="doRestore">클라우드에서 불러오기</button>
-        <span class="small" id="backupMsg">${esc(backup.statusText())}</span>
       </div>
     </div>
 
@@ -613,7 +595,7 @@ function aboutSection() {
     <h4>📓 우리 반 학급일지 v${APP_VERSION}</h4>
     <div class="small" style="line-height:1.7">
       출결 · 시간표·진도 · 교시별 손글씨 · 생활 메모 · 학생정보 · 상담기록 · 체크리스트 · 평가 · 하교 · 정보 · 급식을 한 화면에.<br>
-      기록은 기기 안(IndexedDB)에 남고, 설정한 백업 서버에만 복사됩니다.
+      기록은 기기 안(IndexedDB)에 남고, 설정한 구글 드라이브 백업에만 복사됩니다.
     </div>
   </div>`;
 }
@@ -652,7 +634,6 @@ function wireSettings(el, close) {
   const sc = () => (S.settings.school = S.settings.school || {});
   const ml = () => (S.settings.meal = S.settings.meal || {});
   const ai = () => (S.settings.air = S.settings.air || {});
-  const bk = () => (S.settings.backup = S.settings.backup || {});
 
   // v1.4 — 글자 입력칸은 'input' 마다 바로 저장한다 (붙여넣고 창을 바로 닫아도 남게).
   //        화면을 다시 그리는 일은 'change'(칸 바깥 클릭·Enter) 때만 한다 — 타자마다 다시 그리면 커서가 튄다.
@@ -662,16 +643,6 @@ function wireSettings(el, close) {
       S.settings[k] = inp.type === 'number' ? Number(inp.value) : inp.value.trim();
       touch({ silent: true });
       if (redraw) refresh();
-    };
-    inp.addEventListener('input', () => commit(false));
-    inp.addEventListener('change', () => commit(true));
-  });
-  el.querySelectorAll('[data-backup]').forEach(inp => {
-    const k = inp.dataset.backup;
-    const commit = (restart) => {
-      bk()[k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim();
-      touch({ silent: true });
-      if (restart) backup.startSync();
     };
     inp.addEventListener('input', () => commit(false));
     inp.addEventListener('change', () => commit(true));
@@ -856,27 +827,6 @@ function wireSettings(el, close) {
     const r = await listDay(todayISO(), { force: true });
     if (r && r.ok) { msg.textContent = `연결됨 · 오늘 일정 ${r.events.length}건`; msg.style.color = 'var(--t-mint-tx)'; }
     else { msg.textContent = '연결 실패 — 배포 주소·권한(모든 사용자) 확인'; msg.style.color = 'var(--t-coral-tx)'; }
-  };
-
-  el.querySelector('#doBackup').onclick = async () => {
-    const msg = el.querySelector('#backupMsg');
-    msg.textContent = '올리는 중…';
-    try {
-      const r = await backup.pushNow(true);
-      msg.textContent = r ? '백업 완료 · ' + backup.statusText() : '백업하지 못했습니다';
-      toast('클라우드에 백업했습니다', 'ok');
-    } catch (e) { msg.textContent = e.message; toast(e.message, 'err'); }
-  };
-  el.querySelector('#doRestore').onclick = async () => {
-    if (!(await confirmDlg('클라우드에 저장된 기록으로 이 기기를 바꿀까요?<br><span class="small">이 기기의 지금 기록은 덮어써집니다.</span>', { ok: '불러오기' }))) return;
-    const msg = el.querySelector('#backupMsg');
-    msg.textContent = '받는 중…';
-    try {
-      const r = await backup.pullNow(true);
-      if (!r) { msg.textContent = '저장된 백업이 없습니다'; return; }
-      close(); app.render();
-      toast('클라우드에서 불러왔습니다', 'ok');
-    } catch (e) { msg.textContent = e.message; toast(e.message, 'err'); }
   };
 
   /* ═══ v1.6.0 — ☁️ 구글 드라이브 날짜별 백업 ═══ */
