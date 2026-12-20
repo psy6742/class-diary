@@ -3,10 +3,12 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.6.3';
+const VERSION = 'class-diary-v1.6.4';
+/* v1.6.4 — 학교안심 받아쓰기 글꼴 (jsDelivr CDN). 한 번 받아 두고 오프라인에서도 쓴다 */
+const FONT_URL = 'https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimBadasseugiTTF-L.woff2';
 const ASSETS = [
   './', './index.html', './styles.css', './styles-v14.css', './styles-v142.css',
-  './styles-v144.css', './styles-v144-themes.css', './styles-v15.css', './styles-v152.css', './styles-v153.css', './styles-v154.css', './styles-v155.css', './styles-v156.css', './styles-v160.css', './styles-v161.css', './manifest.json',
+  './styles-v144.css', './styles-v144-themes.css', './styles-v15.css', './styles-v152.css', './styles-v153.css', './styles-v154.css', './styles-v155.css', './styles-v156.css', './styles-v160.css', './styles-v161.css', './styles-v164.css', './manifest.json',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
   './js/pen.js', './js/gdrive.js', './js/gcal.js', './js/gcal-sample.js', './js/seed.js', './js/runtime.js',
   './js/air.js', './js/meal.js', './js/theme.js', './js/layout.js',
@@ -34,6 +36,21 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.url === FONT_URL) {                   // v1.6.4 — 글꼴은 받아 둔 것을 먼저 쓴다 (오프라인 대비)
+    e.respondWith((async () => {
+      const c = await caches.open(VERSION);
+      const hit = await c.match(req);
+      if (hit) return hit;
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) c.put(req, fresh.clone()).catch(() => { });
+        return fresh;
+      } catch (err) {
+        return new Response('', { status: 504 });
+      }
+    })());
+    return;
+  }
   if (url.origin !== location.origin) return;   // 백업 서버·구글 캘린더·날씨 중계는 그대로
   e.respondWith((async () => {
     try {

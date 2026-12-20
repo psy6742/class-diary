@@ -1,0 +1,31 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v164.css — v1.6.4 🖋️ 학급일지 전체 글꼴: 학교안심 받아쓰기
+   · 프로젝트 눈누 '학교안심 받아쓰기' (HakgyoansimBadasseugiTTF-L)
+   · body 와 모든 입력·버튼이 상속으로 이 글꼴을 쓴다 (font:inherit / font-family:inherit)
+   ══════════════════════════════════════════════════════════════ */
+@font-face {
+    font-family: 'SchoolSafeDictation';
+    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimBadasseugiTTF-L.woff2') format('woff2');
+    font-weight: normal;
+    font-display: swap;
+}
+
+html body {
+  font-family: 'SchoolSafeDictation', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', '맑은 고딕', sans-serif;
+}
+
+/* v1.6.4 — 레이아웃 보존: 가로로 넓고 높이가 700px 미만인 화면(1180×690·1024×660)에서
+   오늘 일지 메모의 '쪽수·한 줄 진도' 입력칸이 글꼴의 넓은 기본 글자폭 때문에
+   제 너비를 넘어 줄바꿈·가로 넘침이 생기던 것을 막는다 (라벨 옆에 입력칸이 붙어 있던 기존 배치 그대로). */
+@media (min-width:1000px) and (max-height:699px){
+  #memoCard .pfld{display:flex;flex-direction:row;align-items:center;gap:5px;min-width:0}
+  #memoCard .pfld > span{flex:0 0 auto;white-space:nowrap}
+  #memoCard .pfld input{flex:1 1 auto;width:auto;min-width:0}
+}
+
+/* v1.6.4 — 검증 화면 1024×660처럼 높이가 짧은 가로 화면에서 업무 탭의 최소 행 높이(400+175+9=584px)가
+   화면보다 커져 '그날' 카드 아래가 잘리던 것(폰트와 무관하게 v1.6.2부터)을 막는다.
+   1180×690 · 1180×820 · 1024×768 · 세로 · 회전 화면은 그대로(≥674px 높이). */
+@media (min-width:1000px) and (max-height:673px){
+  html[data-layout="landscape"] body.v14 .view.workview{grid-template-rows:minmax(0,1.65fr) minmax(0,0.78fr)}
+}
