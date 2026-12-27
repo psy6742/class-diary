@@ -3,7 +3,8 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.6.4';
+const VERSION = 'class-diary-v1.6.5';
+/* v1.6.5 — activate 캐시 정리는 자기 접두사(class-diary-)만. 같은 도메인 다른 앱 캐시를 지우지 않는다 */
 /* v1.6.4 — 학교안심 받아쓰기 글꼴 (jsDelivr CDN). 한 번 받아 두고 오프라인에서도 쓴다 */
 const FONT_URL = 'https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimBadasseugiTTF-L.woff2';
 const ASSETS = [
@@ -27,7 +28,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('class-diary-') && k !== VERSION).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
