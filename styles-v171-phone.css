@@ -1,0 +1,111 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v171-phone.css — v1.7.1 📱 폰 컴팩트 모드 (≤768px)
+   · 전체 상하좌우 여백 축소 (390px 화면에서 더 촘촘하고 깔끔하게 — 잘림·겹침 없이)
+   · 머리말 구글 드라이브 연동 칩 = 버튼 (연동됨 / 연동 설정) + 연동 설정 시트
+   · 안내 탭 — 슬림 이름 줄(학생 고르기 ▾ + 이름 직접 입력) + 5종 컴팩트 카드
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 여백 축소 ───────── */
+#phoneApp #pHeader { padding: 6px 10px 6px; gap: 6px; }
+#phoneApp .brand { gap: 7px; }
+#phoneApp .brand .tile { width: 32px; height: 32px; border-radius: 10px; }
+#phoneApp .brand h1 { font-size: 16.5px; }
+#phoneApp .subrow { gap: 4px; }
+#phoneApp .classchip, #phoneApp .prevchip { padding: 0 5px; font-size: 10.5px; }
+
+#phoneApp .screen { gap: 6px; padding: 6px 8px 6px; }
+#phoneApp .screen.notice-screen { gap: 5px; padding: 6px 8px 5px; }
+#phoneApp .scr-head { padding: 0 2px; }
+#phoneApp .scr-head h2 { font-size: 17px; }
+#phoneApp .scr-head .sub { font-size: 11px; }
+#phoneApp .card { border-radius: 14px; }
+
+#phoneApp #pTabbar { padding: 4px 4px calc(5px + env(safe-area-inset-bottom)); }
+#phoneApp .tab { height: 46px; border-radius: 11px; }
+
+#phoneApp .datebar { gap: 5px; padding: 0; }
+#phoneApp .datebar .navbtn { width: 30px; height: 30px; border-radius: 9px; }
+#phoneApp .datebar .dt { font-size: 16.5px; }
+#phoneApp .datebar .today { height: 28px; padding: 0 10px; font-size: 12px; }
+
+#phoneApp .sumcard { padding: 8px 10px 9px; }
+#phoneApp .stats { gap: 4px; margin-top: 6px; }
+#phoneApp .stat { padding: 4px 1px 3px; }
+#phoneApp .listhd { padding: 7px 10px 4px; }
+#phoneApp .attlist { padding: 0 7px 5px; }
+#phoneApp .arow { padding: 5px 1px; }
+#phoneApp .subline { margin-top: 4px; padding-left: 17px; }
+#phoneApp .who { flex-basis: 52px; }
+#phoneApp .who .nm { font-size: 16px; }
+#phoneApp .st { height: 29px; padding: 0 6px; font-size: 12px; }
+
+#phoneApp .ttv2-hd { padding-left: 2px; padding-right: 2px; }
+#phoneApp .hintbar { margin-top: 0; }
+#phoneApp .nextbar { border-radius: 13px; }
+#phoneApp .prow2 { padding-left: 8px; padding-right: 8px; }
+
+#phoneApp .qlog { padding: 8px 10px 9px; }
+#phoneApp .recents { padding: 1px 10px; }
+#phoneApp .rrow { padding: 6px 0; }
+#phoneApp .todocard { padding: 3px 10px 4px; }
+#phoneApp .trow { padding: 6px 0; }
+#phoneApp .pwcard { padding-left: 10px; padding-right: 10px; }
+
+#phoneApp .sheet { padding: 6px 13px calc(11px + env(safe-area-inset-bottom)); }
+#phoneApp .grab { margin: 0 auto 6px; }
+#phoneApp .sheet-hd { gap: 8px; }
+#phoneApp .sheet-actions { margin-top: 9px; }
+#phoneApp .sheet-foot { margin-top: 6px; }
+#phoneApp .optlist { gap: 6px; margin-top: 8px; }
+#phoneApp .opt { padding: 8px 10px; }
+#phoneApp .noticebox { padding: 9px 10px; font-size: 14px; line-height: 1.5; }
+#phoneApp .ed-lb { margin-top: 7px; }
+
+/* ───────── 머리말 구글 드라이브 연동 칩 (버튼) ───────── */
+#phoneApp button.syncchip {
+  font-family: inherit; cursor: pointer; line-height: 1.25; padding: 5px 9px; font-size: 11.5px;
+}
+#phoneApp .syncchip.on { color: var(--t-mint-tx); background: var(--t-mint-soft); border-color: var(--t-mint-line); }
+#phoneApp .syncchip.on i { background: var(--t-mint-fill); }
+#phoneApp .syncchip.off { color: var(--t-tx3); background: var(--t-sf2); border-color: var(--t-ln2); }
+#phoneApp .syncchip.off i { background: var(--t-tx5); }
+
+/* 구글 드라이브 연동 시트 */
+#phoneApp .systat {
+  margin-top: 8px; padding: 7px 10px; border-radius: 10px;
+  font-size: 12px; font-weight: 700; line-height: 1.4; color: var(--t-tx3);
+  background: var(--t-sf2); border: 1px solid var(--t-ln2);
+  white-space: normal; word-break: keep-all;
+}
+#phoneApp .systat.on { color: var(--t-mint-tx); background: var(--t-mint-soft); border-color: var(--t-mint-line); }
+#phoneApp .syncsheet .sheet-actions { gap: 6px; }
+#phoneApp .syncsheet .btn.big { font-size: 14.5px; padding: 0 9px; height: 44px; }
+#phoneApp .syncsheet .edin { font-size: 13px; }
+
+/* ───────── 안내 탭 — 슬림 이름 줄 + 5종 컴팩트 카드 ───────── */
+#phoneApp .picker.nt-slim { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+#phoneApp .ntsel {
+  flex: 0 0 116px; min-width: 0; height: 36px; border-radius: 10px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1);
+  font-size: 13px; font-weight: 700; color: var(--t-tx0); padding: 0 5px;
+}
+#phoneApp .ntin {
+  flex: 1 1 auto; min-width: 0; height: 36px; border-radius: 10px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1);
+  padding: 0 9px; font-size: 13.5px; font-weight: 700; color: var(--t-tx0);
+}
+#phoneApp .ntin::placeholder { font-size: 12px; font-weight: 600; color: var(--t-tx4); }
+#phoneApp .ntsel:focus, #phoneApp .ntin:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+#phoneApp .tpl-list { gap: 5px; }
+#phoneApp .tpl { padding: 6px 9px 7px; }
+#phoneApp .tpl-hd { gap: 5px; }
+#phoneApp .tpl-hd .num { width: 20px; height: 20px; border-radius: 6px; font-size: 11.5px; }
+#phoneApp .tpl-hd .num.l { background: var(--t-coral-fill); }
+#phoneApp .tpl-hd h3 { font-size: 13px; }
+#phoneApp .copybtn { height: 28px; font-size: 11.5px; padding: 0 8px; }
+#phoneApp .tpl-body {
+  margin-top: 3px; font-size: 12px; line-height: 1.42; color: var(--t-tx2); letter-spacing: -0.015em;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}

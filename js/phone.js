@@ -15,11 +15,17 @@ import {
   esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO, isWeekend,
 } from './util.js';
 import {
-  NOTICE_TPL, NOTICE_META, josa, josaForms, withName, fieldNotice, mdSlash, spanDays, josaExamples,
+  NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
+  mdSlash, schoolDaysBetween, fieldTotalDays, templateBody, allNoticeTemplates, stripSurname,
 } from './notice.js';
 import { loadMonth } from './meal.js';
 import { copyText } from './ui.js';
 import { PenPad } from './pen.js';
+import {
+  cfg as gdriveCfg, isConfigured as gdriveConfigured, setCfg as gdriveSetCfg,
+  saveNow as gdriveSaveNow, pullLatest as gdrivePullLatest, startAuto as gdriveStartAuto,
+  statusText as gdriveStatusText,
+} from './gdrive.js';
 
 /* ───────── 6탭 — 정확한 순서·짧은 이름 ───────── */
 export const PHONE_TABS = [
@@ -50,7 +56,8 @@ const P = {
   ed: null,             // 교시 자세히 시트 초안
   todoText: '',
   counsel: { sid: null, type: 'phone', memo: '' },
-  fieldVals: null,      // 체험학습 기간·목적지·누적
+  notice: null,         // 안내 문구 팝업 입력값 (체험학습·경조사·법정감염병)
+  noticeName: '',       // 안내 탭 — 이름 직접 입력 / 명단에서 고른 이름(성 뗌)
   lunchMenu: null,
   lunchDate: null,
   pad: null,
@@ -167,10 +174,10 @@ function screenTT() {
   ps.forEach((p, i) => {
     rows.push(periodRowHTML(p, i, st));
     if (i === 3 && ps.length >= 5) {
-      rows.push(`<button class="lunch2" data-act="lunch">
+      rows.push(`<button class="lunch2" data-act="lunch" title="점심 ${esc(lunchTime)} · 눌러서 급식 식단 보기">
         <span class="lic">🍚</span>
         <span class="lmain">
-          <span class="ll1"><b>점심</b><span class="lt">${esc(lunchTime)}</span></span>
+          <span class="ll1"><b>점심</b></span>
           <span class="lmenu" id="pLunchMenu">불러오는 중…</span>
         </span>
         <span class="lgo">급식 ›</span>
@@ -302,6 +309,7 @@ function fieldKindLabel(kind) {
   if (kind === '경조사-결혼') return '💍 경조사(결혼)';
   if (kind === '경조사-상') return '🕯️ 경조사(상)';
   if (kind === '체험학습') return '🏞 체험학습';
+  if (kind === '법정감염병') return '🦠 법정감염병';
   return '📌 출석인정';
 }
 
@@ -355,14 +363,6 @@ function screenAtt() {
         <div class="stat blue"><b>${c.field || 0}</b><span>출석인정</span></div>
       </div>
     </section>
-
-    <div class="autotip">
-      <span class="ic">📋</span>
-      <div class="tip-txt">
-        <span class="l1"><b>출석인정</b>(체험학습·경조사)을 누르면</span>
-        <span class="l2">학부모 <b>안내 문구</b>가 자동으로 떠요 <em>복사 1탭</em></span>
-      </div>
-    </div>
 
     <section class="card listcard">
       <div class="listhd"><h2>학생별 출결</h2><span class="sub">버튼을 누르면 바로 저장</span></div>
@@ -434,95 +434,47 @@ function screenCounsel() {
   </div>`;
 }
 
-/* ══════════════════ 안내 문구 4종 ══════════════════ */
+/* ══════════════════ 안내 문구 5종 (v1.7.1 — 슬림 이름 줄 + 컴팩트 카드) ══════════════════ */
 function pickedStudent() {
   const list = allStudents();
   if (!list.length) return null;
-  const s = studentById(P.pickSid);
-  return s || list[0];
+  return studentById(P.pickSid) || list[0];
+}
+
+function phoneNoticeText(key, given) {
+  const g = String(given || '').trim();
+  if (key === 'safety') return withName(templateBody('safety'), g);
+  if (key === 'legal') return legalNotice({ name: g });
+  return templateBody(key);
 }
 
 function screenNotice() {
   const list = allStudents();
-  const picked = pickedStudent();
-  if (picked && P.pickSid == null) P.pickSid = picked.id;
-  const name = picked ? picked.name : '학생';
-  const j = josaForms(name);
-  const ex = { withB: '하준', noB: '민서' };   // 받침 조사 예시는 늘 이 두 이름으로 보여 준다
-  const mk = (n) => {
-    const nj = josaForms(n);
-    const on = picked && picked.name === n;
-    return `<div class="jtile ${on ? 'on' : ''}">
-      <b>${esc(n)} → ${esc(nj.ui)}</b>
-      <span>${esc(nj.eun)} · ${esc(nj.i)} · ${esc(nj.eul)} · ${esc(nj.ui)}</span>
-    </div>`;
-  };
-  const stuChips = list.map(s => `<button class="chip ${picked && picked.id === s.id ? 'on' : ''}" data-act="pick" data-sid="${esc(s.id)}">${esc(s.name)}</button>`).join('');
-
+  const tpls = allNoticeTemplates();
+  const given = String(P.noticeName || '').trim();
+  const opt = list.map(s => `<option value="${esc(s.id)}" ${P.pickSid === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  const cards = tpls.map(t => `<section class="card tpl" data-tpl="${esc(t.key)}">
+      <div class="tpl-hd">
+        <span class="num ${t.cls}">${esc(t.no)}</span>
+        <h3>${esc(t.title)}</h3>
+        <button class="copybtn" data-act="copytpl" data-key="${esc(t.key)}">📋 복사</button>
+      </div>
+      <div class="tpl-body">${esc(phoneNoticeText(t.key, given))}</div>
+    </section>`).join('');
   return `<div class="screen scroll notice-screen" data-screen="notice">
-    <div class="scr-head"><h2>📋 안내 문구</h2><span class="sub">정보 탭 · 학부모 발송용 4종</span></div>
+    <div class="scr-head"><h2>📋 안내 문구</h2></div>
 
-    <section class="card picker">
-      <div class="pick-lb">학생을 고르면 받침 조사가 바뀌어요<span class="push">지금: ${esc(name)} → ${esc(j.ui)}</span></div>
-      <div class="chips">${stuChips || '<span class="small">학생정보에 학생이 없습니다</span>'}</div>
-      <div class="josaprev">${mk(ex.noB)}${mk(ex.withB)}</div>
+    <section class="card picker nt-slim">
+      <select class="ntsel" id="pNtStudent" aria-label="학생 고르기">
+        <option value="">학생 고르기</option>${opt}
+      </select>
+      <input class="ntin" id="pNtName" type="text" value="${esc(P.noticeName || '')}" placeholder="이름 직접 입력 (예: 보연)" autocomplete="off" aria-label="이름 직접 입력">
     </section>
 
-    <div class="tpl-list">
-      <section class="card tpl" data-tpl="field">
-        <div class="tpl-hd">
-          <span class="num">1</span>
-          <h3>&lt;학교장허가 교외체험학습&gt;</h3>
-          <button class="copybtn" data-act="copytpl" data-key="field">📋 복사</button>
-        </div>
-        <div class="tpl-body">
-          <span class="ln">기간 : O/O~O/O(O일간) · 목적지 :</span>
-          <span class="ln">* 금회까지 누적 사용 기간 : O일</span>
-          <span class="ln ln3">* 체험학습 종료 후 일주일 이내에 결과 보고서를 반드시 제출해 주셔야 합니다. 제출하지 않으신 경우 미인정결석으로 변경 처리됩니다.</span>
-        </div>
-      </section>
-
-      <section class="card tpl" data-tpl="wedding">
-        <div class="tpl-hd">
-          <span class="num c">2</span>
-          <h3>&lt;경조사 출석인정결석 안내&gt;</h3>
-          <button class="copybtn" data-act="copytpl" data-key="wedding">📋 복사</button>
-        </div>
-        <div class="tpl-body">
-          <span class="ln"><span class="kind wed">💍 결혼</span>기간 : ○/○(○) (1일간)</span>
-          <span class="ln ln2">사유 : (예: 형제·자매 결혼 등) · 청첩장 등 · 형제, 자매, 부, 모 결혼 1일 · 하이클래스 '출결알리기' 등록</span>
-          <span class="ln tail">가족의 경사를 축하합니다.</span>
-        </div>
-      </section>
-
-      <section class="card tpl" data-tpl="funeral">
-        <div class="tpl-hd">
-          <span class="num a">3</span>
-          <h3>&lt;경조사 출석인정결석 안내&gt;</h3>
-          <button class="copybtn" data-act="copytpl" data-key="funeral">📋 복사</button>
-        </div>
-        <div class="tpl-body">
-          <span class="ln"><span class="kind fun">🕯️ 사망·상</span>기간 : ○/○(○) ~ ○/○(○) (○일간)</span>
-          <span class="ln ln2">사유 : (예: 조부모상, 외조부모상, 부모상 등) · 사망진단서 등 · 부모, 조부모, 외조부모 5일 · 증조부모·형제·자매 3일</span>
-          <span class="ln tail">삼가 고인의 명복을 빕니다.</span>
-        </div>
-      </section>
-
-      <section class="card tpl" data-tpl="safety">
-        <div class="tpl-hd">
-          <span class="num p">4</span>
-          <h3>학교안전공제회 보상 청구 안내</h3>
-          <button class="copybtn" data-act="copytpl" data-key="safety">📋 복사</button>
-        </div>
-        <div class="tpl-body">
-          <span class="ln ln2"><span class="kind saf">👤 이름 자동</span>안녕하세요? 학교안전공제회 보상 청구 및 서류 제출과 관련하여 안내드립니다.</span>
-          <span class="ln">'학부모 로그인' → 서류 업로드 · 심사 2~6개월</span>
-          <span class="ln ln2"><span class="namefill">${esc(j.ui)}</span> 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.</span>
-        </div>
-      </section>
-    </div>
+    <div class="tpl-list">${cards || '<div class="empty" style="padding:14px 4px">안내 문구가 없습니다</div>'}</div>
   </div>`;
 }
+
 
 /* ══════════════════ 비번 ══════════════════ */
 function screenPW() {
@@ -551,21 +503,56 @@ function screenPW() {
 }
 
 /* ══════════════════ 바텀시트 ══════════════════ */
+function defaultReasonForPhone(kind) {
+  if (kind === '체험학습') return '체험학습';
+  if (kind === '경조사-결혼') return '경조사(결혼)';
+  if (kind === '경조사-상') return '경조사(상)';
+  if (kind === '법정감염병') return '법정감염병';
+  return '';
+}
+
+const isIsoDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+/** 누적 사용 기간 기본값 — 지난 체험학습 수업일 + 이번 기간 수업일 */
+function phoneAccumFor(sid, from, to) {
+  if (!sid || !isIsoDate(from) || !isIsoDate(to) || to < from) return '';
+  return `${fieldTotalDays(sid, from, to)}일`;
+}
+
+/** 출결 → 안내 문구 시트의 입력값 초안 (같은 학생·사유면 쓰던 값 유지) */
+function noticeValsFor(sid, kind) {
+  const key = keyOfKind(kind) || 'field';
+  if (!P.notice || P.notice.sid !== sid || P.notice.kind !== kind) {
+    const date = P.date;
+    const v = {
+      sid, kind, key, date,
+      from: date, to: key === 'field' ? addDaysISO(date, 1) : date,
+      dest: '', accum: '', accumAuto: true, reason: '', illness: '',
+    };
+    if (key === 'field') v.accum = phoneAccumFor(sid, v.from, v.to);
+    P.notice = v;
+  }
+  return P.notice;
+}
+
 function noticeTextFor(sh) {
   const name = nameOf(sh.sid);
-  if (sh.kind === '체험학습') {
-    const v = P.fieldVals || {};
-    const okD = /^\d{4}-\d{2}-\d{2}$/.test(v.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(v.to || '');
+  const given = stripSurname(name || '');
+  const v = P.notice || {};
+  const key = keyOfKind(sh.kind) || '';
+  if (key === 'field') {
+    const okD = isIsoDate(v.from) && isIsoDate(v.to) && v.to >= v.from;
     return fieldNotice({
       period: okD ? `${mdSlash(v.from)}~${mdSlash(v.to)}` : 'O/O~O/O',
-      days: okD ? `${Math.max(1, spanDays(v.from, v.to))}일간` : 'O일간',
+      days: okD ? `${schoolDaysBetween(v.from, v.to)}일간` : 'O일간',
       dest: v.dest || '',
       accum: v.accum ? (/일$/.test(v.accum) ? v.accum : v.accum + '일') : '',
     });
   }
-  if (sh.kind === '경조사-결혼') return NOTICE_TPL.wedding;
-  if (sh.kind === '경조사-상') return NOTICE_TPL.funeral;
-  if (sh.kind === 'safety') return withName(NOTICE_TPL.safety, name || '학생');
+  if (key === 'wedding') return weddingNotice({ date: v.date || P.date, reason: v.reason || '' });
+  if (key === 'funeral') return funeralNotice({ from: v.from, to: v.to, reason: v.reason || '' });
+  if (key === 'legal') return legalNotice({ from: v.from, illness: v.illness || '', name: given });
+  if (key === 'safety') return withName(templateBody('safety'), given);
   return '';
 }
 
@@ -592,6 +579,9 @@ function sheetHTML() {
           <button class="opt" data-act="choose" data-kind="경조사-상">
             <span class="oic">🕯️</span><span class="ot"><b>경조사 — 사망(상)</b><span>5일 / 3일 · 사망진단서 등</span></span><span class="go">›</span>
           </button>
+          <button class="opt" data-act="choose" data-kind="법정감염병">
+            <span class="oic">🦠</span><span class="ot"><b>법정감염병</b><span>완치시까지 · 격리기간 증빙서류</span></span><span class="go">›</span>
+          </button>
         </div>
         <div class="sheet-foot">취소하려면 빈 곳을 눌러 닫으세요</div>
       </div>
@@ -599,14 +589,51 @@ function sheetHTML() {
   }
   if (sh.type === 'notice') {
     const name = nameOf(sh.sid);
-    const isField = sh.kind === '체험학습';
-    const isWed = sh.kind === '경조사-결혼';
-    const title = isField ? '학부모 안내 문구가 준비됐어요' : '경조사 안내 문구가 준비됐어요';
-    const sub = `${name} · ${isField ? '체험학습(출석인정) · 입력 즉시 자동 생성' : isWed ? '경조사(결혼) · 1일간' : '경조사(사망·상) · 5일 / 3일'}`;
-    const v = P.fieldVals || {};
-    const strip = isField
-      ? '⚡ 출석인정으로 저장됐어요 · <span class="fillkey">파란 글씨</span> = 자동으로 채워진 값'
-      : '⚡ 경조사(출석인정)로 저장됐어요 · ○ 부분만 상황에 맞게 채워 보내세요';
+    const key = keyOfKind(sh.kind) || '';
+    const v = P.notice || {};
+    const title = key === 'field' ? '학부모 안내 문구가 준비됐어요'
+      : key === 'legal' ? '법정감염병 안내 문구가 준비됐어요'
+      : key === 'safety' ? '학교안전공제회 안내 문구'
+      : '경조사 안내 문구가 준비됐어요';
+    const sub = `${name} · ${NOTICE_SUB[key] || ''}`;
+    const strip = key === 'field' ? '⚡ 출석인정으로 저장됐어요 · <span class="fillkey">파란 글씨</span> = 자동으로 채워진 값'
+      : key === 'wedding' ? '⚡ 경조사로 저장됐어요 · 날짜와 사유를 넣으면 문구가 바로 바뀝니다'
+      : key === 'funeral' ? '⚡ 경조사로 저장됐어요 · 시작일·끝일과 사유를 넣으면 문구가 바로 바뀝니다'
+      : '⚡ 출석인정으로 저장됐어요 · 시작일과 병명을 넣으면 문구가 바로 바뀝니다';
+    let fields = '';
+    if (key === 'field') {
+      fields = `
+        <div class="ed-lb">기간 <span class="edsub">시작 ~ 끝 · 주말·공휴일·방학 뺀 수업일</span></div>
+        <div class="eddays">
+          <input class="edin" type="date" id="ntFrom" value="${esc(v.from || '')}" aria-label="기간 시작">
+          <input class="edin" type="date" id="ntTo" value="${esc(v.to || '')}" aria-label="기간 끝">
+        </div>
+        <div class="ed-lb">목적지</div>
+        <input class="edin" type="text" id="ntDest" value="${esc(v.dest || '')}" placeholder="예: 제주도" autocomplete="off">
+        <div class="ed-lb">누적 사용 기간 <span class="edsub">지난 체험학습 + 이번 기간</span></div>
+        <input class="edin" type="text" id="ntAccum" value="${esc(v.accum || '')}" placeholder="예: 2일" autocomplete="off">`;
+    } else if (key === 'wedding') {
+      fields = `
+        <div class="ed-lb">날짜</div>
+        <input class="edin" type="date" id="ntDate" value="${esc(v.date || P.date)}" aria-label="날짜">
+        <div class="ed-lb">사유</div>
+        <input class="edin" type="text" id="ntReason" value="${esc(v.reason || '')}" placeholder="예: 형제·자매 결혼 등" autocomplete="off">`;
+    } else if (key === 'funeral') {
+      fields = `
+        <div class="ed-lb">기간 <span class="edsub">시작 ~ 끝 · 수업일 수 자동</span></div>
+        <div class="eddays">
+          <input class="edin" type="date" id="ntFrom" value="${esc(v.from || '')}" aria-label="시작일">
+          <input class="edin" type="date" id="ntTo" value="${esc(v.to || '')}" aria-label="끝일">
+        </div>
+        <div class="ed-lb">사유</div>
+        <input class="edin" type="text" id="ntReason" value="${esc(v.reason || '')}" placeholder="예: 조부모상, 외조부모상, 부모상 등" autocomplete="off">`;
+    } else if (key === 'legal') {
+      fields = `
+        <div class="ed-lb">시작일</div>
+        <input class="edin" type="date" id="ntFrom" value="${esc(v.from || P.date)}" aria-label="시작일">
+        <div class="ed-lb">병명</div>
+        <input class="edin" type="text" id="ntIllness" value="${esc(v.illness || '')}" placeholder="예: 인플루엔자, 수두" autocomplete="off">`;
+    }
     return `<div class="sheet-bg" data-act="close">
       <div class="sheet ntsheet" data-stop="1">
         <div class="grab"></div>
@@ -616,16 +643,7 @@ function sheetHTML() {
           <button class="xbtn" data-act="close">✕</button>
         </div>
         <div class="autostrip">${strip}</div>
-        ${isField ? `
-        <div class="ed-lb">기간 <span class="edsub">시작 ~ 끝 (끝 날 포함 · 자동 일수)</span></div>
-        <div class="eddays">
-          <input class="edin" type="date" id="ntFrom" value="${esc(v.from || '')}" aria-label="기간 시작">
-          <input class="edin" type="date" id="ntTo" value="${esc(v.to || '')}" aria-label="기간 끝">
-        </div>
-        <div class="ed-lb">목적지</div>
-        <input class="edin" type="text" id="ntDest" value="${esc(v.dest || '')}" placeholder="예: 제주도" autocomplete="off">
-        <div class="ed-lb">누적 사용 기간 <span class="edsub">이번까지 합계</span></div>
-        <input class="edin" type="text" id="ntAccum" value="${esc(v.accum || '')}" placeholder="예: 2일" autocomplete="off">` : ''}
+        ${fields}
         <div class="noticebox" id="noticeBox">${esc(noticeTextFor(sh))}</div>
         <div class="sheet-actions">
           <button class="btn primary big grow" data-act="copynotice">📋 복사</button>
@@ -689,10 +707,9 @@ function sheetHTML() {
   }
   if (sh.type === 'full') {
     const key = sh.key;
-    const picked = pickedStudent();
-    const name = picked ? picked.name : '학생';
-    const title = { field: '<학교장허가 교외체험학습>', wedding: '<경조사 출석인정결석 안내> · 결혼', funeral: '<경조사 출석인정결석 안내> · 사망·상', safety: '학교안전공제회 보상 청구 안내' }[key];
-    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
+    const tpl = allNoticeTemplates().find(t => t.key === key);
+    const title = tpl ? tpl.title : (NOTICE_META[key] ? NOTICE_META[key].title : '안내 문구');
+    const txt = phoneNoticeText(key, P.noticeName || '');
     return `<div class="sheet-bg" data-act="close">
       <div class="sheet ntsheet" data-stop="1">
         <div class="grab"></div>
@@ -729,6 +746,31 @@ function sheetHTML() {
       </div>
     </div>`;
   }
+  if (sh.type === 'sync') {
+    const c = gdriveCfg();
+    const on = gdriveConfigured();
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet syncsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">☁️</div>
+          <div class="tt"><h2>구글 드라이브 연동</h2><div class="sub">아이패드·데스크탑과 같은 기록을 주고받아요</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="ed-lb">웹 앱 URL</div>
+        <input class="edin" id="syUrl" type="url" inputmode="url" value="${esc(c.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="ed-lb">백업 코드</div>
+        <input class="edin" id="syCode" type="text" value="${esc(c.code || '')}" placeholder="백업 코드" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="systat ${on ? 'on' : ''}" id="syStatus">${esc(gdriveStatusText())}</div>
+        <div class="sheet-actions">
+          <button class="btn soft big" data-act="syncsave">저장</button>
+          <button class="btn soft big grow" data-act="syncpull">지금 불러오기</button>
+          <button class="btn primary big grow" data-act="syncpush">지금 저장</button>
+        </div>
+        <div class="sheet-foot">설정은 이 기기에만 저장돼요 · 불러오기 전에 이 기기 기록을 사본으로 먼저 남깁니다</div>
+      </div>
+    </div>`;
+  }
   return '';
 }
 
@@ -746,7 +788,7 @@ function shellHTML() {
           </div>
         </div>
       </div>
-      <div class="syncchip" title="아이패드·데스크탑과 구글 드라이브 자동 연동"><i></i>아이패드 연동</div>
+      <button type="button" class="syncchip off" id="pSyncChip" data-act="syncopen" title="구글 드라이브 연동 설정"><i></i><span id="pSyncLabel">연동 설정</span></button>
     </header>
     <main id="pView"></main>
     <nav id="pTabbar" aria-label="폰 컴팩트 메뉴"></nav>
@@ -775,6 +817,7 @@ export function renderPhone() {
   if (chip) chip.textContent = S.settings.className || '우리 반';
   const ex = document.getElementById('pExChip');
   if (ex) ex.classList.toggle('hidden', !S.settings.sample);
+  paintSyncChip();
 
   const prevScr = view.querySelector('.screen.scroll');
   const keepScr = prevScr ? prevScr.scrollTop : 0;
@@ -812,6 +855,18 @@ export function renderPhone() {
     P._ttKey = ttKeyNow();
     paintLunch();
   }
+}
+
+/** v1.7.1 — 머리말 구글 드라이브 연동 칩: 설정되면 초록 점 + 연동됨, 아니면 회색 점 + 연동 설정 */
+function paintSyncChip() {
+  const chip = document.getElementById('pSyncChip');
+  if (!chip) return;
+  const on = gdriveConfigured();
+  chip.classList.toggle('on', on);
+  chip.classList.toggle('off', !on);
+  const lb = document.getElementById('pSyncLabel');
+  if (lb) lb.textContent = on ? '연동됨' : '연동 설정';
+  chip.title = on ? '구글 드라이브 연동됨 · 눌러서 설정·지금 동기화' : '구글 드라이브 연동 설정';
 }
 
 async function paintLunch() {
@@ -953,10 +1008,10 @@ async function onShellClick(e) {
     const kind = el.dataset.kind;
     if (!sid) return;
     const prev = attendanceOf(P.date)[sid] || {};
-    const reason = (prev.reason && prev.kind === kind) ? prev.reason
-      : (kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)');
+    const reason = (prev.reason && prev.kind === kind) ? prev.reason : defaultReasonForPhone(kind);
     setAttendance(P.date, sid, 'field', reason, { kind });
-    P.fieldVals = { from: P.date, to: addDaysISO(P.date, 1), dest: '', accum: '' };
+    P.notice = null;
+    noticeValsFor(sid, kind);
     P.sheet = { type: 'notice', sid, kind };
     touch({ silent: true });
     renderPhone();
@@ -964,13 +1019,13 @@ async function onShellClick(e) {
   }
   if (act === 'notice') {
     const sid = el.dataset.sid;
-    const kind = attKind(P.date, sid);
-    if (!kind) { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
-    if (kind === '체험학습') {
-      const prev = attendanceOf(P.date)[sid] || {};
-      P.fieldVals = (P.fieldVals && P.fieldVals.sid === sid) ? P.fieldVals : { sid, from: P.date, to: addDaysISO(P.date, 1), dest: '', accum: '' };
-      if (prev.reason && !/체험학습/.test(P.fieldVals.dest || '') && !P.fieldVals.dest) P.fieldVals.dest = '';
+    let kind = attKind(P.date, sid);
+    if (!kind) {
+      const rec = attendanceOf(P.date)[sid] || {};
+      if (rec.status === 'field') kind = /경조사/.test(rec.reason || '') ? (/결혼/.test(rec.reason || '') ? '경조사-결혼' : '경조사-상') : '체험학습';
     }
+    if (!kind) { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
+    noticeValsFor(sid, kind);
     P.sheet = { type: 'notice', sid, kind };
     renderPhone();
     return;
@@ -978,8 +1033,9 @@ async function onShellClick(e) {
   if (act === 'copynotice') {
     const sh = P.sheet;
     if (sh && sh.type === 'notice') {
+      const key = keyOfKind(sh.kind) || '';
       const ok = await copyText(noticeTextFor(sh));
-      toast(ok ? `복사했어요 · ${sh.kind === '체험학습' ? '체험학습' : '경조사'} 안내 문구` : '복사하지 못했어요');
+      toast(ok ? `복사했어요 · ${NOTICE_SUB[key] || '출석인정'} 안내 문구` : '복사하지 못했어요');
     }
     return;
   }
@@ -1037,24 +1093,54 @@ async function onShellClick(e) {
   }
 
   /* ── 안내 문구 ── */
-  if (act === 'pick') { P.pickSid = el.dataset.sid; renderPhone(); return; }
-  if (act === 'copytpl') {
+  if (act === 'copytpl' || act === 'copyfull') {
     const key = el.dataset.key;
-    const picked = pickedStudent();
-    const name = picked ? picked.name : '';
-    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
-    const meta = NOTICE_META[key];
-    const ok = await copyText(txt);
-    toast(ok ? `복사했어요 · ${meta.label}${key === 'safety' && name ? ` · ${name}${josa(name, 'ui')}` : ''}` : '복사하지 못했어요');
+    const given = String(P.noticeName || '').trim();
+    const tpl = allNoticeTemplates().find(t => t.key === key);
+    const ok = await copyText(phoneNoticeText(key, given));
+    toast(ok ? `복사했어요 · ${tpl ? tpl.label : '안내 문구'}` : '복사하지 못했어요');
     return;
   }
-  if (act === 'copyfull') {
-    const key = el.dataset.key;
-    const picked = pickedStudent();
-    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, picked ? picked.name : '') : NOTICE_TPL[key];
-    const ok = await copyText(txt);
-    toast(ok ? `복사했어요 · ${NOTICE_META[key].label}` : '복사하지 못했어요');
-    return;
+
+  /* ── 구글 드라이브 연동 시트 ── */
+  if (act === 'syncopen') { P.sheet = { type: 'sync' }; renderPhone(); return; }
+  if (act === 'syncsave' || act === 'syncpush' || act === 'syncpull') {
+    const urlEl = document.getElementById('syUrl');
+    const codeEl = document.getElementById('syCode');
+    const stEl = document.getElementById('syStatus');
+    if (urlEl || codeEl) {
+      gdriveSetCfg({ url: (urlEl ? urlEl.value : '').trim(), code: (codeEl ? codeEl.value : '').trim() });
+      gdriveStartAuto();
+      paintSyncChip();
+    }
+    const setStat = txt => { const el = document.getElementById('syStatus'); if (el) { el.textContent = txt; el.classList.toggle('on', gdriveConfigured()); } };
+    if (!gdriveConfigured()) { toast('웹 앱 URL과 백업 코드를 먼저 넣어 주세요'); setStat(gdriveStatusText()); return; }
+    if (act === 'syncsave') {
+      setStat(gdriveStatusText());
+      toast('구글 드라이브 연동 설정을 저장했어요');
+      return;
+    }
+    if (act === 'syncpush') {
+      setStat('드라이브에 저장하는 중…');
+      try {
+        const r = await gdriveSaveNow({ manual: true });
+        setStat(gdriveStatusText());
+        toast(r && r.ok !== false ? '드라이브에 지금 저장했어요' : '드라이브에 저장하지 못했어요');
+      } catch (e) { setStat(gdriveStatusText()); toast(e.message || '드라이브에 저장하지 못했어요'); }
+      return;
+    }
+    if (act === 'syncpull') {
+      setStat('드라이브에서 받는 중…');
+      try {
+        await gdrivePullLatest({ withSafety: true });
+        paintSyncChip();
+        renderPhone();
+        const el = document.getElementById('syStatus');
+        if (el) el.textContent = gdriveStatusText();
+        toast('드라이브 최신 기록을 받아왔어요');
+      } catch (e) { setStat('드라이브에서 받지 못했어요 — ' + (e.message || e)); toast(e.message || '드라이브에서 받지 못했어요'); }
+      return;
+    }
   }
 
   /* ── 비번 ── */
@@ -1075,11 +1161,65 @@ function onShellInput(e) {
   if (t.id === 'todoAdd') { P.todoText = t.value; return; }
   if (t.id === 'edPage' && P.ed) { P.ed.page = t.value; return; }
   if (t.id === 'edProg' && P.ed) { P.ed.progress = t.value; return; }
-  if (t.id === 'ntDest' && P.fieldVals) { P.fieldVals.dest = t.value; paintNoticeBox(); return; }
-  if (t.id === 'ntAccum' && P.fieldVals) { P.fieldVals.accum = t.value; paintNoticeBox(); return; }
+  const nv = P.notice;
+  if (t.id === 'ntDest' && nv) { nv.dest = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntAccum' && nv) {
+    nv.accum = t.value;
+    const auto = phoneAccumFor(nv.sid, nv.from, nv.to);
+    nv.accumAuto = !auto ? true : (t.value.trim() === auto || t.value.trim() === auto.replace(/일$/, ''));
+    paintNoticeBox();
+    return;
+  }
   if (t.id === 'rsnInput' && P.sheet && P.sheet.type === 'reason') { P.sheet.value = t.value; return; }
-  if (t.id === 'ntFrom' && P.fieldVals) { P.fieldVals.from = t.value; paintNoticeBox(); return; }
-  if (t.id === 'ntTo' && P.fieldVals) { P.fieldVals.to = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntDate' && nv) { nv.date = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntReason' && nv) { nv.reason = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntIllness' && nv) { nv.illness = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntFrom' && nv) {
+    nv.from = t.value;
+    if (nv.key === 'field') syncPhoneAccum();
+    paintNoticeBox();
+    return;
+  }
+  if (t.id === 'ntTo' && nv) {
+    nv.to = t.value;
+    if (nv.key === 'field') syncPhoneAccum();
+    paintNoticeBox();
+    return;
+  }
+  /* 이름 입력칸은 'input' 만, 학생 고르기는 'change' 만 받는다
+     (입력칸이 포커스를 잃을 때 나는 change 가 드롭다운에서 고른 이름을 덮어쓰지 않게) */
+  if (t.id === 'pNtName') {
+    if (e.type !== 'input') return;
+    P.noticeName = t.value;
+    paintPhoneNoticeCards();
+    return;
+  }
+  if (t.id === 'pNtStudent') {
+    if (e.type !== 'change') return;
+    const s = studentById(t.value);
+    P.pickSid = s ? s.id : null;
+    if (s) P.noticeName = stripSurname(s.name);
+    renderPhone();
+    return;
+  }
+}
+
+/** 체험학습 기간이 바뀌면 누적 사용 기간을 자동으로 다시 채운다 (직접 고친 뒤에는 두 손 뗀다) */
+function syncPhoneAccum() {
+  const nv = P.notice;
+  if (!nv || !nv.accumAuto) return;
+  nv.accum = phoneAccumFor(nv.sid, nv.from, nv.to);
+  const el = document.getElementById('ntAccum');
+  if (el) el.value = nv.accum;
+}
+
+/** 안내 탭 — 이름이 바뀌면 카드 본문만 다시 그린다 (입력 포커스 유지) */
+function paintPhoneNoticeCards() {
+  const given = String(P.noticeName || '').trim();
+  document.querySelectorAll('#pView .tpl[data-tpl]').forEach(card => {
+    const body = card.querySelector('.tpl-body');
+    if (body) body.textContent = phoneNoticeText(card.dataset.tpl, given);
+  });
 }
 
 export function initPhone() {

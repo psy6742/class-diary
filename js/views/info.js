@@ -2,24 +2,37 @@
    views/info.js — ⑦ 정보
    · 교실 비밀번호 · 학교 계정을 한 화면에서
    · 값은 기본으로 가려 두고 👁 로 잠깐 보기 (화면을 닫으면 다시 가림)
+   v1.7.1 — 정보 안 서브탭 3개: 🔐 비밀번호·계정 · 📋 안내 문구 · 🪑 자리배치도
+     · '기타' 칸은 없앴다 (교실 · 학교 계정 두 칸만)
+     · 안내 문구: 왼쪽 목록(5종 + 추가 문구) · 오른쪽 본문 카드(✎·🗑 · 안내 문구 복사)
+       위에 슬림 한 줄 — [ 학생 고르기 ▾ ] + [ 이름 직접 입력 ] (명단에서 고르면 성을 떼고 넣는다)
    ══════════════════════════════════════════════════════════════ */
 import { Y, infos, addInfo, removeInfo, touch, students, studentById } from '../store.js';
 import { app } from '../runtime.js';
-import { esc, uid } from '../util.js';
+import { esc } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
 import { seatingHTML, wireSeating } from './seating.js';
-import { NOTICE_TPL, NOTICE_META, josaForms, withName, josaExamples } from '../notice.js';
+import {
+  NOTICE_META, allNoticeTemplates, templateBody, templateTitle, saveNoticeTemplate,
+  addNoticeTemplate, removeNoticeTemplate, resetNoticeTemplate, withName, legalNotice, stripSurname,
+} from '../notice.js';
 
-const GROUPS = ['교실', '학교 계정', '기타'];
+const GROUPS = ['교실', '학교 계정'];     // v1.7.1 — '기타' 칸 없앰
+
+/* 안내 문구 화면 상태 (탭을 오가도 유지) */
+const N = { key: '', selStudentId: '', given: '' };
 
 export function renderInfo(root) {
-  // v1.4.2 — 정보 안에 '자리배치도' 서브탭
-  if (app.infoView === 'seat') {
+  // v1.4.2 — 정보 안에 '자리배치도' 서브탭, v1.7.1 — '안내 문구' 서브탭이 그 사이에
+  const iv = app.infoView || 'info';
+  if (iv === 'seat') {
     root.innerHTML = seatingHTML();
     wireSeating(root);
     onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
     return;
   }
+  if (iv === 'notice') { renderNotice(root); return; }
+
   const list = infos();
   const masked = it => '••••••';
   root.innerHTML = `
@@ -28,6 +41,7 @@ export function renderInfo(root) {
         <div class="datetitle">🔐 정보</div>
         <div class="seg" id="infoSeg">
           <button data-iv="info" class="on">🔐 비밀번호·계정</button>
+          <button data-iv="notice">📋 안내 문구</button>
           <button data-iv="seat">🪑 자리배치도</button>
         </div>
         <span class="wd">교실 비밀번호 · 학교 계정</span>
@@ -36,90 +50,201 @@ export function renderInfo(root) {
         <button class="btn primary" data-newinfo="1">+ 새 항목</button>
       </div>
       <div class="grid-info">
-        ${GROUPS.map(g => infoCard(g, list.filter(x => (x.group || '기타') === g), masked)).join('')}
+        ${GROUPS.map(g => infoCard(g, list.filter(x => (x.group || '교실') === g), masked)).join('')}
       </div>
-      ${noticeSectionHTML()}
     </div>`;
   wire(root);
-  wireNoticeSec(root);
   onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
 }
 
-/* ───────── v1.7.0 📋 안내 문구 — 학부모 발송용 4종 (원문 그대로) ───────── */
-let noticePickId = null;
-function noticeTextOf(key, name) {
-  return key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
+/* ══════════════════ v1.7.1 📋 안내 문구 (별도 서브탭) ══════════════════ */
+/** 목록에 보여 줄 한 줄 미리보기 — <제목> 줄은 건너뛰고 첫 내용 줄 */
+function firstLine(body) {
+  const lines = String(body || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const line = lines.find(x => !/^<.*>$/.test(x)) || lines[0];
+  return line || '빈 문구';
 }
-function noticeSectionHTML() {
+
+/** 이름이 들어가는 문구(학교안전공제회·법정감염병)에 성을 뗀 이름을 넣는다. 비면 자리표시 그대로 */
+function templateText(key, given) {
+  const g = String(given || '').trim();
+  if (key === 'safety') return withName(templateBody('safety'), g);
+  if (key === 'legal') return legalNotice({ name: g });
+  return templateBody(key);
+}
+function templateHint(key) {
+  if (key === 'safety') return 'OO(이) 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO(이) 그대로';
+  if (key === 'legal') return '○○의 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO의 그대로';
+  if (key === 'field') return '체험학습 기간·목적지·누적 사용 기간은 출결의 출석인정 팝업에서 채워요';
+  if (key === 'wedding' || key === 'funeral') return '날짜·사유는 출결의 출석인정 팝업에서 넣으면 문구가 바로 바뀌어요';
+  return '직접 적은 안내 문구 · 자유롭게 고쳐서 복사하세요';
+}
+
+function renderNotice(root) {
+  const tpls = allNoticeTemplates();
+  if (!tpls.some(t => t.key === N.key)) N.key = tpls.length ? tpls[0].key : '';
+  const cur = tpls.find(t => t.key === N.key) || null;
+  const body = cur ? templateText(cur.key, N.given) : '';
   const list = students();
-  const picked = studentById(noticePickId) || list[0] || null;
-  if (picked && noticePickId !== picked.id) noticePickId = picked.id;
-  const name = picked ? picked.name : '학생';
-  const ex = { withB: '하준', noB: '민서' };   // 받침 조사 예시 — 늘 이 두 이름
-  const chips = list.map(s => `<button class="chip ${picked && picked.id === s.id ? 'on' : ''}" data-ntpick="${s.id}">${esc(s.name)}</button>`).join('');
-  const jline = n => { const f = josaForms(n); return `<div class="ntjosa"><b>${esc(n)} → ${esc(f.ui)}</b><span>${esc(f.eun)} · ${esc(f.i)} · ${esc(f.eul)} · ${esc(f.ui)}</span></div>`; };
-  const card = key => {
-    const m = NOTICE_META[key];
-    const txt = noticeTextOf(key, name);
-    const badge = key === 'wedding' ? '<span class="pill mint">💍 결혼</span>'
-      : key === 'funeral' ? '<span class="pill purple">🕯️ 사망·상</span>'
-      : key === 'safety' ? `<span class="pill blue">👤 ${esc(name)}${esc(josaForms(name).ui.slice(name.length))}</span>` : '';
-    return `<article class="ntcard" data-ntfull="${key}">
-      <div class="ntcard-hd"><span class="ntnum ${key}">${m.no}</span><h3>${esc(m.title)}</h3>${badge}<span class="push"></span>
-        <button class="btn sm primary" data-ntcopy="${key}" title="학부모님께 보낼 문구를 복사">📋 복사</button></div>
-      <pre class="ntcard-tx">${esc(txt)}</pre>
-      <div class="ntmore">누르면 원문 전체 보기 · 복사 1탭</div>
-    </article>`;
-  };
-  return `<section class="card notice-sec" id="noticeSec">
-    <div class="card-hd"><h2>📋 안내 문구</h2><span class="sub">학부모 발송용 4종 · 지금: <b>${esc(name)} → ${esc(josaForms(name).ui)}</b></span><span class="push"></span><span class="small">${list.length}명</span></div>
-    <div class="card-bd">
-      <div class="ntpickrow">
-        <div class="chips ntc" id="ntChips">${chips || '<span class="small">학생정보에 학생이 없습니다</span>'}</div>
-        <div class="ntjosaprev">${jline(ex.noB)}${jline(ex.withB)}</div>
+
+  root.innerHTML = `
+    <div class="view v13info noticeview">
+      <div class="daybar">
+        <div class="datetitle">📋 안내 문구</div>
+        <div class="seg" id="infoSeg">
+          <button data-iv="info">🔐 비밀번호·계정</button>
+          <button data-iv="notice" class="on">📋 안내 문구</button>
+          <button data-iv="seat">🪑 자리배치도</button>
+        </div>
+        <span class="wd">${tpls.length}개 문구</span>
+        <div class="push"></div>
       </div>
-      <div class="ntgrid">${['field', 'wedding', 'funeral', 'safety'].map(card).join('')}</div>
-    </div>
-  </section>`;
+
+      <section class="card ntc-page" id="noticePage">
+        <div class="ntc-slim">
+          <span class="ntc-lb">👤 학생</span>
+          <select id="ntStudent" class="ntc-sel" aria-label="학생 고르기">
+            <option value="">학생 고르기</option>
+            ${list.map(s => `<option value="${esc(s.id)}" ${N.selStudentId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+          </select>
+          <input id="ntName" class="ntc-in" type="text" value="${esc(N.given)}" placeholder="이름 직접 입력 (예: 보연)" autocomplete="off" aria-label="이름 직접 입력">
+          <span class="ntc-hint">OO(이) 자리에 이름이 받침에 맞게 들어가요 · 비우면 OO(이) 그대로</span>
+        </div>
+
+        ${cur ? `<div class="ntc-cols">
+          <aside class="ntc-list" id="ntcList">
+            <div class="ntc-list-hd"><b>📋 안내 문구</b><span>${tpls.length}개</span><span class="push"></span><button type="button" class="btn sm primary" data-ntadd="1">+ 문구 추가</button></div>
+            <div class="ntc-items">
+              ${tpls.map(t => `<button type="button" class="ntc-item ${t.key === cur.key ? 'on' : ''}" data-ntsel="${esc(t.key)}">
+                <span class="ntc-t">${esc(t.title)}</span>
+                <span class="ntc-s"><i class="ntc-badge ${t.cls}">${esc(t.badge)}</i> ${esc(firstLine(t.body))}</span>
+              </button>`).join('')}
+            </div>
+          </aside>
+          <section class="ntc-body">
+            <div class="ntc-bhd">
+              <h3>${esc(cur.title)}</h3>
+              <span class="ntc-badge ${cur.cls}">${esc(cur.badge)}</span>
+              <span class="push"></span>
+              <button type="button" class="ntc-ib" data-ntedit="${esc(cur.key)}" title="문구 고치기" aria-label="문구 고치기">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 6.5l3 3"/></svg>
+              </button>
+              <button type="button" class="ntc-ib danger" data-ntdel="${esc(cur.key)}" title="문구 지우기" aria-label="문구 지우기">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l.9 12.5h9.2L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/></svg>
+              </button>
+            </div>
+            <pre class="ntc-tx" id="ntcTx">${esc(body)}</pre>
+            <div class="ntc-bft">
+              <span class="ntc-hint2" id="ntcHint">${esc(templateHint(cur.key))}</span>
+              <span class="push"></span>
+              <button type="button" class="btn primary" data-ntcopy="${esc(cur.key)}">📋 안내 문구 복사</button>
+            </div>
+          </section>
+        </div>` : `<div class="empty" style="padding:22px 0">문구가 없습니다 · [+ 문구 추가]</div>`}
+      </section>
+    </div>`;
+
+  wireNotice(root);
+  onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
 }
-function openNoticeFull(key, name) {
-  const m = NOTICE_META[key];
-  const txt = noticeTextOf(key, name);
+
+function paintNoticeBody() {
+  const cur = allNoticeTemplates().find(t => t.key === N.key);
+  const tx = document.getElementById('ntcTx');
+  if (!cur || !tx) return;
+  tx.textContent = templateText(cur.key, N.given);
+}
+
+function wireNotice(root) {
+  const sel = root.querySelector('#ntStudent');
+  const inp = root.querySelector('#ntName');
+  if (sel) sel.onchange = () => {
+    const s = studentById(sel.value);
+    N.selStudentId = s ? s.id : '';
+    if (s) { N.given = stripSurname(s.name); if (inp) inp.value = N.given; }
+    paintNoticeBody();
+  };
+  if (inp) inp.addEventListener('input', () => {
+    N.given = inp.value.trim();
+    if (N.selStudentId) {                       // 직접 고친 이름은 더 이상 명단에서 고른 것이 아니다
+      const s = studentById(N.selStudentId);
+      if (!s || stripSurname(s.name) !== N.given) { N.selStudentId = ''; if (sel) sel.value = ''; }
+    }
+    paintNoticeBody();
+  });
+
+  onClick(root, '[data-ntsel]', (e, b) => {
+    N.key = b.dataset.ntsel;
+    app.render();
+  });
+  onClick(root, '[data-ntadd]', () => openNoticeEditor(null));
+  onClick(root, '[data-ntedit]', (e, b) => openNoticeEditor(b.dataset.ntedit));
+  onClick(root, '[data-ntdel]', async (e, b) => {
+    const key = b.dataset.ntdel;
+    const meta = NOTICE_META[key];
+    const custom = String(key).startsWith('custom:');
+    const msg = custom
+      ? '이 안내 문구를 지울까요?'
+      : `<b>${esc(templateTitle(key))}</b> 기본 문구를 지울까요?<br><span class="small">목록에서 빠집니다. 고친 내용이 있었다면 함께 사라집니다.</span>`;
+    if (!(await confirmDlg(msg, { ok: '지우기', danger: true }))) return;
+    removeNoticeTemplate(key);
+    touch({ silent: true });
+    app.render();
+    toast(custom ? '안내 문구를 지웠어요' : `${meta ? meta.label : ''} 문구를 목록에서 뺐어요`);
+  });
+  onClick(root, '[data-ntcopy]', async (e, b) => {
+    const key = b.dataset.ntcopy;
+    const cur = allNoticeTemplates().find(t => t.key === key);
+    const ok = await copyText(templateText(key, N.given));
+    toast(ok ? `복사했어요 · ${cur ? cur.label : '안내 문구'}` : '복사하지 못했어요', ok ? 'ok' : 'err');
+  });
+}
+
+function openNoticeEditor(key) {
+  const isNew = !key;
+  const cur = key ? allNoticeTemplates().find(t => t.key === key) : null;
+  const title = isNew ? '' : (cur ? cur.title : templateTitle(key));
+  const body = isNew ? '' : (cur ? cur.body : templateBody(key));
+  const builtin = !isNew && !String(key).startsWith('custom:');
   openModal({
-    key: 'noticeFull', size: 'wide', title: m.title,
-    sub: `${name ? name + ' · ' : ''}원문 그대로 · 복사해서 학부모님께 보내세요`,
-    body: `<pre class="ntfull">${esc(txt)}</pre>`,
-    footer: `<button class="btn soft" data-a="close">닫기</button><div class="push"></div><button class="btn primary" data-a="copy">📋 복사</button>`,
+    key: 'noticeEdit', size: 'wide',
+    title: isNew ? '안내 문구 추가' : '안내 문구 고치기',
+    sub: isNew ? '학부모님께 보낼 문구를 새로 만들어 목록에 더합니다' : '고친 문구는 이 기기에 저장됩니다',
+    body: `<div class="ntf-edit">
+        <label class="ntf"><span>제목</span><input type="text" id="nteTitle" value="${esc(title)}" placeholder="예: 현장체험학습 안내"></label>
+        <label class="ntf"><span>본문</span><textarea id="nteBody" rows="12" spellcheck="false" placeholder="학부모님께 보낼 문구를 적어 주세요">${esc(body)}</textarea></label>
+        ${builtin ? `<div class="nt-hint">기본 문구의 칸 표시(예: O/O~O/O, ○/○(○), OO(이)의)를 지우면 자동으로 채워지지 않아요.</div>` : ''}
+      </div>`,
+    footer: `${builtin ? '<button class="btn soft" data-a="reset">↺ 기본 문구로</button>' : ''}
+      <div class="push"><button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
-      el.querySelector('[data-a=close]').onclick = close;
-      el.querySelector('[data-a=copy]').onclick = async () => {
-        const ok = await copyText(txt);
-        toast(ok ? `복사했어요 · ${m.label}` : '복사하지 못했어요', ok ? 'ok' : 'err');
+      el.querySelector('[data-a=cancel]').onclick = close;
+      const rs = el.querySelector('[data-a=reset]');
+      if (rs) rs.onclick = () => { resetNoticeTemplate(key); touch({ silent: true }); close(); app.render(); toast('기본 문구로 되돌렸어요', 'ok'); };
+      el.querySelector('[data-a=save]').onclick = () => {
+        const t = el.querySelector('#nteTitle').value.trim();
+        const bd = el.querySelector('#nteBody').value;
+        if (!t) { toast('제목을 적어 주세요', 'err'); return; }
+        if (!bd.trim()) { toast('본문을 적어 주세요', 'err'); return; }
+        if (isNew) {
+          const c = addNoticeTemplate({ title: t, body: bd });
+          N.key = 'custom:' + c.id;
+        } else {
+          saveNoticeTemplate(key, { title: t, body: bd });
+        }
+        touch({ silent: true });
+        close();
+        app.render();
+        toast(isNew ? '안내 문구를 추가했어요' : '안내 문구를 고쳤어요', 'ok');
       };
     }
   });
 }
-function wireNoticeSec(root) {
-  const sec = root.querySelector('#noticeSec');
-  if (!sec) return;
-  const picked = () => studentById(noticePickId) || students()[0] || null;
-  onClick(sec, '[data-ntpick]', (e, b) => { noticePickId = b.dataset.ntpick; app.render(); });
-  onClick(sec, '[data-ntcopy]', async (e, b) => {
-    const key = b.dataset.ntcopy;
-    const p = picked();
-    const ok = await copyText(noticeTextOf(key, p ? p.name : ''));
-    toast(ok ? `복사했어요 · ${NOTICE_META[key].label}${key === 'safety' && p ? ' · ' + p.name + josaForms(p.name).ui.slice(p.name.length) : ''}` : '복사하지 못했어요', ok ? 'ok' : 'err');
-  });
-  onClick(sec, '[data-ntfull]', (e, b) => {
-    if (e.target.closest('[data-ntcopy]')) return;
-    const p = picked();
-    openNoticeFull(b.dataset.ntfull, p ? p.name : '');
-  });
-}
 
+/* ───────── 비밀번호·계정 카드 ───────── */
 function infoCard(group, list, masked) {
   return `<section class="card infocard">
-    <div class="card-hd"><h2>${group === '교실' ? '🏫' : group === '학교 계정' ? '🔑' : '📌'} ${esc(group)}</h2><span class="sub">${list.length}개</span>
+    <div class="card-hd"><h2>${group === '교실' ? '🏫' : '🔑'} ${esc(group)}</h2><span class="sub">${list.length}개</span>
       <button class="btn sm soft" data-newinfo="${esc(group)}" style="margin-left:auto">+ 추가</button></div>
     <div class="card-bd tight">
       ${list.length ? `<div class="infolist">
@@ -170,12 +295,14 @@ function wire(root) {
 export function openInfoForm(it, group) {
   const isNew = !it;
   const c = it || { group: group && group !== '1' ? group : '교실', label: '', value: '', note: '', secret: true };
+  const opts = GROUPS.slice();
+  if (!opts.includes(c.group || '교실')) opts.push(c.group);      // 옛 '기타' 항목을 고칠 때는 그대로 보여 준다
   openModal({
     key: 'infoForm',
     title: isNew ? '정보 추가' : '정보 수정',
     sub: '이 기기(브라우저) 안에만 저장됩니다',
     body: `<div class="field"><label>분류</label>
-        <select id="if-group">${GROUPS.map(g => `<option value="${esc(g)}" ${c.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
+        <select id="if-group">${opts.map(g => `<option value="${esc(g)}" ${(c.group || '교실') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
       <div class="field"><label>이름</label><input type="text" id="if-label" value="${esc(c.label)}" placeholder="예: 교실 와이파이"></div>
       <div class="field"><label>값</label><input type="text" id="if-value" value="${esc(c.value)}" placeholder="비밀번호 · 계정" autocomplete="off"></div>
       <div class="field"><label>메모</label><input type="text" id="if-note" value="${esc(c.note || '')}" placeholder="언제 쓰는지 (선택)"></div>

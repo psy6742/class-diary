@@ -25,7 +25,7 @@ import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, event
 import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
 import { openItemForm } from './checklist.js';
-import { openFieldKindChooser, openNoticePopup } from '../notice-ui.js';
+import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notice-ui.js';
 
 /** v1.4.2 — 설정의 '하교 기능 사용' (기본 켜짐) */
 function leaveEnabled() { return S.settings.leaveEnabled !== false; }
@@ -161,7 +161,7 @@ function attendanceCardHTML(date) {
     const cls = ATT[status].cls;
     return `<button class="chip ${cls}" data-unset="${s.id}" title="누르면 출석으로 되돌립니다">
       <span class="dot"></span><span class="who">${esc(s.name)}</span>
-      <span class="why">${esc(status === 'field' ? '체험' : ATT[status].ko)}</span>
+      <span class="why">${esc(status === 'field' ? '인정' : ATT[status].ko)}</span>
       <span class="x">×</span></button>`;
   }).join('');
   const more = away.length > MAX ? `<span class="chip more" title="${esc(away.slice(MAX).map(s => s.name).join(', '))}">+${away.length - MAX}명</span>` : '';
@@ -172,7 +172,7 @@ function attendanceCardHTML(date) {
         <div class="stat" data-stat="all"><div class="n">${st.total}</div><div class="l">재적</div></div>
         <div class="stat" data-stat="all"><div class="n att">${st.present}</div><div class="l">출석</div></div>
         <div class="stat" data-stat="all"><div class="n abs">${st.absent}</div><div class="l">결석</div></div>
-        <div class="stat" data-stat="all"><div class="n fld">${st.field}</div><div class="l">체험</div></div>
+        <div class="stat" data-stat="all"><div class="n fld">${st.field}</div><div class="l">인정</div></div>
       </div>
       <div class="chips">
         ${chips}${more}
@@ -198,7 +198,7 @@ function wireAttendance(root, date) {
 
 export function openAttendanceSheet(date) {
   const list = students();
-  const body = `<div class="small" style="margin-bottom:8px">${esc(korDate(date))} · 학생을 눌러 상태를 바꾸고, 결석·지각·조퇴·체험학습에는 사유를 적어 두세요.</div>
+  const body = `<div class="small" style="margin-bottom:8px">${esc(korDate(date))} · 학생을 눌러 상태를 바꾸고, 결석·지각·조퇴·출석인정에는 사유를 적어 두세요.</div>
     <div id="attRows">
       ${list.map(s => {
     const st = attStatus(date, s.id);
@@ -229,11 +229,11 @@ export function openAttendanceSheet(date) {
         const status = b.dataset.st;
         const reason = rows.querySelector(`[data-reason="${sid}"]`);
         if (status === 'field') {
-          /* v1.7.0 — 체험학습·경조사를 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
+          /* v1.7.0 — 출석인정(체험학습·경조사·법정감염병)을 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
           openFieldKindChooser({
             name: (studentById(sid) || {}).name || '',
             onPick: kind => {
-              const defReason = kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)';
+              const defReason = defaultReasonOf(kind);
               const rsn = reason.value.trim() || defReason;
               setAttendance(date, sid, 'field', rsn, { kind });
               wrap.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
@@ -242,7 +242,7 @@ export function openAttendanceSheet(date) {
               reason.disabled = false;
               reason.value = rsn;
               touch({ silent: true });
-              openNoticePopup({ name: (studentById(sid) || {}).name || '', kind, date });
+              openNoticePopup({ name: (studentById(sid) || {}).name || '', kind, date, studentId: sid });
             }
           });
           return;
@@ -746,10 +746,9 @@ function timetableCardHTML(date) {
     // 점심 — 4교시와 5교시 사이 (나머지 교시와 같은 크기)
     if (i === 3 && ps.length >= 5) {
       const from = ps[3].end || '12:10', to = ps[4].start || '13:00';
-      rows.push(`<button class="period p14 lunch14" data-lunch="1" title="점심 — 눌러서 급식 식단 보기">
+      rows.push(`<button class="period p14 lunch14" data-lunch="1" title="점심 — 눌러서 급식 식단 보기${' · ' + esc(from)}–${esc(to)}">
         <div class="no">🍚</div>
         <div class="sj14"><span class="subj14">점심</span></div>
-        <div class="pg14">${esc(from)}–${esc(to)}</div>
         <div class="pr14 lunchbody" id="lunchMenu"><span class="lmenu">불러오는 중…</span></div>
         <div class="go14">급식 →</div>
       </button>`);

@@ -158,7 +158,6 @@ export function renderWork(root) {
           ${list.length
       ? `<div class="wboard-grid">${list.map(cardHTML).join('')}</div>`
       : emptyHTML()}
-          <button type="button" class="waddbar" data-new="1"><span class="plus">＋</span><span>새 업무 메모</span><span class="addhint">카드를 누르면 화면 가득 노트가 열려요</span></button>
         </div>
       </section>
     </div>`;
@@ -195,11 +194,22 @@ function calCellsHTML(ym, sel) {
   return cells.map(iso => {
     const dow = new Date(iso + 'T00:00:00').getDay();
     const out = iso.slice(0, 7) !== ym;
-    const n = memosOn(iso).length;
+    const mine = memosOn(iso);
+    const n = mine.length;
+    /* v1.7.1 — 달력 칸 안에 업무 메모 제목을 넣는다. 다 못 넣으면 ✎개수 배지로 남긴다 */
+    let left = n;
+    let titles = '';
+    if (n) {
+      mine.slice(0, 2).forEach(m => {
+        const t = String(m.title || '제목 없음').trim() || '제목 없음';
+        titles += `<span class="wmt${m.done ? ' done' : ''}" title="${esc(t)}${m.done ? ' · 완료' : ''}">✎ ${esc(t)}</span>`;
+      });
+      left = n - Math.min(n, 2);
+    }
     return `<button type="button" class="wday${out ? ' out' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}${iso === today ? ' today' : ''}${iso === sel ? ' sel' : ''}" data-day="${iso}">
       <span class="dn">${Number(iso.slice(8, 10))}${iso === today ? '<em>오늘</em>' : ''}</span>
       <span class="wevs" data-evs="${iso}"></span>
-      ${n ? `<span class="wink" title="업무 메모 ${n}개">✎${n}</span>` : ''}
+      ${n ? `<span class="wmemos">${titles}${left > 0 ? `<span class="wink" title="업무 메모 ${n}개 중 ${left}개 더">✎${n}</span>` : ''}</span>` : ''}
     </button>`;
   }).join('');
 }

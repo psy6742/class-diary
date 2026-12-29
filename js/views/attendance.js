@@ -1,7 +1,7 @@
 /* ══════════════════════════════════════════════════════════════
    views/attendance.js — ③ 출결
    · 달력 2/3 폭, 칸 안에 '김민준 결석'처럼 이름 + 사유를 그대로
-   · 오른쪽 그 날 출결: 결석·체험학습 줄에 [서류 미제출] → [서류 제출]
+   · 오른쪽 그 날 출결: 결석·출석인정 줄에 [서류 미제출] → [서류 제출]
    · 학년도 누계 표는 없애고 이번 달 현황만
    ══════════════════════════════════════════════════════════════ */
 import {
@@ -12,7 +12,7 @@ import {
 import { app } from '../runtime.js';
 import { esc, korDate, monthDays, isoOf, addMonthsISO, todayISO, wdName, parseISO, shortMD } from '../util.js';
 import { toast, onClick, confirmDlg } from '../ui.js';
-import { openFieldKindChooser, openNoticePopup } from '../notice-ui.js';
+import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notice-ui.js';
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
 const WD_KO = ['월', '화', '수', '목', '금'];   // 토·일은 달력에서 뺀다
@@ -33,7 +33,7 @@ export function renderAttendance(root) {
         <span class="wd">수업일 ${st.school}일</span>
         <div class="push"></div>
         <span class="meta">${st.elapsed}일 지남 · 출석률 ${st.rate}%</span>
-        <button class="btn sm ${app.attMissingOnly ? 'primary' : 'soft'} missbtn" data-missbtn="1" title="이 달 결석·체험학습 중 서류가 안 낸 학생만 모아 봅니다">📄 서류 미제출자만 보기 <b id="missBtnN">${missing.length}</b></button>
+        <button class="btn sm ${app.attMissingOnly ? 'primary' : 'soft'} missbtn" data-missbtn="1" title="이 달 결석·출석인정 중 서류가 안 낸 학생만 모아 봅니다">📄 서류 미제출자만 보기 <b id="missBtnN">${missing.length}</b></button>
         <button class="todaybtn" data-today="1">이번 달</button>
       </div>
       <div class="grid-att13">
@@ -111,7 +111,7 @@ function calCard(ym, st) {
       <div class="cal-grid">${calCells(ym).map(calCellHTML).join('')}</div>
       <div class="legend">
         <span><i style="background:var(--t-coral-tx3)"></i>결석</span>
-        <span><i style="background:var(--t-blue-tx3)"></i>체험학습</span>
+        <span><i style="background:var(--t-blue-tx3)"></i>출석인정</span>
         <span><i style="background:var(--t-amber-tx3)"></i>지각·조퇴</span>
         <span><i style="background:var(--t-mint-tx3)"></i>오늘</span>
         <span style="margin-left:auto;color:var(--t-tx5)">이 달 수업일 ${st.school}일</span>
@@ -130,12 +130,12 @@ function monthSumCard(ym, st) {
         <div class="ms"><b>${st.school}</b><span>수업일수</span></div>
         <div class="ms"><b>${st.attended}</b><span>출석</span></div>
         <div class="ms"><b class="coral">${st.absent}</b><span>결석</span></div>
-        <div class="ms"><b class="blue">${st.field}</b><span>체험학습</span></div>
+        <div class="ms"><b class="blue">${st.field}</b><span>출석인정</span></div>
         <div class="ms"><b class="amber">${st.late} · ${st.early}</b><span>지각 · 조퇴</span></div>
         <div class="ms"><b>${st.rate}%</b><span>출석률</span></div>
       </div>
       <div class="mrate"><span class="lb">출석률</span><div class="bar"><i style="width:${Math.min(100, st.rate)}%"></i></div><span class="lb">${st.rate}%</span></div>
-      <div class="mnote">출석에는 지각·조퇴를 포함하고, 체험학습은 수업일수에서 빼고 계산했습니다.</div>
+      <div class="mnote">출석에는 지각·조퇴를 포함하고, 출석인정은 수업일수에서 빼고 계산했습니다.</div>
     </div>
   </section>`;
 }
@@ -167,17 +167,17 @@ function dayDetailCard(date) {
             ${STATUS_ORDER.map(k => `<button data-st="${k}" class="${status === k ? 'on ' + (k === 'absent' ? 'abs' : k === 'field' ? 'fld' : k === 'late' || k === 'early' ? 'lat' : '') : ''}">${ATT[k].ko}</button>`).join('')}
           </div>
           <input class="areason" type="text" data-reason="${s.id}" placeholder="사유" value="${esc(attReason(date, s.id))}" ${status === 'present' ? 'disabled' : ''}>
-          <span class="docslot">${needsDoc ? `<button class="docbtn ${submitted ? 'on' : ''}" data-doc="${s.id}" title="결석계·체험학습 신청서 제출 여부">${submitted ? '서류 제출' : '서류 미제출'}</button>` : ''}</span>
+          <span class="docslot">${needsDoc ? `<button class="docbtn ${submitted ? 'on' : ''}" data-doc="${s.id}" title="결석계·체험학습 신청서 등 제출 여부">${submitted ? '서류 제출' : '서류 미제출'}</button>` : ''}</span>
         </div>`;
   }).join('') : `<div style="padding:14px 6px;text-align:center"><div class="small">학생정보에 학생을 먼저 등록해 주세요</div><button class="btn primary sm" style="margin-top:8px" data-goroster="1">학생정보로 가기</button></div>`}
       </div>
-      <div class="docsum" id="docSum">${awayCount.length ? `결석·체험학습 <b>${awayCount.length}명</b> · 서류 제출 <b>${submittedN}명</b> · 미제출 <b class="coral">${awayCount.length - submittedN}명</b>` : '결석·체험학습이 없으면 서류 단추가 나오지 않습니다'}</div>
+      <div class="docsum" id="docSum">${awayCount.length ? `결석·출석인정 <b>${awayCount.length}명</b> · 서류 제출 <b>${submittedN}명</b> · 미제출 <b class="coral">${awayCount.length - submittedN}명</b>` : '결석·출석인정이 없으면 서류 단추가 나오지 않습니다'}</div>
     </div>
   </section>`;
 }
 
 /* ───────── v1.4.2 📄 서류 미제출자 모아보기 ───────── */
-/** 그 달 수업일 중 결석·체험학습인데 서류가 아직 안 낸 학생 — 최근 날짜부터 */
+/** 그 달 수업일 중 결석·출석인정인데 서류가 아직 안 낸 학생 — 최근 날짜부터 */
 function missingList(ym) {
   const [y, m] = ym.split('-').map(Number);
   const today = todayISO();
@@ -204,7 +204,7 @@ function missingCard(ym, rows) {
   return `<section class="card daydetail misscard" id="missCard">
     <div class="card-hd"><h2>📄 서류 미제출자</h2>
       <span class="pill ${rows.length ? 'coral' : 'mint'}">${rows.length}명</span>
-      <span class="sub">${m}월 결석·체험학습 중 서류 미제출</span></div>
+      <span class="sub">${m}월 결석·출석인정 중 서류 미제출</span></div>
     <div class="card-bd">
       <div class="missbar">
         <span>제출을 누르면 그 날 출결에 <b>서류 제출</b>로 남습니다</span>
@@ -223,9 +223,9 @@ function missingCard(ym, rows) {
               <button class="docbtn" data-missdoc="${r.s.id}" data-missday="${r.d}">서류 미제출</button>
             </div>`).join('')}
           </div>`).join('')
-        : `<div class="missempty"><div style="font-size:26px">🎉</div><div>서류를 안 낸 학생이 없습니다</div><div class="small">결석계·체험학습 신청서가 모두 모였습니다</div></div>`}
+        : `<div class="missempty"><div style="font-size:26px">🎉</div><div>서류를 안 낸 학생이 없습니다</div><div class="small">결석계·체험학습 신청서 등 서류가 모두 모였습니다</div></div>`}
       </div>
-      <div class="docsum">${m}월 수업일 기준 · 서류가 필요한 결석·체험학습 ${rows.length}건 남음</div>
+      <div class="docsum">${m}월 수업일 기준 · 서류가 필요한 결석·출석인정 ${rows.length}건 남음</div>
     </div>
   </section>`;
 }
@@ -288,12 +288,12 @@ function wire(root) {
       const status = b.dataset.st;
       const reason = list.querySelector(`[data-reason="${sid}"]`);
       if (status === 'field') {
-        /* v1.7.0 — 체험학습·경조사(결혼/사망·상)를 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
+        /* v1.7.0 — 출석인정(체험학습·경조사·법정감염병)을 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
         const stuName = (students().find(s => s.id === sid) || {}).name || '';
         openFieldKindChooser({
           name: stuName,
           onPick: kind => {
-            const defReason = kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)';
+            const defReason = defaultReasonOf(kind);
             const rsn = reason.value.trim() || defReason;
             setAttendance(app.attDate, sid, 'field', rsn, { kind });
             seg.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
@@ -306,7 +306,7 @@ function wire(root) {
             repaintRow(root, sid);
             refreshCalendar(root);
             paintDocSum(root);
-            openNoticePopup({ name: stuName, kind, date: app.attDate });
+            openNoticePopup({ name: stuName, kind, date: app.attDate, studentId: sid });
           }
         });
         return;
@@ -321,7 +321,7 @@ function wire(root) {
       if (status === 'present') reason.value = '';
       touch({ silent: true });
       refreshCounts(root);
-      // 서류 버튼은 결석·체험학습일 때만 — 그 줄만 다시 그린다
+      // 서류 버튼은 결석·출석인정일 때만 — 그 줄만 다시 그린다
       repaintRow(root, sid);
       refreshCalendar(root);
       paintDocSum(root);
@@ -388,7 +388,7 @@ function repaintRow(root, sid) {
     const b = document.createElement('button');
     b.className = 'docbtn' + (submitted ? ' on' : '');
     b.dataset.doc = sid;
-    b.title = '결석계·체험학습 신청서 제출 여부';
+    b.title = '결석계·체험학습 신청서 등 제출 여부';
     b.textContent = submitted ? '서류 제출' : '서류 미제출';
     slot.appendChild(b);
   }
@@ -406,8 +406,8 @@ function paintDocSum(root) {
   const away = students().filter(s => ['absent', 'field'].includes(attStatus(date, s.id)));
   const submitted = away.filter(s => docSubmitted(date, s.id)).length;
   box.innerHTML = away.length
-    ? `결석·체험학습 <b>${away.length}명</b> · 서류 제출 <b>${submitted}명</b> · 미제출 <b class="coral">${away.length - submitted}명</b>`
-    : '결석·체험학습이 없으면 서류 단추가 나오지 않습니다';
+    ? `결석·출석인정 <b>${away.length}명</b> · 서류 제출 <b>${submitted}명</b> · 미제출 <b class="coral">${away.length - submitted}명</b>`
+    : '결석·출석인정이 없으면 서류 단추가 나오지 않습니다';
 }
 
 /* 달력·현황만 다시 그린다 (화면 깜빡임 없이) */
@@ -420,7 +420,7 @@ function refreshCounts(root) {
     ms.innerHTML = `<div class="ms"><b>${st.school}</b><span>수업일수</span></div>
       <div class="ms"><b>${st.attended}</b><span>출석</span></div>
       <div class="ms"><b class="coral">${st.absent}</b><span>결석</span></div>
-      <div class="ms"><b class="blue">${st.field}</b><span>체험학습</span></div>
+      <div class="ms"><b class="blue">${st.field}</b><span>출석인정</span></div>
       <div class="ms"><b class="amber">${st.late} · ${st.early}</b><span>지각 · 조퇴</span></div>
       <div class="ms"><b>${st.rate}%</b><span>출석률</span></div>`;
   }

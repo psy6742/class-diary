@@ -34,12 +34,11 @@ export function renderLeave(root) {
         <span class="meta">${esc(meta.range)}</span>
       </div>
 
-      <div class="leavesum">
+      <div class="leavesum lvline">
         ${LEAVE_DESTS.map(d => `<div class="lvsum ${d.cls}">
-          <span class="ic">${d.icon}</span>
-          <div><b>${c[d.id] || 0}</b><span>${d.ko}</span></div>
+          <span class="ic">${d.icon}</span><span class="ko">${d.ko}</span><b class="n">${c[d.id] || 0}</b>
         </div>`).join('')}
-        <div class="lvtotal"><b>${c.total}</b><span>오늘 하교 인원</span></div>
+        <div class="lvtotal"><span class="ko">오늘 하교 인원</span><b class="n">${c.total}</b></div>
       </div>
 
       <section class="card leavecard">

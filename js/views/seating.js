@@ -185,6 +185,7 @@ function seatBar(ym, month, placed, n) {
     <div class="datetitle">🪑 자리배치도</div>
     <div class="seg" id="infoSeg">
       <button data-iv="info">🔐 비밀번호·계정</button>
+      <button data-iv="notice">📋 안내 문구</button>
       <button data-iv="seat" class="on">🪑 자리배치도</button>
     </div>
     <span class="wd">${S.year}학년도</span>

@@ -287,7 +287,7 @@ export const ATT = {
   absent: { ko: '결석', short: 'X', cls: 'abs' },
   late: { ko: '지각', short: '지', cls: 'late' },
   early: { ko: '조퇴', short: '조', cls: 'late' },
-  field: { ko: '체험학습', short: '체', cls: 'fld' },
+  field: { ko: '출석인정', short: '출', cls: 'fld' },   // v1.7.1 — 선택지 이름을 '출석인정'으로 통일 (저장값 status:'field' 는 그대로)
 };
 
 export function dayOf(date) { return Y().days[date] || null; }

@@ -1,13 +1,17 @@
 /* ══════════════════════════════════════════════════════════════
-   notice.js — v1.7.0 📋 학부모 안내 문구 4종 + 한국어 조사(받침) 도우미
-   · 서연 님이 보내 준 원문 그대로 — 글자 하나 바꾸지 않는다.
-   · 받침이 있으면 이름 뒤에 '이'를 붙인다: 하준 → 하준이는·하준이가·하준이를·하준이의
+   notice.js — v1.7.1 📋 학부모 안내 문구 5종 + 한국어 조사(받침) 도우미
+   · 1 학교장허가 교외체험학습 (주말·공휴일·방학 제외 실제 수업일로 셈)
+   · 2 경조사(결혼) · 3 경조사(사망·상) · 4 학교안전공제회 · 5 법정감염병
+   · 받침이 있으면 이름 뒤에 '이'를 붙인다: 하윤 → 하윤이는·하윤이가·하윤이를·하윤이의
      받침이 없으면 그대로: 민서 → 민서는·민서가·민서를·민서의
+   · 명단에서 고른 이름은 성(첫 글자)을 떼고 넣는다: 강하윤 → 하윤
    ══════════════════════════════════════════════════════════════ */
+import { S, isSchoolDay } from './store.js';
+import { addDaysISO, wdName, uid } from './util.js';
 
 export const NOTICE_TPL = {
   field: `<학교장허가 교외체험학습>
-기간 : O/O~O/O(O일간)
+기간 : O/O~O/O(주말 및 공휴일 제외 O일간)
 목적지 : 
 
 * 금회까지 누적 사용 기간 : O일
@@ -15,39 +19,33 @@ export const NOTICE_TPL = {
 
   wedding: `<경조사 출석인정결석 안내>
 기간 : ○/○(○) (1일간)
-사유 : (예: 형제·자매 결혼 등)
+사유 : 
 
 ────────────
 ▶ 제출 서류 (등교 시 실물 제출)
-  • 청첩장 등
+  1. 학교 결석계
+  2. 청첩장 등
 
 ▶ 출석인정 일수 안내
   • 형제, 자매, 부, 모 결혼 : 1일
   ※ 토/일요일, 재량휴업일, 공휴일은 일수 제외 (연속된 결석일만 인정)
-  ※ 원격지일 경우 왕복 소요 일수 가산 가능
-
-▶ 하이클래스 등록
-  • 하이클래스 '출결알리기' 메뉴에 결석 일정 업로드
 ────────────
 
 가족의 경사를 축하합니다.`,
 
   funeral: `<경조사 출석인정결석 안내>
 기간 : ○/○(○) ~ ○/○(○) (○일간)
-사유 : (예: 조부모상, 외조부모상, 부모상 등)
+사유 : 
 
 ────────────
- 제출 서류 (등교 시 실물 제출)
-  • 사망진단서(원본 또는 사본) 등
+▶ 제출 서류 (등교 시 실물 제출)
+  1. 학교 결석계
+  2. 사망진단서(원본 또는 사본) 등
 
 ▶ 출석인정 일수 안내
   • 부모, 조부모, 외조부모 : 5일
   • 증조부모, 외증조부모 / 형제·자매(배우자) : 3일
   ※ 토/일요일, 재량휴업일, 공휴일은 일수 제외 (연속된 결석일만 인정)
-  ※ 원격지일 경우 왕복 소요 일수 가산 가능
-
-▶ 하이클래스 등록
-  • 하이클래스 '출결알리기' 메뉴에 결석 일정 업로드
 ────────────
 
 삼가 고인의 명복을 빕니다.`,
@@ -65,15 +63,137 @@ export const NOTICE_TPL = {
 • 공제 심사 기준에 따라 청구하신 금액의 100%가 지급되지 않을 수 있습니다.
 
 OO(이)의 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.`,
+
+  legal: `<법정감염병 출석인정결석 안내>
+기간 : ○/○(○)~ (완치시까지)
+병명 : 
+
+────────────
+▶ 제출 서류 (등교 시 실물 제출)
+  1. 학교 결석계
+  2. 병명과 격리기간이 기록된 증빙서류(의사소견서, 진료 확인서 등)
+────────────
+
+○○의 빠른 쾌유를 바랍니다.`,
 };
+
+/* 안내 문구 탭에 보이는 순서 — 5번째가 법정감염병 */
+export const NOTICE_ORDER = ['field', 'wedding', 'funeral', 'safety', 'legal'];
 
 export const NOTICE_META = {
-  field: { key: 'field', no: '1', title: '<학교장허가 교외체험학습>', short: '체험학습', label: '학교장허가 교외체험학습', kind: '체험학습' },
-  wedding: { key: 'wedding', no: '2', title: '<경조사 출석인정결석 안내>', short: '경조사 결혼', label: '경조사(결혼)', kind: '경조사-결혼' },
-  funeral: { key: 'funeral', no: '3', title: '<경조사 출석인정결석 안내>', short: '경조사 사망·상', label: '경조사(사망·상)', kind: '경조사-상' },
-  safety: { key: 'safety', no: '4', title: '학교안전공제회 보상 청구 안내', short: '학교안전공제회', label: '학교안전공제회', kind: 'safety' },
+  field: { key: 'field', no: '1', kind: '체험학습', title: '<학교장허가 교외체험학습>', short: '체험학습', label: '체험학습', badge: '체험학습', sub: '기간·목적지·누적 사용 기간', cls: '' },
+  wedding: { key: 'wedding', no: '2', kind: '경조사-결혼', title: '<경조사 출석인정결석 안내>', short: '경조사 결혼', label: '경조사(결혼)', badge: '결혼', sub: '1일간 · 청첩장 등', cls: 'c' },
+  funeral: { key: 'funeral', no: '3', kind: '경조사-상', title: '<경조사 출석인정결석 안내>', short: '경조사 사망·상', label: '경조사(사망·상)', badge: '사망·상', sub: '5일 / 3일 · 사망진단서 등', cls: 'a' },
+  safety: { key: 'safety', no: '4', kind: 'safety', title: '학교안전공제회 보상 청구 안내', short: '학교안전공제회', label: '학교안전공제회', badge: '학교안전공제회', sub: '보상 청구 · 서류 제출', cls: 'p' },
+  legal: { key: 'legal', no: '5', kind: '법정감염병', title: '<법정감염병 출석인정결석 안내>', short: '법정감염병', label: '법정감염병', badge: '법정감염병', sub: '완치시까지 · 격리기간 증빙서류', cls: 'l' },
 };
 
+/** 출결 사유 종류 → 안내 문구 key */
+export function keyOfKind(kind) {
+  const k = String(kind || '');
+  if (k === '체험학습' || k === 'field') return 'field';
+  if (k === '경조사-결혼' || k === '결혼' || k === 'wedding') return 'wedding';
+  if (k === '경조사-상' || k === '사망' || k === '상' || k === 'funeral') return 'funeral';
+  if (k === '법정감염병' || k === '감염병' || k === 'legal') return 'legal';
+  if (k === 'safety' || k === '학교안전공제회') return 'safety';
+  return '';
+}
+
+/** 안내 문구 팝업 부제 — 경조사는 '경조사(결혼)' / '경조사(사망·상)' 로 보여 준다 */
+export const NOTICE_SUB = {
+  field: '체험학습(출석인정)',
+  wedding: '경조사(결혼)',
+  funeral: '경조사(사망·상)',
+  safety: '학교안전공제회 보상 청구',
+  legal: '법정감염병(출석인정)',
+};
+
+/* ───────── 사용자가 고친 문구·추가한 문구 (설정에 저장) ───────── */
+function storeShape() {
+  const s = (S.settings && S.settings.notices) || null;
+  const o = (s && typeof s === 'object') ? s : {};
+  return {
+    edits: (o.edits && typeof o.edits === 'object') ? o.edits : {},
+    hidden: Array.isArray(o.hidden) ? o.hidden : [],
+    custom: Array.isArray(o.custom) ? o.custom : [],
+  };
+}
+function ensureStore() {
+  if (!S.settings.notices || typeof S.settings.notices !== 'object') S.settings.notices = {};
+  const n = S.settings.notices;
+  if (!n.edits || typeof n.edits !== 'object') n.edits = {};
+  if (!Array.isArray(n.hidden)) n.hidden = [];
+  if (!Array.isArray(n.custom)) n.custom = [];
+  return n;
+}
+
+/** 원문(사용자가 고친 것이 있으면 그것) */
+export function templateBody(key) {
+  const st = storeShape();
+  if (st.edits[key] && typeof st.edits[key].body === 'string' && st.edits[key].body) return st.edits[key].body;
+  if (String(key).startsWith('custom:')) {
+    const c = st.custom.find(x => 'custom:' + x.id === key);
+    return c ? String(c.body || '') : '';
+  }
+  return NOTICE_TPL[key] || '';
+}
+export function templateTitle(key) {
+  const m = NOTICE_META[key];
+  const st = storeShape();
+  if (st.edits[key] && st.edits[key].title) return String(st.edits[key].title);
+  if (String(key).startsWith('custom:')) {
+    const c = st.custom.find(x => 'custom:' + x.id === key);
+    return c ? String(c.title || '문구') : '';
+  }
+  return m ? m.title : '';
+}
+
+/** 안내 문구 탭 목록 — 5종 + 사용자가 추가한 문구 */
+export function allNoticeTemplates() {
+  const st = storeShape();
+  const out = [];
+  NOTICE_ORDER.forEach(key => {
+    if (st.hidden.includes(key)) return;
+    const m = NOTICE_META[key];
+    out.push({ key, no: m.no, title: templateTitle(key), badge: m.badge, sub: m.sub, label: m.label, cls: m.cls, custom: false, body: templateBody(key) });
+  });
+  st.custom.forEach((c, i) => {
+    const key = 'custom:' + c.id;
+    out.push({ key, no: String(out.length + 1), title: String(c.title || '문구'), badge: '직접 추가', sub: '직접 적은 안내 문구', label: String(c.title || '문구'), cls: 'x', custom: true, body: templateBody(key), idx: i });
+  });
+  return out;
+}
+
+export function saveNoticeTemplate(key, { title, body }) {
+  const n = ensureStore();
+  if (String(key).startsWith('custom:')) {
+    const c = n.custom.find(x => 'custom:' + x.id === key);
+    if (c) { if (title != null) c.title = String(title); if (body != null) c.body = String(body); }
+    return c || null;
+  }
+  n.edits[key] = { title: title != null ? String(title) : templateTitle(key), body: body != null ? String(body) : templateBody(key) };
+  return n.edits[key];
+}
+export function addNoticeTemplate({ title, body }) {
+  const n = ensureStore();
+  const c = { id: uid('nt'), title: String(title || '새 안내 문구'), body: String(body || '') };
+  n.custom.push(c);
+  return c;
+}
+export function removeNoticeTemplate(key) {
+  const n = ensureStore();
+  if (String(key).startsWith('custom:')) {
+    n.custom = n.custom.filter(x => 'custom:' + x.id !== key);
+    return;
+  }
+  if (!n.hidden.includes(key)) n.hidden.push(key);
+}
+export function resetNoticeTemplate(key) {
+  const n = ensureStore();
+  if (n.edits[key]) delete n.edits[key];
+}
+
+/* ───────── 한국어 조사(받침) ───────── */
 /** 받침이 있는 이름인가 — 하준 → true, 민서 → false */
 export function hasBatchim(name) {
   const s = String(name || '').trim();
@@ -104,11 +224,18 @@ export function josaForms(name) {
   };
 }
 
-/** 학교안전공제회 문구의 OO(이)의 → 이름+의 (받침이 있으면 이름+'이의') */
+/** 명단의 이름에서 성(첫 글자)을 뗀다 — 강하윤 → 하윤, 장민서 → 민서 */
+export function stripSurname(full) {
+  const s = String(full || '').trim();
+  return s.length >= 2 ? s.slice(1) : s;
+}
+
+/** 안내 문구의 OO(이)의 / ○○의 → 이름+의 (받침이 있으면 이름+'이의'). 이름이 비면 그대로 */
 export function withName(tpl, name) {
   const n = String(name || '').trim();
   if (!n) return tpl;
-  return tpl.replace(/OO\(이\)의/g, () => n + josa(n, 'ui'));
+  const ui = n + josa(n, 'ui');
+  return String(tpl).replace(/OO\(이\)의/g, () => ui).replace(/○○의/g, () => ui);
 }
 
 /** 'YYYY-MM-DD' → 'M/D' */
@@ -117,34 +244,126 @@ export function mdSlash(iso) {
   return m ? `${Number(m[2])}/${Number(m[3])}` : String(iso || '');
 }
 
-/** 체험학습 기간 — 시작·끝 날짜 사이 일수(끝 포함) */
+/** 'YYYY-MM-DD' → 'M/D(요)' — 12/29(화) */
+export function mdWd(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
+  return `${mdSlash(iso)}(${wdName(iso)})`;
+}
+
+const isISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+
+/** 체험학습 기간 — 시작·끝 날짜 사이 일수(끝 포함, 달력 날짜) */
 export function spanDays(fromISO, toISOStr) {
-  const a = /^\d{4}-\d{2}-\d{2}$/.test(String(fromISO || '')) ? new Date(fromISO + 'T00:00:00') : null;
-  const b = /^\d{4}-\d{2}-\d{2}$/.test(String(toISOStr || '')) ? new Date(toISOStr + 'T00:00:00') : null;
+  const a = isISO(fromISO) ? new Date(fromISO + 'T00:00:00') : null;
+  const b = isISO(toISOStr) ? new Date(toISOStr + 'T00:00:00') : null;
   if (!a || !b) return 0;
   const n = Math.round((b - a) / 86400000) + 1;
   return n > 0 ? n : 0;
 }
 
+/** 실제 수업일 수 — 주말·공휴일·방학·재량휴업일(공휴일로 등록한 날)은 빼고 센다 */
+export function schoolDaysBetween(fromISO, toISOStr) {
+  if (!isISO(fromISO) || !isISO(toISOStr) || toISOStr < fromISO) return 0;
+  let n = 0;
+  for (let d = fromISO; d <= toISOStr; d = addDaysISO(d, 1)) if (isSchoolDay(d)) n++;
+  return n;
+}
+
+/** 학년도(3/1~) 이 학생의 지난 체험학습(출석인정) 수업일 수 — 이번 기간(from~to)은 빼고 */
+export function prevFieldDays(studentId, from, to) {
+  if (!studentId) return 0;
+  const y = S.years && S.years[S.year];
+  if (!y || !y.days) return 0;
+  const start = `${S.year}-03-01`;
+  const lastFeb = new Date(S.year + 1, 2, 0).getDate();
+  const end = `${S.year + 1}-02-${lastFeb}`;
+  let n = 0;
+  Object.keys(y.days).forEach(d => {
+    if (d < start || d > end) return;
+    if (from && to && d >= from && d <= to) return;
+    if (!isSchoolDay(d)) return;
+    const rec = (y.days[d].attendance || {})[studentId];
+    if (!rec || rec.status !== 'field') return;
+    const kind = rec.kind || '';
+    const isField = kind === '체험학습' || (!kind && /체험학습/.test(rec.reason || ''));
+    if (isField) n++;
+  });
+  return n;
+}
+
+/** 누적 사용 기간(일) = 지난 체험학습 수업일 + 이번 체험학습 수업일 */
+export function fieldTotalDays(studentId, from, to) {
+  return prevFieldDays(studentId, from, to) + schoolDaysBetween(from, to);
+}
+
+/** 한 줄의 '라벨 : 값' 을 바꾼다 — 값이 비면 라벨만 남긴다 */
+function replaceLine(tpl, label, val) {
+  const re = new RegExp('^' + label + ' :[^\\n]*$', 'm');
+  const v = String(val == null ? '' : val).replace(/\s+$/, '');
+  return String(tpl).replace(re, () => (v ? `${label} : ${v}` : `${label} :`));
+}
+
 /** 체험학습 문구 — 기간·목적지·누적 사용 기간을 채운다 (빈 값은 O 자리 그대로) */
 export function fieldNotice(v = {}) {
+  const tpl = v.tpl || templateBody('field');
   const period = v.period || 'O/O~O/O';
-  const days = v.days || (v.from && v.to ? `${spanDays(v.from, v.to)}일간` : 'O일간');
+  const days = v.days || (isISO(v.from) && isISO(v.to) ? `${schoolDaysBetween(v.from, v.to)}일간` : 'O일간');
   const dest = v.dest || '';
   const accum = v.accum || 'O일';
-  return NOTICE_TPL.field
-    .replace('기간 : O/O~O/O(O일간)', `기간 : ${period}(${days})`)
+  return tpl
+    .replace('기간 : O/O~O/O(주말 및 공휴일 제외 O일간)', `기간 : ${period}(주말 및 공휴일 제외 ${days})`)
     .replace('목적지 : ', `목적지 : ${dest}`)
     .replace('누적 사용 기간 : O일', `누적 사용 기간 : ${accum}`);
 }
 
-/** 출결 사유 종류(체험학습 / 경조사-결혼 / 경조사-상)에 맞는 안내 문구 — plain + key */
+/** 경조사(결혼) — 날짜·사유를 채운다. 사유는 입력값만(예시 문구 없음) */
+export function weddingNotice(v = {}) {
+  const tpl = v.tpl || templateBody('wedding');
+  const dateTxt = isISO(v.date) ? mdWd(v.date) : '○/○(○)';
+  return replaceLine(tpl.replace('기간 : ○/○(○) (1일간)', `기간 : ${dateTxt} (1일간)`), '사유', v.reason || '');
+}
+
+/** 경조사(사망·상) — 시작·끝 날짜와 사유. 일간은 실제 수업일 수 */
+export function funeralNotice(v = {}) {
+  const tpl = v.tpl || templateBody('funeral');
+  const ok = isISO(v.from) && isISO(v.to) && v.to >= v.from;
+  const fromTxt = ok ? mdWd(v.from) : '○/○(○)';
+  const toTxt = ok ? mdWd(v.to) : '○/○(○)';
+  const days = ok ? `${schoolDaysBetween(v.from, v.to)}일간` : '○일간';
+  return replaceLine(tpl.replace('기간 : ○/○(○) ~ ○/○(○) (○일간)', `기간 : ${fromTxt} ~ ${toTxt} (${days})`), '사유', v.reason || '');
+}
+
+/** 법정감염병 — 시작일·병명·이름(성 뗀 이름+의/이의). 비면 OO의 그대로 */
+export function legalNotice(v = {}) {
+  const tpl = v.tpl || templateBody('legal');
+  const dateTxt = isISO(v.from) ? mdWd(v.from) : '○/○(○)';
+  let t = replaceLine(tpl.replace('기간 : ○/○(○)~ (완치시까지)', `기간 : ${dateTxt}~ (완치시까지)`), '병명', v.illness || '');
+  const g = String(v.name || '').trim();
+  t = t.replace('○○의', g ? g + josa(g, 'ui') : 'OO의');
+  return t;
+}
+
+/** key → 안내 문구 (v: {name, date, from, to, dest, accum, reason, illness}) */
+export function noticeBody(key, v = {}) {
+  switch (key) {
+    case 'field': return fieldNotice(v);
+    case 'wedding': return weddingNotice(v);
+    case 'funeral': return funeralNotice(v);
+    case 'legal': return legalNotice(v);
+    case 'safety': return withName(templateBody('safety'), v.name || '');
+    default: {
+      if (String(key).startsWith('custom:')) return templateBody(key);
+      return '';
+    }
+  }
+}
+
+/** 출결 사유 종류(체험학습 / 경조사-결혼 / 경조사-상 / 법정감염병 / safety)에 맞는 안내 문구 — plain + key */
 export function noticeForKind(kind, name, fieldVals = {}) {
-  if (kind === '체험학습' || kind === 'field') return { key: 'field', text: fieldNotice(fieldVals), label: '체험학습 안내 문구' };
-  if (kind === '경조사-결혼' || kind === '결혼') return { key: 'wedding', text: NOTICE_TPL.wedding, label: '경조사(결혼) 안내 문구' };
-  if (kind === '경조사-상' || kind === '사망' || kind === '상') return { key: 'funeral', text: NOTICE_TPL.funeral, label: '경조사(사망·상) 안내 문구' };
-  if (kind === 'safety' || kind === '학교안전공제회') return { key: 'safety', text: withName(NOTICE_TPL.safety, name), label: '학교안전공제회 안내 문구' };
-  return null;
+  const key = keyOfKind(kind);
+  if (!key) return null;
+  const given = stripSurname(name || '');
+  return { key, text: noticeBody(key, Object.assign({}, fieldVals, { name: given })), label: `${NOTICE_SUB[key]} 안내 문구` };
 }
 
 /** 조사가 바뀌는 예시 두 이름 — 받침 있는 이름 / 없는 이름 하나씩 (명단에서 찾고 없으면 기본값) */

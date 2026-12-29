@@ -1,0 +1,262 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v171.css — v1.7.1 (데스크탑·아이패드)
+   1) 수업 필기 툴바 한 줄 정렬 (1024~1180)
+   2) 오늘 시간표 — 전담 알약이 붙어도 쪽수 세로선 고정 · 점심 시간 알약 삭제
+   3) 하교 배정 — 글씨·버튼 확대 + 상단 요약 한 줄 (이모지 정문 10 / 오늘 하교 인원 20)
+   4) 주간 보기 — 선택한 요일 테두리 위쪽 잘림 수정
+   5) 상담 카드 — 상단 바 슬림화 · 알약을 경위 칸 왼쪽 선에 맞춤 · ✎·🗑 정중앙(가운데 정렬 SVG)
+   6) 업무 탭 — 달력 50% · 달력 칸에 메모 제목 · 보드 글씨 확대/줄높이 정리 · 아래 새 메모 막대 삭제
+   7) 정보 탭 — '기타' 칸 삭제 / 안내 문구 서브탭 (슬림 이름 줄 + 왼쪽 목록·오른쪽 본문 카드)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 필기 툴바 한 줄 ───────── */
+html[data-layout="landscape"] body.v14 #memoCard .toolbar {
+  flex-wrap: nowrap; gap: 4px; min-width: 0;
+}
+html[data-layout="landscape"] body.v14 #memoCard .toolbar > * { flex: 0 0 auto; }
+html[data-layout="landscape"] body.v14 #memoCard .toolbar .tool,
+html[data-layout="landscape"] body.v14 #memoCard .toolbar .btn-save {
+  white-space: nowrap; line-height: 1; padding: 0 8px; gap: 4px;
+}
+html[data-layout="landscape"] body.v14 #memoCard .toolbar .tb-right { margin-left: auto; gap: 4px; min-width: 0; }
+html[data-layout="landscape"] body.v14 #memoCard .toolbar .dots { gap: 5px; padding: 0 2px; }
+html[data-layout="landscape"] body.v14 #memoCard .toolbar .dots .d { width: 14px; height: 14px; }
+
+@media (max-width: 1099px) and (min-height: 700px) {
+  /* 1024×768 가로 — 교시 칸 8줄이 카드 높이를 넘어 맨 아래 하교 줄이 안내글과 겹치지 않게 남는 높이를 나눠 갖는다 */
+  html[data-layout="landscape"] body.v14 #ttCard .tt14 { flex: 1 1 auto; min-height: 0; }
+  html[data-layout="landscape"] body.v14 #ttCard .tt14 .period.p14 { flex: 1 1 0; min-height: 0; }
+}
+
+@media (max-width: 1099px) {
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar { gap: 3px; }
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar .tool,
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar .btn-save {
+    font-size: 10.5px; height: 26px; padding: 0 5px; gap: 2px;
+  }
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar .tb-sep { display: none; }
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar .dots { gap: 3px; padding: 0 1px; }
+  html[data-layout="landscape"] body.v14 #memoCard .toolbar .dots .d { width: 13px; height: 13px; }
+}
+
+/* ───────── 2. 오늘 시간표 — 쪽수 세로선 고정 · 점심 시간 알약 삭제 ───────── */
+html[data-layout="landscape"] body.v14 #ttCard .period.p14,
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.hasspec {
+  grid-template-columns: 24px 96px 76px minmax(0, 1fr) auto auto;
+}
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.lunch14 {
+  grid-template-columns: 24px 96px minmax(0, 1fr) auto;
+}
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 {
+  grid-template-columns: 24px 96px 76px minmax(0, 1fr) auto;
+}
+/* 점심 메뉴는 이제 진도 칸을 넓게 쓴다 — 두 줄까지 보여 주고 넘치면 … */
+html[data-layout="landscape"] body.v14 #ttCard .period.lunch14 .lunchbody { white-space: normal; }
+html[data-layout="landscape"] body.v14 #ttCard .period.lunch14 .lunchbody .lmenu {
+  font-size: 12.5px; font-weight: 700; color: var(--t-tx1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-layout="landscape"] body.v14 #ttCard .period.lunch14 .lunchbody .lalrg { font-size: 10.5px; }
+
+/* 하교 줄 — 4분기 칸을 조금 줄여 방과후교실 인원까지 한 줄에 다 보이게 */
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 {
+  grid-template-columns: 24px 96px 56px minmax(0, 1fr) auto;
+}
+
+@media (max-width: 1099px) {
+  /* 좁은 가로(1024) — 방과후교실 인원까지 한 줄에 다 보이게 '4분기' 알약을 접고(hidden) 하교 줄을 넓힌다 */
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 { grid-template-columns: 24px 78px minmax(0, 1fr) auto; }
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 .pg14 { display: none; }
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 .lc { font-size: 9px; padding: 0 3px; gap: 1px; }
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 .lc b { font-size: 9.5px; }
+}
+
+/* ───────── 3. 하교 배정 — 글씨·버튼 확대 + 상단 요약 한 줄 ───────── */
+body.v14 .v14leave { gap: 8px; }
+body.v14 .leavebar { padding: 3px 10px; }
+body.v14 .leavebar .datetitle { font-size: 16px; }
+body.v14 .leavebar .seg button { height: 30px; padding: 0 13px; font-size: 13px; border-radius: 8px; }
+body.v14 .leavebar .btn.sm { height: 30px; font-size: 12.5px; padding: 0 11px; }
+body.v14 .leavebar .meta { font-size: 12px; }
+body.v14 .leavebar .backbtn { height: 30px; font-size: 12.5px; padding: 0 12px; }
+
+.leavesum.lvline {
+  display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; overflow: hidden;
+  flex: 0 0 auto;
+}
+.leavesum.lvline .lvsum,
+.leavesum.lvline .lvtotal {
+  display: inline-flex; flex-direction: row; align-items: center; gap: 5px;
+  padding: 6px 13px; border-radius: 999px; min-width: 0; white-space: nowrap; flex: 0 0 auto;
+}
+.leavesum.lvline .lvsum .ic { font-size: 17px; line-height: 1; }
+.leavesum.lvline .ko { font-size: 13.5px; font-weight: 800; color: var(--t-tx2); }
+.leavesum.lvline .n { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--t-tx0); margin-left: 1px; }
+.leavesum.lvline .lvtotal { margin-left: auto; background: var(--navy); color: var(--t-on-accent); gap: 7px; padding: 6px 15px; }
+.leavesum.lvline .lvtotal .ko { color: var(--t-blue-tx3); font-size: 13px; }
+.leavesum.lvline .lvtotal .n { color: #fff; font-size: 17px; }
+
+.leavecard .card-bd { padding: 5px 10px 7px; }
+.leavegrid { gap: 4px 10px; }
+.lcol { gap: 4px; }
+.lcol .lvrow {
+  flex: 0 1 auto; max-height: none; min-height: 46px; padding: 4px 9px;
+  grid-template-columns: 26px 62px minmax(0, 1fr) 180px; gap: 7px; border-radius: 11px;
+}
+.lvno { font-size: 12.5px; }
+.lvname { font-size: 16px; }
+.lvseg { padding: 2px; border-radius: 10px; gap: 3px; min-width: 0; overflow: hidden; }
+.lvseg .lv { flex: 1 1 auto; height: 33px; font-size: 13.5px; border-radius: 8px; padding: 0 5px; min-width: 0; }
+.afchip { height: 28px; max-width: 100px; padding: 0 8px; font-size: 13px; border-radius: 7px; }
+.afadd { height: 28px; min-width: 32px; padding: 0 8px; font-size: 13px; border-radius: 7px; }
+.lvafter .afph { font-size: 13px; }
+
+@media (max-width: 1099px) {
+  /* 좁은 화면(1024 가로 · 820 세로)에서는 배정 줄이 넘치지 않게 간격·글씨를 한 단계씩 줄인다 */
+  .lcol .lvrow { grid-template-columns: 22px 50px minmax(0, 1fr) 130px; gap: 5px; min-height: 40px; padding: 3px 7px; }
+  .lvno { font-size: 11.5px; }
+  .lvname { font-size: 14px; }
+  .lvseg { padding: 1px; gap: 2px; }
+  .lvseg .lv { height: 29px; font-size: 11.5px; padding: 0 3px; border-radius: 7px; }
+  .afchip { height: 24px; max-width: 78px; padding: 0 6px; font-size: 11.5px; }
+  .afadd { height: 24px; min-width: 26px; padding: 0 6px; font-size: 11.5px; }
+  .lvafter .afph { font-size: 11px; }
+}
+@media (max-width: 899px) {
+  html[data-layout="portrait"] body.v14 .leavegrid { grid-template-columns: minmax(0, 1fr); }
+  html[data-layout="portrait"] body.v14 .lcol .lvrow { flex: 0 0 auto; max-height: none; grid-template-columns: 26px 58px minmax(0, 1fr) 160px; }
+}
+
+/* ───────── 4. 주간 보기 — 선택 요일 테두리 위쪽 잘림 수정 ───────── */
+html[data-layout="landscape"] body.v14 .v14wm .week-scroll { padding: 4px 3px 0; }
+html[data-layout="landscape"] body.v14 .v14wm .week-scroll .week-grid { height: 100%; }
+html[data-layout="landscape"] body.v14 .v14wm .wg14 .wd-head.sel { outline-offset: -1px; }
+
+/* ───────── 5. 상담 카드 — 상단 바 슬림화 · 경위선 맞춤 · ✎·🗑 가운데 ───────── */
+html[data-layout] body.v14 .cv-item > header.ci-hd {
+  padding: 0; min-height: 0; height: 22px; gap: 4px; flex-wrap: nowrap; overflow: hidden; align-items: center;
+  border: 0; background: none;
+}
+html body.v14 .cv-item > header.ci-hd .pill {
+  font-size: 10px; padding: 1px 6px; line-height: 1.25; height: 20px; border-radius: 6px;
+  display: inline-flex; align-items: center; white-space: nowrap; flex: 0 0 auto;
+}
+html body.v14 .cv-item > header.ci-hd .ci-date { margin-left: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body.v14 .cv-item > header.ci-hd .push { flex: 1 1 auto; min-width: 0; }
+html body.v14 .ci-ib {
+  width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1; font-size: 12px; flex: 0 0 auto;
+}
+html body.v14 .ci-ib svg { display: block; width: 14px; height: 14px; margin: 0; }
+
+/* ───────── 6. 업무 탭 — 달력 50% · 칸에 메모 제목 · 보드 글씨 확대 ───────── */
+html[data-layout="landscape"] body.v14 .view.workview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.workview .wmemos { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow: hidden; margin-top: 1px; }
+.workview .wmt {
+  display: block; font-size: 8.8px; font-weight: 800; line-height: 1.32; padding: 0 3px; border-radius: 4px;
+  color: var(--t-mint-tx); background: var(--mint-soft); border: 1px solid var(--mint-line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.02em;
+}
+.workview .wmt.done { color: var(--t-tx4); background: var(--t-sf2); border-color: var(--t-ln2); text-decoration: line-through; }
+.workview .wmemos .wink { margin-top: 0; flex: 0 0 auto; align-self: flex-start; }
+/* 업무 보드 — 글씨를 키우고 제목 아래 줄높이를 촘촘히 */
+.workview .wcard { padding: 9px 11px 10px; gap: 4px; }
+.workview .wt { font-size: 14.5px; line-height: 1.25; }
+.workview .wmeta { font-size: 11px; line-height: 1.15; gap: 5px; }
+.workview .wmeta .tag { font-size: 10px; }
+.workview .wmini.how-note {
+  background-image: repeating-linear-gradient(180deg, transparent 0 14px, var(--t-paper-line) 14px 15px);
+  background-position: 0 9px;
+}
+.workview .wmini-tx { font-size: 11.5px; line-height: 15px; padding: 3px 8px; }
+.workview .wboard-empty .t { font-size: 13px; }
+.workview .wboard-empty .s { font-size: 11.5px; }
+
+/* ───────── 7. 정보 탭 — 비밀번호·계정은 교실/학교 계정 두 칸만 ───────── */
+html[data-layout="portrait"] body.v14 .grid-info { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+
+/* ───────── 7-2. 안내 문구 서브탭 (왼쪽 목록 · 오른쪽 본문 카드) ───────── */
+html body.v14 .ntc-page {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0;
+}
+html body.v14 .ntc-slim {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; flex: 0 0 auto;
+  border-bottom: 1px solid var(--t-ln2); min-width: 0;
+}
+html body.v14 .ntc-lb { font-size: 12px; font-weight: 800; color: var(--t-tx3); white-space: nowrap; flex: 0 0 auto; }
+html body.v14 .ntc-sel {
+  height: 34px; min-width: 150px; max-width: 220px; flex: 0 0 auto; border-radius: 9px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1); font-size: 13px; font-weight: 700; color: var(--t-tx0); padding: 0 8px;
+}
+html body.v14 .ntc-in {
+  height: 34px; flex: 0 1 230px; min-width: 130px; border-radius: 9px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1); padding: 0 10px;
+  font-size: 13px; font-weight: 700; color: var(--t-tx0);
+}
+html body.v14 .ntc-sel:focus, html body.v14 .ntc-in:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+html body.v14 .ntc-hint { font-size: 11px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+html body.v14 .ntc-cols {
+  flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(210px, 272px) minmax(0, 1fr);
+}
+html body.v14 .ntc-list { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--t-ln2); background: var(--t-sf1); min-width: 0; }
+html body.v14 .ntc-list-hd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 11px 5px; }
+html body.v14 .ntc-list-hd b { font-size: 12.5px; font-weight: 800; color: var(--t-tx2); }
+html body.v14 .ntc-list-hd span { font-size: 11px; font-weight: 700; color: var(--t-tx4); }
+html body.v14 .ntc-list-hd .push { margin-left: auto; }
+html body.v14 .ntc-list-hd .btn.sm { height: 26px; padding: 0 8px; font-size: 11.5px; border-radius: 8px; }
+html body.v14 .ntc-items { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+html body.v14 .ntc-item {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 9px; border-radius: 9px;
+  border: 1px solid var(--t-ln2); background: var(--t-sf0); min-width: 0; cursor: pointer;
+}
+html body.v14 .ntc-item:hover { background: var(--t-sf2); border-color: var(--t-ln3); }
+html body.v14 .ntc-item.on { background: var(--t-sf2); border-color: var(--mint-line); box-shadow: 0 0 0 1.5px var(--mint-soft) inset; }
+html body.v14 .ntc-t { font-size: 12.5px; font-weight: 800; color: var(--t-tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body.v14 .ntc-s { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body.v14 .ntc-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 6px;
+  font-style: normal; font-size: 10px; font-weight: 800; white-space: nowrap;
+  background: var(--t-blue-soft); border: 1px solid var(--t-blue-line); color: var(--t-blue-tx);
+}
+html body.v14 .ntc-badge.c { background: var(--t-mint-soft); border-color: var(--t-mint-line); color: var(--t-mint-tx); }
+html body.v14 .ntc-badge.a { background: var(--t-amber-soft); border-color: var(--t-amber-line); color: var(--t-amber-tx); }
+html body.v14 .ntc-badge.p { background: var(--t-purple-soft); border-color: var(--t-purple-line); color: var(--t-purple-tx); }
+html body.v14 .ntc-badge.l { background: var(--t-coral-soft); border-color: var(--t-coral-line); color: var(--t-coral-tx); }
+html body.v14 .ntc-badge.x { background: var(--t-sf3); border-color: var(--t-ln2); color: var(--t-tx2); }
+
+html body.v14 .ntc-body { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 9px 12px 10px; }
+html body.v14 .ntc-bhd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+html body.v14 .ntc-bhd h3 { font-size: 14px; font-weight: 800; color: var(--t-tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html body.v14 .ntc-ib {
+  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--t-ln2); background: var(--t-sf1); color: var(--t-tx2);
+}
+html body.v14 .ntc-ib svg { display: block; width: 14px; height: 14px; margin: 0; }
+html body.v14 .ntc-ib:hover { background: var(--t-sf3); }
+html body.v14 .ntc-ib.danger:hover { background: var(--coral-soft); border-color: var(--t-coral-line); }
+html body.v14 .ntc-tx {
+  flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto;
+  font-family: inherit; font-size: 13.5px; line-height: 1.65; color: var(--t-tx1);
+  white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: -0.01em;
+  background: var(--t-sf2); border: 1px solid var(--t-ln2); border-radius: 11px; padding: 12px 14px;
+}
+html body.v14 .ntc-bft { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+html body.v14 .ntc-hint2 { font-size: 11px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+html[data-layout="portrait"] body.v14 .ntc-cols { grid-template-columns: minmax(180px, 224px) minmax(0, 1fr); }
+
+/* 안내 문구 고치기/추가 창 */
+html body.v14 .ntf-edit { display: flex; flex-direction: column; gap: 8px; }
+html body.v14 .ntf-edit .ntf { display: flex; flex-direction: column; gap: 3px; }
+html body.v14 .ntf-edit .ntf span { font-size: 11px; font-weight: 800; color: var(--t-tx4); padding-left: 2px; }
+html body.v14 .ntf-edit input, html body.v14 .ntf-edit textarea {
+  width: 100%; border: 1px solid var(--t-ln2); border-radius: 9px; background: var(--t-sf1);
+  padding: 8px 10px; font-family: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.6; color: var(--t-tx0);
+}
+html body.v14 .ntf-edit textarea { resize: vertical; min-height: 200px; }
+
+/* 안내 문구 팝업 — 종류별 입력칸 (2칸 · 3칸) */
+html body.v14 .ntpop .ntfields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html body.v14 .ntpop .ntfields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
