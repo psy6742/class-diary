@@ -1,0 +1,78 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v173-phone.css — v1.7.3 📱 폰 컴팩트 모드 (≤768px)
+   1) 바깥 여백 — 여행 앱과 같은 수치(padding: 10px 14px)로 복원·통일
+   2) 오늘 시간표 — 쪽수·진도 줄(pnote)을 ✎ 버튼 바로 앞까지 늘인다
+   3) 출결 상단 5칸 요약 박스 — 테두리 안쪽에 깔끔히 (min-width:0 + box-sizing)
+   4) 출결 학생 줄 — 한 줄 압축 ([번호] [이름] [서류 미제출] [사유…]   [상태 알약])
+      · 출석인정 학생의 알약 = 안내 문구 팝업 (별도 '안내 문구' 버튼 삭제)
+   5) 안내 문구 팝업 — 민트색 안내 박스 삭제(HTML) 뒤 첫 칸 여백
+   6) 상담 탭 — 학생 고르기 드롭다운 + 유형 칩 3개(전화·문자·관찰)를 한 줄에
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 바깥 여백 — 10px 14px ───────── */
+#phoneApp .screen { padding: 10px 14px 10px; gap: 8px; }
+#phoneApp .screen.notice-screen { padding: 10px 14px 10px; gap: 8px; }
+#phoneApp .ttscreen { gap: 8px; }
+#phoneApp .screen.attscreen { padding: 10px 14px 10px; gap: 8px; }
+#phoneApp .attscreen .datebar { margin-top: 0; }
+#phoneApp #pHeader { padding: 4px 14px 4px; }
+#phoneApp #pTabbar { padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
+
+/* ───────── 2. 오늘 시간표 — 쪽수·진도 줄을 ✎ 앞까지 ───────── */
+#phoneApp .prow2 {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto 24px;
+  grid-template-areas:
+    "no main time time"
+    "no note note edit";
+  column-gap: 9px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 9px 8px;
+}
+#phoneApp .prow2 .pno2 { grid-area: no; }
+#phoneApp .prow2 .pmain { grid-area: main; }
+#phoneApp .prow2 .ptime { grid-area: time; justify-self: end; align-self: end; }
+#phoneApp .prow2 .pnote { grid-area: note; min-width: 0; }
+#phoneApp .prow2 .pedit { grid-area: edit; justify-self: end; }
+
+/* ───────── 3. 출결 5칸 요약 — 카드 테두리 안쪽에 깔끔히 ───────── */
+#phoneApp .sumcard { padding: 8px 9px 9px; }
+#phoneApp .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+#phoneApp .stat {
+  min-width: 0; box-sizing: border-box; padding: 4px 0 3px;
+  border-radius: 9px; overflow: hidden;
+}
+#phoneApp .stat b { font-size: 18px; }
+#phoneApp .stat span { font-size: 11px; letter-spacing: -0.04em; }
+
+/* ───────── 4. 출결 학생 줄 — 한 줄 압축 ───────── */
+#phoneApp .attscreen .arow { padding: 5px 1px; }
+#phoneApp .attscreen .arow .line1 { display: flex; align-items: center; gap: 5px; min-width: 0; }
+#phoneApp .attscreen .who { flex: 0 0 auto; }
+#phoneApp .attscreen .who .nm { font-size: 16px; }
+#phoneApp .attscreen .line1 .reason { flex: 1 1 auto; min-width: 0; }
+#phoneApp .attscreen .line1 .docchip { height: 23px; padding: 0 6px; font-size: 11px; }
+#phoneApp .attscreen .line1 .tagchip { height: 23px; padding: 0 6px; font-size: 11px; }
+#phoneApp .attscreen .stpill {
+  flex: 0 0 auto; margin-left: auto; height: 27px; min-width: 54px; padding: 0 8px;
+  font-size: 12.5px; cursor: pointer;
+}
+
+/* ───────── 5. 안내 문구 팝업 — 민트 박스가 빠진 첫 칸 여백 ───────── */
+#phoneApp .ntsheet .sheet-hd + .ed-lb { margin-top: 10px; }
+
+/* ───────── 6. 상담 탭 — 학생 드롭다운 + 유형 칩 한 줄 ───────── */
+#phoneApp .qlog .crow { display: flex; align-items: center; gap: 5px; min-width: 0; }
+#phoneApp .qlog .ntsel.csel {
+  flex: 1 1 92px; min-width: 0; height: 36px; border-radius: 10px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1);
+  font-size: 13px; font-weight: 700; color: var(--t-tx0); padding: 0 5px;
+}
+#phoneApp .qlog .ntsel.csel:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+#phoneApp .qlog .ctypechips { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+#phoneApp .qlog .ctypechips .chip.type {
+  height: 36px; padding: 0 8px; gap: 3px; font-size: 12.5px; border-radius: 10px;
+}
+#phoneApp .qlog .ctypechips .chip.type > span { font-size: 13px; line-height: 1; }
+#phoneApp .qlog .memo { margin-top: 8px; }

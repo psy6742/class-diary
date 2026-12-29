@@ -90,12 +90,6 @@ export function openNoticePopup(opts = {}) {
     : '경조사 안내 문구가 준비됐어요';
   const sub = `${name ? name + ' · ' : ''}${NOTICE_SUB[key] || ''}`;
 
-  const strip = key === 'field' ? '⚡ 출석인정으로 저장됐어요 · 아래 <b class="fillkey">파란 글씨</b> 칸을 채우면 문구가 바로 바뀝니다'
-    : key === 'wedding' ? '⚡ 출석인정으로 저장됐어요 · 날짜와 사유를 넣으면 문구가 바로 바뀝니다'
-    : key === 'funeral' ? '⚡ 출석인정으로 저장됐어요 · 시작일·끝일과 사유를 넣으면 문구가 바로 바뀝니다'
-    : key === 'legal' ? '⚡ 출석인정으로 저장됐어요 · 시작일과 병명을 넣으면 문구가 바로 바뀝니다'
-    : '👤 받침이 있으면 이름 뒤에 <b>이</b>가 붙어요 — 하윤 → 하윤이의';
-
   let fieldsHTML = '';
   if (key === 'field') {
     fieldsHTML = `<div class="ntfields">
@@ -125,7 +119,6 @@ export function openNoticePopup(opts = {}) {
   openModal({
     key: 'noticePopup', size: 'wide', title, sub,
     body: `<div class="ntpop" data-ntkey="${esc(key)}">
-      <div class="ntstrip">${strip}</div>
       ${fieldsHTML}
       <pre class="ntbox" id="ntBox">${esc(textOf())}</pre>
       <div class="nt-hint">원문 그대로 · 복사해서 학부모님께 보내세요</div>
