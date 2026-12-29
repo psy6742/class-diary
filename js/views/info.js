@@ -3,11 +3,12 @@
    · 교실 비밀번호 · 학교 계정을 한 화면에서
    · 값은 기본으로 가려 두고 👁 로 잠깐 보기 (화면을 닫으면 다시 가림)
    ══════════════════════════════════════════════════════════════ */
-import { Y, infos, addInfo, removeInfo, touch } from '../store.js';
+import { Y, infos, addInfo, removeInfo, touch, students, studentById } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
 import { seatingHTML, wireSeating } from './seating.js';
+import { NOTICE_TPL, NOTICE_META, josaForms, withName, josaExamples } from '../notice.js';
 
 const GROUPS = ['교실', '학교 계정', '기타'];
 
@@ -37,9 +38,83 @@ export function renderInfo(root) {
       <div class="grid-info">
         ${GROUPS.map(g => infoCard(g, list.filter(x => (x.group || '기타') === g), masked)).join('')}
       </div>
+      ${noticeSectionHTML()}
     </div>`;
   wire(root);
+  wireNoticeSec(root);
   onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
+}
+
+/* ───────── v1.7.0 📋 안내 문구 — 학부모 발송용 4종 (원문 그대로) ───────── */
+let noticePickId = null;
+function noticeTextOf(key, name) {
+  return key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
+}
+function noticeSectionHTML() {
+  const list = students();
+  const picked = studentById(noticePickId) || list[0] || null;
+  if (picked && noticePickId !== picked.id) noticePickId = picked.id;
+  const name = picked ? picked.name : '학생';
+  const ex = { withB: '하준', noB: '민서' };   // 받침 조사 예시 — 늘 이 두 이름
+  const chips = list.map(s => `<button class="chip ${picked && picked.id === s.id ? 'on' : ''}" data-ntpick="${s.id}">${esc(s.name)}</button>`).join('');
+  const jline = n => { const f = josaForms(n); return `<div class="ntjosa"><b>${esc(n)} → ${esc(f.ui)}</b><span>${esc(f.eun)} · ${esc(f.i)} · ${esc(f.eul)} · ${esc(f.ui)}</span></div>`; };
+  const card = key => {
+    const m = NOTICE_META[key];
+    const txt = noticeTextOf(key, name);
+    const badge = key === 'wedding' ? '<span class="pill mint">💍 결혼</span>'
+      : key === 'funeral' ? '<span class="pill purple">🕯️ 사망·상</span>'
+      : key === 'safety' ? `<span class="pill blue">👤 ${esc(name)}${esc(josaForms(name).ui.slice(name.length))}</span>` : '';
+    return `<article class="ntcard" data-ntfull="${key}">
+      <div class="ntcard-hd"><span class="ntnum ${key}">${m.no}</span><h3>${esc(m.title)}</h3>${badge}<span class="push"></span>
+        <button class="btn sm primary" data-ntcopy="${key}" title="학부모님께 보낼 문구를 복사">📋 복사</button></div>
+      <pre class="ntcard-tx">${esc(txt)}</pre>
+      <div class="ntmore">누르면 원문 전체 보기 · 복사 1탭</div>
+    </article>`;
+  };
+  return `<section class="card notice-sec" id="noticeSec">
+    <div class="card-hd"><h2>📋 안내 문구</h2><span class="sub">학부모 발송용 4종 · 지금: <b>${esc(name)} → ${esc(josaForms(name).ui)}</b></span><span class="push"></span><span class="small">${list.length}명</span></div>
+    <div class="card-bd">
+      <div class="ntpickrow">
+        <div class="chips ntc" id="ntChips">${chips || '<span class="small">학생정보에 학생이 없습니다</span>'}</div>
+        <div class="ntjosaprev">${jline(ex.noB)}${jline(ex.withB)}</div>
+      </div>
+      <div class="ntgrid">${['field', 'wedding', 'funeral', 'safety'].map(card).join('')}</div>
+    </div>
+  </section>`;
+}
+function openNoticeFull(key, name) {
+  const m = NOTICE_META[key];
+  const txt = noticeTextOf(key, name);
+  openModal({
+    key: 'noticeFull', size: 'wide', title: m.title,
+    sub: `${name ? name + ' · ' : ''}원문 그대로 · 복사해서 학부모님께 보내세요`,
+    body: `<pre class="ntfull">${esc(txt)}</pre>`,
+    footer: `<button class="btn soft" data-a="close">닫기</button><div class="push"></div><button class="btn primary" data-a="copy">📋 복사</button>`,
+    onMount: ({ el, close }) => {
+      el.querySelector('[data-a=close]').onclick = close;
+      el.querySelector('[data-a=copy]').onclick = async () => {
+        const ok = await copyText(txt);
+        toast(ok ? `복사했어요 · ${m.label}` : '복사하지 못했어요', ok ? 'ok' : 'err');
+      };
+    }
+  });
+}
+function wireNoticeSec(root) {
+  const sec = root.querySelector('#noticeSec');
+  if (!sec) return;
+  const picked = () => studentById(noticePickId) || students()[0] || null;
+  onClick(sec, '[data-ntpick]', (e, b) => { noticePickId = b.dataset.ntpick; app.render(); });
+  onClick(sec, '[data-ntcopy]', async (e, b) => {
+    const key = b.dataset.ntcopy;
+    const p = picked();
+    const ok = await copyText(noticeTextOf(key, p ? p.name : ''));
+    toast(ok ? `복사했어요 · ${NOTICE_META[key].label}${key === 'safety' && p ? ' · ' + p.name + josaForms(p.name).ui.slice(p.name.length) : ''}` : '복사하지 못했어요', ok ? 'ok' : 'err');
+  });
+  onClick(sec, '[data-ntfull]', (e, b) => {
+    if (e.target.closest('[data-ntcopy]')) return;
+    const p = picked();
+    openNoticeFull(b.dataset.ntfull, p ? p.name : '');
+  });
 }
 
 function infoCard(group, list, masked) {

@@ -1,0 +1,182 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v170.css — v1.7.0
+   · 🖋️ 전체 글꼴: 마포한아름 (MapoPeacefullA) — 눈누 jsDelivr CDN + 같은 폴더 사본
+     (오프라인·CDN 차단 때도 assets/fonts/MapoPeacefullA.woff 로 그려진다)
+   · 글씨 크기 키움: 지난 ‘학교안심 받아쓰기’가 너무 작다는 요청 → 읽는 글씨를 한 단계씩 키웠다
+   · 🏷 새 앱 아이콘(머리말 왼쪽 로고·첫 화면) — 둥글게 잘라 넣는다
+   ══════════════════════════════════════════════════════════════ */
+@font-face {
+  font-family: 'MapoPeacefull';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/MapoPeacefullA.woff') format('woff'),
+       url('assets/fonts/MapoPeacefullA.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+html body {
+  font-family: 'MapoPeacefull', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', '맑은 고딕', sans-serif;
+  font-size: 15px;
+  letter-spacing: -0.012em;
+}
+
+/* ───────── 🏷 새 앱 아이콘 로고 (머리말 왼쪽 · 첫 화면) ───────── */
+html body.v14 .brand .tile.brandlogo {
+  overflow: hidden;
+  padding: 0;
+  background: #FAF6EF;
+  border: 1px solid var(--t-ln2);
+  box-shadow: 0 2px 6px -2px rgba(34, 48, 74, .25);
+}
+html body.v14 .brand .tile.brandlogo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.boot-tile.bootlogo {
+  overflow: hidden;
+  padding: 0;
+  background: #FAF6EF;
+}
+.boot-tile.bootlogo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/* ───────── 공통 읽는 글씨 키우기 ───────── */
+html body.v14 .small { font-size: 12px !important; }
+html body.v14 .card-hd h2 { font-size: 15px !important; }
+html body.v14 .card-hd .sub { font-size: 11.5px !important; }
+html body.v14 .daybar .datetitle { font-size: 16.5px !important; }
+html body.v14 .daybar .datetitle .wd { font-size: 12px !important; }
+html body.v14 .daybar .meta { font-size: 12.5px !important; }
+html body.v14 .btn { font-size: 13px; }
+html body.v14 .pill { font-size: 10.5px; }
+
+/* 머리말 탭 · 제목 */
+html body.v14 header#appHeader nav.tabs button { font-size: 13px !important; }
+html body.v14 header#appHeader .brand h1 { font-size: 18px !important; }
+html body.v14 header#appHeader .classchip { font-size: 11.5px !important; }
+
+/* ① 오늘 일지 */
+html body.v14 .rowfour .stat .l { font-size: 11px !important; }
+html body.v14 .rowfour .chip { font-size: 12px !important; }
+html body.v14 .rowfour .todo { font-size: 13px !important; }
+html body.v14 .rowfour .todo .when { font-size: 10.5px !important; }
+html body.v14 .rowfour .card-ft .inline-add input,
+html body.v14 .rowfour .card-ft .inline-add button,
+html body.v14 .rowfour .card-ft .addline { font-size: 12px !important; }
+
+html body.v14 #ttCard .period.p14 .no { font-size: 12px !important; width: 24px; height: 24px; }
+html body.v14 #ttCard .period.p14 .subj14 { font-size: 14.5px !important; }
+html body.v14 #ttCard .period.p14 .pg14 { font-size: 11.5px !important; line-height: 19px !important; }
+html body.v14 #ttCard .period.p14 .pr14 { font-size: 13px !important; }
+html body.v14 #ttCard .period.p14 .tm14 { font-size: 11px !important; }
+html body.v14 #ttCard .period.p14 .go14 { font-size: 11.5px !important; }
+html body.v14 #ttCard .tt-foot { font-size: 11px !important; }
+html body.v14 #ttCard .period.lunch14 .pg14,
+html body.v14 #ttCard .period.leave14 .pg14 { font-size: 11.5px !important; line-height: 19px !important; }
+
+html body.v14 #memoCard .subtabs button { font-size: 13.5px !important; }
+html body.v14 #memoCard .prowead .pwho { font-size: 14px !important; }
+html body.v14 #memoCard .prowead .pwho b { font-size: 11.5px !important; }
+html body.v14 #memoCard .prowead .small { font-size: 11px !important; }
+html body.v14 #memoCard .pfld > span { font-size: 11.5px !important; }
+html body.v14 #memoCard .pfld input { font-size: 16px !important; }
+html body.v14 #memoCard .tool { font-size: 12px; }
+html body.v14 #memoCard .btn-save { font-size: 12px; }
+
+/* ③ 출결 · 학생 줄 */
+html body.v14 .grid-att13 .anm { font-size: 13.5px !important; }
+html body.v14 .grid-att13 .aseg button { font-size: 12px !important; height: 27px !important; }
+html body.v14 .grid-att13 .arow input.areason { font-size: 12.5px !important; height: 27px !important; }
+
+/* ⑦ 정보 */
+html body.v14 .iflabel { font-size: 13px !important; }
+html body.v14 .ifval { font-size: 15px !important; }
+
+/* ───────── v1.7.0 🏷 전담(교과전담) 배지 · 토글 ───────── */
+html body.v14 .specpill {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap;
+  background: var(--t-purple-soft); border: 1px solid var(--t-purple-line); color: var(--t-purple-tx);
+}
+html body.v14 .specbtn {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 8px;
+  font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap;
+  background: var(--t-sf2); border: 1px solid var(--t-ln2); color: var(--t-tx3);
+}
+html body.v14 .specbtn b { font-size: 10.5px; font-weight: 800; padding: 1px 5px; border-radius: 5px; background: var(--t-sf3); color: var(--t-tx4); }
+html body.v14 .specbtn.on { background: var(--t-purple-soft); border-color: var(--t-purple-line); color: var(--t-purple-tx); box-shadow: 0 0 0 2px rgba(140, 107, 203, .10); }
+html body.v14 .specbtn.on b { background: var(--t-purple-fill); color: #fff; }
+
+/* 설정 → 전담 교과 칸 */
+html body.v14 .specbox .pgcell.on { background: var(--t-purple-soft); border-color: var(--t-purple-line); color: var(--t-purple-tx); }
+html body.v14 .dttrow .spbtn {
+  flex: 0 0 auto; height: 30px; padding: 0 9px; border-radius: 8px; font-size: 11.5px; font-weight: 700;
+  background: var(--t-sf2); border: 1px solid var(--t-ln2); color: var(--t-tx3);
+}
+html body.v14 .dttrow .spbtn.on { background: var(--t-purple-soft); border-color: var(--t-purple-line); color: var(--t-purple-tx); }
+
+/* ───────── v1.7.0 📋 정보 탭 — 안내 문구 4종 ───────── */
+html body.v14 .notice-sec { margin-top: 10px; }
+html body.v14 .ntpickrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html body.v14 .ntpickrow .ntc { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 320px; min-width: 0; }
+html body.v14 .ntpickrow .chip { cursor: pointer; }
+html body.v14 .ntpickrow .chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+html body.v14 .ntjosaprev { display: flex; gap: 6px; flex: 0 0 auto; }
+html body.v14 .ntjosa { border: 1px solid var(--t-ln2); background: var(--t-sf2); border-radius: 9px; padding: 4px 8px; line-height: 1.3; }
+html body.v14 .ntjosa b { display: block; font-size: 12px; color: var(--t-blue-tx); white-space: nowrap; }
+html body.v14 .ntjosa span { display: block; font-size: 10.5px; color: var(--t-tx4); white-space: nowrap; }
+html body.v14 .ntgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
+html body.v14 .ntcard { border: 1px solid var(--t-ln2); border-radius: 11px; background: var(--t-sf1); padding: 8px 10px 7px; cursor: pointer; min-width: 0; display: flex; flex-direction: column; }
+html body.v14 .ntcard:hover { background: var(--t-sf2); border-color: var(--t-ln3); }
+html body.v14 .ntcard-hd { display: flex; align-items: center; gap: 6px; min-width: 0; }
+html body.v14 .ntcard-hd h3 { font-size: 12.5px; font-weight: 800; color: var(--t-tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html body.v14 .ntnum { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; background: var(--t-blue-fill); }
+html body.v14 .ntnum.wedding { background: var(--t-mint-fill); }
+html body.v14 .ntnum.funeral { background: var(--t-amber-fill); }
+html body.v14 .ntnum.safety { background: var(--t-purple-fill); }
+html body.v14 .ntcard-hd .btn.sm { height: 26px; padding: 0 8px; font-size: 11.5px; }
+html body.v14 .ntcard-tx { margin: 6px 0 0; font-family: inherit; font-size: 11.5px; line-height: 1.5; color: var(--t-tx1); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 108px; overflow-y: auto; scrollbar-width: thin; letter-spacing: -0.01em; }
+html body.v14 .ntmore { margin-top: 5px; font-size: 10.5px; font-weight: 700; color: var(--t-tx4); }
+html body.v14 .ntfull { margin: 0; font-family: inherit; font-size: 13.5px; line-height: 1.6; color: var(--t-tx1); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--t-sf2); border: 1px solid var(--t-ln2); border-radius: 11px; padding: 12px 13px; letter-spacing: -0.01em; }
+
+/* 안내 문구 팝업 (출결에서 자동으로 뜸) */
+html body.v14 .ntpop .ntstrip { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px; background: var(--t-mint-soft); border: 1px solid var(--t-mint-line); color: var(--t-mint-tx); font-size: 12px; font-weight: 700; line-height: 1.35; }
+html body.v14 .ntpop .fillkey { color: var(--t-blue-tx); background: var(--t-blue-soft); border: 1px solid var(--t-blue-line); border-radius: 5px; padding: 0 4px; }
+html body.v14 .ntpop .ntfields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+html body.v14 .ntpop .ntf { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+html body.v14 .ntpop .ntf span { font-size: 10.5px; font-weight: 800; color: var(--t-tx4); padding-left: 2px; }
+html body.v14 .ntpop .ntf input { height: 34px; border-radius: 8px; border: 1px solid var(--t-ln2); background: var(--t-sf1); padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--t-tx0); min-width: 0; }
+html body.v14 .ntpop .ntf input:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+html body.v14 .ntpop .ntbox { margin: 9px 0 0; max-height: 44vh; overflow-y: auto; font-family: inherit; font-size: 13.5px; line-height: 1.6; color: var(--t-tx1); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--t-sf2); border: 1px solid var(--t-ln2); border-radius: 11px; padding: 11px 12px; letter-spacing: -0.01em; }
+html body.v14 .ntpop .nt-hint { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--t-tx4); }
+
+/* 전담 배지가 붙은 교시 줄은 과목 칸을 조금 넓혀 과목 이름이 잘리지 않게 (가로 배치) */
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.hasspec { grid-template-columns: 24px 104px 76px minmax(0,1fr) auto auto; }
+
+/* 1024×660 처럼 폭·높이 둘 다 작은 가로 화면은 원래 글씨 크기로 되돌려 달력·출결 칸이 서로 겹치지 않게 한다 */
+@media (max-width:1099px) and (max-height:699px){
+  html body.v14 .small { font-size: 10.5px !important; }
+  html body.v14 .card-hd h2 { font-size: 13.5px !important; }
+  html body.v14 .card-hd .sub { font-size: 10.5px !important; }
+  html body.v14 .btn { font-size: 12px !important; }
+  html body.v14 .chip { font-size: 11px !important; }
+  html body.v14 .grid-att13 .anm { font-size: 11.5px !important; }
+  html body.v14 .grid-att13 .aseg button { font-size: 10.5px !important; height: 23px !important; }
+  html body.v14 .grid-att13 .arow input.areason { font-size: 11px !important; height: 23px !important; }
+  html body.v14 .daybar .datetitle { font-size: 15px !important; }
+  html body.v14 .daybar .meta { font-size: 11.5px !important; }
+  html body.v14 header#appHeader nav.tabs button { font-size: 12px !important; }
+  html body.v14 #ttCard .period.p14 .subj14 { font-size: 14px !important; }
+  html body.v14 #ttCard .period.p14 .pr14 { font-size: 12.5px !important; }
+  /* 마포한아름 글꼴의 줄 높이가 조금 높아, 이 화면에서는 월 현황·범례 줄을 촘촘히 해 달력 칸을 지킨다 */
+  html body.v14 .monthsum, html body.v14 .monthsum * { line-height: 1.05 !important; }
+  html body.v14 .cal .legend, html body.v14 .cal .legend * { line-height: 1.05 !important; }
+}

@@ -323,6 +323,31 @@ export function isCustomTimetable(date) {
   return !!(d && Array.isArray(d.periods) && d.custom);
 }
 
+/* ───────── v1.7.0 교과전담(전담) — 요일별 기본값 + 그 날만 덮어쓰기 ───────── */
+/** 요일별 기본 시간표에서 그 교시의 전담 여부 (없으면 false) */
+export function defaultSpecialist(date, no) {
+  const tt = (S.settings.timetable && S.settings.timetable[S.year]) || {};
+  const arr = tt[wdKey(date)] || [];
+  const p = arr.find(x => Number(x.no) === Number(no));
+  return !!(p && p.specialist === true);
+}
+/** 그 날 그 교시의 실제 전담 여부 — 그 날 값(specialist)이 있으면 그것, 없으면 요일 기본값 */
+export function isSpecialist(date, idx) {
+  const p = periodsFor(date)[idx];
+  if (!p) return false;
+  if (p.specialist !== undefined) return !!p.specialist;
+  return defaultSpecialist(date, p.no != null ? p.no : idx + 1);
+}
+/** 그 날 그 교시만 전담 켜기/끄기 — 기존 필기·쪽수·진도는 그대로 둔다 */
+export function setSpecialist(date, idx, on) {
+  const p = ensurePeriod(date, idx);
+  if (!p) return false;
+  p.specialist = !!on;
+  const d = ensureDay(date);
+  d.updatedAt = new Date().toISOString();
+  return !!on;
+}
+
 export function saveDay(date, patch) {
   const d = ensureDay(date);
   Object.assign(d, patch, { updatedAt: new Date().toISOString() });
@@ -333,7 +358,14 @@ export function saveDay(date, patch) {
 /** 그 날의 교시 기록을 실제 데이터로 만든다(기본 시간표면 복사해서 그 날 것으로) */
 export function ensurePeriod(date, idx) {
   const d = ensureDay(date);
-  if (!Array.isArray(d.periods)) d.periods = periodsFor(date).map(p => ({ ...p }));
+  if (!Array.isArray(d.periods)) {
+    // v1.7.0 — 전담은 요일 기본값과 같으면 그 날 복사본에 굳히지 않는다(기본값을 바꾸면 따라가게)
+    d.periods = periodsFor(date).map(p => {
+      const c = { ...p };
+      if (c.specialist !== undefined && !!c.specialist === defaultSpecialist(date, c.no)) delete c.specialist;
+      return c;
+    });
+  }
   const p = d.periods[idx];
   if (!p) return null;
   if (!Array.isArray(p.strokes)) p.strokes = [];
@@ -389,11 +421,30 @@ export function attReason(date, studentId) {
   const a = attendanceOf(date);
   return (a[studentId] && a[studentId].reason) || '';
 }
-export function setAttendance(date, studentId, status, reason) {
+export function setAttendance(date, studentId, status, reason, extra) {
   const d = ensureDay(date);
   if (!d.attendance) d.attendance = {};
+  const prev = d.attendance[studentId] || {};
   if (status === 'present' && !reason) delete d.attendance[studentId];
-  else d.attendance[studentId] = { status, reason: reason || '' };
+  else {
+    const rec = { status, reason: reason || '' };
+    // v1.7.0 — 출석인정 사유 종류(kind: '체험학습' | '경조사-결혼' | '경조사-상') · 이전 기록의 종류는 유지
+    const kind = (extra && extra.kind !== undefined) ? extra.kind : (status === 'field' ? prev.kind : undefined);
+    if (kind) rec.kind = kind;
+    d.attendance[studentId] = rec;
+  }
+  d.updatedAt = new Date().toISOString();
+}
+/** v1.7.0 — 출석인정 사유 종류 (체험학습 · 경조사-결혼 · 경조사-상). 옛 기록은 없을 수 있다 */
+export function attKind(date, studentId) {
+  const a = attendanceOf(date);
+  return (a[studentId] && a[studentId].kind) || '';
+}
+export function setAttKind(date, studentId, kind) {
+  const d = ensureDay(date);
+  const rec = d.attendance && d.attendance[studentId];
+  if (!rec) return;
+  if (kind) rec.kind = kind; else delete rec.kind;
   d.updatedAt = new Date().toISOString();
 }
 export function attendanceStats(date) {

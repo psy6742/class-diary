@@ -1,0 +1,1108 @@
+/* ══════════════════════════════════════════════════════════════
+   phone.js — v1.7.0 📱 폰 컴팩트 모드 (≤768px)
+   · 아이패드·데스크탑과 같은 기록(store)을 그대로 읽고 쓴다 → 구글 드라이브 동기화도 저절로.
+   · 아래 6탭(순서·짧은 이름 고정): 수업 · 할 일 · 출결 · 상담 · 안내 · 비번  (첫 화면 = 수업)
+   · 출석인정(체험학습·경조사)을 고르면 학부모 안내 문구가 바로 뜬다 (복사 1탭).
+   · 교시를 누르면 쪽수·한 줄 진도 + 아이패드 손글씨 + [ 전담 ] 토글 시트가 열린다.
+   ══════════════════════════════════════════════════════════════ */
+import {
+  S, Y, students, studentById, dayOf, ensureDay, periodsFor, attendanceOf, attendanceStats,
+  attStatus, attReason, setAttendance, attKind, docSubmitted, toggleDoc, touch,
+  isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField, isCustomTimetable,
+  holidayOn, isVacation, infos, ATT,
+} from './store.js';
+import {
+  esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO, isWeekend,
+} from './util.js';
+import {
+  NOTICE_TPL, NOTICE_META, josa, josaForms, withName, fieldNotice, mdSlash, spanDays, josaExamples,
+} from './notice.js';
+import { loadMonth } from './meal.js';
+import { copyText } from './ui.js';
+import { PenPad } from './pen.js';
+
+/* ───────── 6탭 — 정확한 순서·짧은 이름 ───────── */
+export const PHONE_TABS = [
+  { id: 'tt', label: '수업', ic: '📚' },
+  { id: 'todo', label: '할 일', ic: '📝' },
+  { id: 'att', label: '출결', ic: '✅' },
+  { id: 'counsel', label: '상담', ic: '💬' },
+  { id: 'notice', label: '안내', ic: '📋' },
+  { id: 'pw', label: '비번', ic: '🔐' },
+];
+
+const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
+const STATUS_LABEL = { present: '출석', absent: '병결', late: '지각', early: '조퇴', field: '출석인정' };
+const STATUS_CLS = { present: 'present', absent: 'abs', late: 'lat', early: 'lat', field: 'fld' };
+const CTYPE = {
+  phone: { ko: '전화', ic: '📞', cls: 'phone' },
+  text: { ko: '문자', ic: '💬', cls: 'text' },
+  obs: { ko: '관찰', ic: '👀', cls: 'obs' },
+};
+const CTYPE_LABEL = { phone: '전화', text: '문자', obs: '관찰', face: '면담' };
+
+const P = {
+  tab: 'tt',
+  date: todayISO(),
+  pickSid: null,        // 안내 탭에서 고른 학생
+  reveal: {},           // 비번 탭에서 잠깐 보여 준 항목
+  sheet: null,
+  ed: null,             // 교시 자세히 시트 초안
+  todoText: '',
+  counsel: { sid: null, type: 'phone', memo: '' },
+  fieldVals: null,      // 체험학습 기간·목적지·누적
+  lunchMenu: null,
+  lunchDate: null,
+  pad: null,
+  _bound: false,
+  _ttKey: '',
+};
+
+/* ───────── 화면 크기: 폰 컴팩트 모드인가 (≤768px) ───────── */
+export function isPhone() {
+  try { return window.matchMedia('(max-width: 768px)').matches; } catch (e) { return window.innerWidth <= 768; }
+}
+
+export function applyPhoneMode(on) {
+  document.body.classList.toggle('phone-mode', !!on);
+  const shell = document.getElementById('phoneApp');
+  if (shell) shell.hidden = !on;
+}
+
+/* ───────── 작은 도우미 ───────── */
+const allStudents = () => students();
+const nameOf = sid => (studentById(sid) || {}).name || '';
+const hasStudents = () => allStudents().length > 0;
+
+let toastTimer = null;
+function toast(msg) {
+  const root = document.getElementById('pToastRoot');
+  if (!root) return;
+  root.innerHTML = `<div class="toast">${esc(msg)}</div>`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { root.innerHTML = ''; }, 1900);
+}
+
+function subjCls(s) {
+  const k = String(s || '').trim();
+  const map = { '국어': 'kor', '수학': 'mat', '영어': 'eng', '과학': 'sci', '사회': 'sci', '체육': 'clb', '창체': 'clb', '동아리': 'clb', '음악': 'art', '미술': 'art' };
+  if (map[k]) return map[k];
+  for (const x of Object.keys(map)) if (k.includes(x)) return map[x];
+  return 'etc';
+}
+
+/** 그 날 수업이 없는 날(주말·공휴일·방학) 라벨 */
+function offLabel(date) {
+  const h = holidayOn(date);
+  if (h) return h.name || '공휴일';
+  if (isVacation(date)) return '방학';
+  if (isWeekend(date)) return '주말';
+  return '';
+}
+
+function dateLabel(date) {
+  const d = parseISO(date);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 <span class="wd">(${wdName(date)})</span>`;
+}
+
+/* ══════════════════ 수업 — 지금/다음 수업 띠 ══════════════════ */
+function ttStatus(date, ps) {
+  if (date !== todayISO()) return { kind: 'other', p: null, left: 0 };
+  const cur = nowMinutes();
+  const curP = ps.find(p => { const a = minutesOf(p.start), b = minutesOf(p.end); return a != null && b != null && cur >= a && cur < b; });
+  if (curP) return { kind: 'now', p: curP, left: minutesOf(curP.end) - cur };
+  const nxt = ps.find(p => { const a = minutesOf(p.start); return a != null && cur < a; });
+  if (nxt) return { kind: 'next', p: nxt, left: minutesOf(nxt.start) - cur };
+  return { kind: 'done', p: null, left: 0 };
+}
+function leftText(min) {
+  if (min >= 60) { const h = Math.floor(min / 60), m = min % 60; return m ? `${h}시간 ${m}분 남음` : `${h}시간 남음`; }
+  return `${Math.max(1, min)}분 남음`;
+}
+function ttKeyNow() {
+  const ps = periodsFor(P.date);
+  const st = ttStatus(P.date, ps);
+  return `${st.kind}:${st.p ? st.p.no : ''}:${st.kind === 'next' ? Math.floor(st.left / 1) : ''}`;
+}
+
+function slimNote(p) {
+  const page = String(p.page || '').trim();
+  const prog = String(p.progress || '').trim();
+  if (page && prog) return `${page} · ${prog}`;
+  if (page) return `${page} · 진도 미입력`;
+  if (prog) return prog;
+  return '쪽수·진도 없음 · 눌러서 적기';
+}
+
+function periodRowHTML(p, idx, st) {
+  const isNext = st.kind === 'next' && st.p && st.p.no === p.no;
+  const isNow = st.kind === 'now' && st.p && st.p.no === p.no;
+  const spec = isSpecialist(P.date, idx);
+  const pg = isPlaygroundPeriod(P.date, p.no);
+  const note = slimNote(p);
+  const empty = !String(p.page || '').trim() && !String(p.progress || '').trim();
+  const flag = isNow ? '<span class="pflag now">지금</span>' : (isNext ? '<span class="pflag next">다음</span>' : '');
+  return `<button class="prow2 ${isNow ? 'isnow' : ''} ${isNext ? 'isnext' : ''}" data-act="editper" data-idx="${idx}">
+    <span class="pno2 ${subjCls(p.subject)}">${p.no}</span>
+    <span class="pmain">
+      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${pg ? '<span class="proom">🏃 운동장</span>' : ''}${flag}</span>
+      <span class="pnote ${empty ? 'empty' : ''}">${esc(note)}</span>
+    </span>
+    <span class="pright">
+      <span class="ptime">${esc(p.start || '')}–${esc(p.end || '')}</span>
+      <span class="pedit">✎</span>
+    </span>
+  </button>`;
+}
+
+function screenTT() {
+  const date = P.date;
+  const ps = periodsFor(date);
+  const st = ttStatus(date, ps);
+  const off = offLabel(date);
+  const custom = isCustomTimetable(date);
+  const p4 = ps[3], p5 = ps[4];
+  const lunchTime = (p4 && p5 && p4.end && p5.start) ? `${p4.end}–${p5.start}` : '12:10–13:00';
+  const rows = [];
+  ps.forEach((p, i) => {
+    rows.push(periodRowHTML(p, i, st));
+    if (i === 3 && ps.length >= 5) {
+      rows.push(`<button class="lunch2" data-act="lunch">
+        <span class="lic">🍚</span>
+        <span class="lmain">
+          <span class="ll1"><b>점심</b><span class="lt">${esc(lunchTime)}</span></span>
+          <span class="lmenu" id="pLunchMenu">불러오는 중…</span>
+        </span>
+        <span class="lgo">급식 ›</span>
+      </button>`);
+    }
+  });
+
+  let nb = '';
+  if (st.kind === 'now') {
+    nb = `<div class="nextbar now">
+      <span class="nic">⏰</span>
+      <span class="ntx"><span class="nlb">지금 수업</span><span class="nvl"><b>${st.p.no}교시 ${esc(st.p.subject || '')}</b><span>${esc(st.p.end)}까지</span></span></span>
+      <span class="nrem">${esc(leftText(st.left))}</span>
+    </div>`;
+  } else if (st.kind === 'next') {
+    nb = `<div class="nextbar">
+      <span class="nic">⏰</span>
+      <span class="ntx"><span class="nlb">다음 수업</span><span class="nvl"><b>${st.p.no}교시 ${esc(st.p.subject || '')}</b><span>${esc(st.p.start)}–${esc(st.p.end)}</span></span></span>
+      <span class="nrem">${esc(leftText(st.left))}</span>
+    </div>`;
+  } else if (st.kind === 'done') {
+    const lastEnd = ps.length ? ps[ps.length - 1].end : '14:30';
+    nb = `<div class="nextbar done">
+      <span class="nic">🌿</span>
+      <span class="ntx"><span class="nlb">오늘 수업 끝</span><span class="nvl"><b>하교 ${esc(lastEnd)}</b><span>수고했어요</span></span></span>
+    </div>`;
+  } else {
+    nb = `<div class="nextbar done">
+      <span class="nic">🗓</span>
+      <span class="ntx"><span class="nlb">${off ? esc(off) : '그 날 시간표'}</span><span class="nvl"><b>${esc(shortMD0(date))} (${wdName(date)})</b><span>${ps.length}교시</span></span></span>
+    </div>`;
+  }
+
+  return `<div class="screen scroll ttscreen" data-screen="tt">
+    <div class="datebar">
+      <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
+      <div class="dt">${dateLabel(date)}</div>
+      <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
+      <span class="push"></span>
+      <button class="today" data-act="daytoday">오늘</button>
+    </div>
+
+    ${nb}
+
+    <section class="card ttv2">
+      <div class="ttv2-hd">
+        <h3>${date === todayISO() ? '오늘 시간표' : esc(shortMD0(date)) + ' 시간표'}</h3>
+        <span class="sub">${custom ? '이 날만 수정함' : '기본 시간표'}</span>
+        <span class="push"></span>
+        <span class="cnt">${ps.length}교시</span>
+      </div>
+      ${ps.length ? `<div class="trows">${rows.join('')}</div>` : `<div class="hintbar" style="margin:4px 2px 10px">이 날은 시간표가 없습니다</div>`}
+    </section>
+
+    <div class="hintbar">✎ 교시를 누르면 쪽수·진도·손글씨를 고칠 수 있어요</div>
+  </div>`;
+}
+function shortMD0(iso) { const d = parseISO(iso); return `${d.getMonth() + 1}/${d.getDate()}`; }
+
+/* ══════════════════ 할 일 ══════════════════ */
+function todosFor(date) {
+  const own = ((dayOf(date) || {}).todos) || [];
+  const out = own.map(t => ({ t, src: date }));
+  const seen = new Set(own.map(t => t.id));
+  const y = Y();
+  let from = date;
+  for (let i = 0; i < 30; i++) {
+    from = addDaysISO(from, -1);
+    const dd = y.days[from];
+    if (!dd || !Array.isArray(dd.todos)) continue;
+    dd.todos.forEach(t => {
+      if (!t || seen.has(t.id)) return;
+      const keep = !t.done || (/^\d{4}-\d{2}-\d{2}$/.test(String(t.due || '')) && t.due >= date);
+      if (keep) out.push({ t, src: from, carried: true });
+    });
+  }
+  const order = ((dayOf(date) || {}).todoOrder) || [];
+  if (order.length) {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    out.forEach((x, i) => { x._i = pos.has(x.t.id) ? pos.get(x.t.id) : order.length + i; });
+    out.sort((a, b) => a._i - b._i);
+  }
+  return out;
+}
+function dueInfo(due) {
+  if (!due) return { text: '', cls: '' };
+  const t = todayISO();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+    if (due === t) return { text: '오늘', cls: 'today' };
+    if (due === addDaysISO(t, 1)) return { text: '내일', cls: 'tmr' };
+    return { text: shortMD0(due), cls: '' };
+  }
+  return { text: String(due), cls: '' };
+}
+
+function screenTodo() {
+  const list = todosFor(P.date);
+  const rows = list.map(x => {
+    const t = x.t;
+    const du = t.done ? { text: '완료', cls: '' } : dueInfo(t.due);
+    return `<div class="trow ${t.done ? 'done' : ''}">
+      <button class="tick ${t.done ? 'on' : ''}" data-act="tdone" data-id="${esc(t.id)}" data-src="${esc(x.src)}" aria-label="완료">${t.done ? '✓' : ''}</button>
+      <div class="ttx">${esc(t.text)}</div>
+      <span class="tdue ${du.cls}">${esc(du.text)}</span>
+    </div>`;
+  }).join('');
+  const left = list.filter(x => !x.t.done).length;
+  return `<div class="screen scroll" data-screen="todo">
+    <div class="scr-head"><h2>📝 할 일</h2><span class="sub">${left}개 남음 · 아이패드와 같은 목록</span></div>
+    <section class="card todocard">
+      ${rows || '<div class="empty" style="padding:14px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">오늘 할 일을 적어 두세요</div>'}
+      <div class="addrow">
+        <input type="text" id="todoAdd" placeholder="할 일을 적어 추가" value="${esc(P.todoText)}" autocomplete="off" enterkeyhint="done">
+        <button class="btn primary" data-act="tadd">+ 추가</button>
+      </div>
+    </section>
+    <div class="hintbar">☁️ 여기서 체크하면 아이패드·데스크탑 할 일에도 바로 반영돼요</div>
+  </div>`;
+}
+
+/* ══════════════════ 출결 ══════════════════ */
+function attOf(sid) { return attendanceOf(P.date)[sid] || { status: 'present' }; }
+function attCounts() {
+  const c = { present: 0, absent: 0, late: 0, early: 0, field: 0 };
+  allStudents().forEach(s => { const k = attOf(s.id).status || 'present'; c[k] = (c[k] || 0) + 1; });
+  return c;
+}
+function fieldKindLabel(kind) {
+  if (kind === '경조사-결혼') return '💍 경조사(결혼)';
+  if (kind === '경조사-상') return '🕯️ 경조사(상)';
+  if (kind === '체험학습') return '🏞 체험학습';
+  return '📌 출석인정';
+}
+
+function screenAtt() {
+  const c = attCounts();
+  const date = P.date;
+  const off = offLabel(date);
+  const rows = allStudents().map(s => {
+    const a = attOf(s.id);
+    const st = a.status || 'present';
+    const pills = STATUS_ORDER.map(k =>
+      `<button class="st ${st === k ? 'on ' + STATUS_CLS[k] : ''}" data-act="st" data-sid="${esc(s.id)}" data-st="${k}">${STATUS_LABEL[k]}</button>`
+    ).join('');
+    let sub = '';
+    if (st === 'field') {
+      const kind = a.kind || '';
+      sub = `<div class="subline"><span class="tagchip blue">${fieldKindLabel(kind)}</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(a.reason || '사유 없음')}</span><button class="autobtn" data-act="notice" data-sid="${esc(s.id)}"><i class="dot"></i>📋 안내 문구</button></div>`;
+    } else if (st === 'absent') {
+      const submitted = docSubmitted(date, s.id);
+      sub = `<div class="subline"><button class="docchip ${submitted ? 'on' : ''}" data-act="doc" data-sid="${esc(s.id)}">${submitted ? '📄 서류 제출' : '📄 서류 미제출'}</button><span class="reason" data-act="reason" data-sid="${esc(s.id)}">${esc(a.reason || '사유를 눌러 적기')}</span></div>`;
+    } else if (st === 'late' || st === 'early') {
+      sub = `<div class="subline"><span class="tagchip amber">${st === 'late' ? '🚌' : '🏥'} 사유</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}">${esc(a.reason || '사유를 눌러 적기')}</span></div>`;
+    }
+    return `<div class="arow" data-row="${esc(s.id)}">
+      <div class="line1">
+        <span class="who"><span class="no">${s.num}</span><span class="nm">${esc(s.name)}</span></span>
+        <div class="pills">${pills}</div>
+      </div>${sub}
+    </div>`;
+  }).join('');
+
+  return `<div class="screen" data-screen="att">
+    <div class="datebar">
+      <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
+      <div class="dt">${dateLabel(date)}</div>
+      <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
+      <span class="push"></span>
+      <button class="today" data-act="daytoday">오늘</button>
+    </div>
+
+    <section class="card sumcard">
+      <div class="sumtop">
+        <h2>${date === todayISO() ? '오늘 출결' : esc(shortMD0(date)) + ' 출결'}</h2><span class="sub">${allStudents().length}명 · ${off ? esc(off) : '수업일'}</span>
+        <button class="btn sm soft" data-act="allpresent">모두 출석</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>${c.present || 0}</b><span>출석</span></div>
+        <div class="stat coral"><b>${c.absent || 0}</b><span>병결</span></div>
+        <div class="stat amber"><b>${c.late || 0}</b><span>지각</span></div>
+        <div class="stat amber"><b>${c.early || 0}</b><span>조퇴</span></div>
+        <div class="stat blue"><b>${c.field || 0}</b><span>출석인정</span></div>
+      </div>
+    </section>
+
+    <div class="autotip">
+      <span class="ic">📋</span>
+      <div class="tip-txt">
+        <span class="l1"><b>출석인정</b>(체험학습·경조사)을 누르면</span>
+        <span class="l2">학부모 <b>안내 문구</b>가 자동으로 떠요 <em>복사 1탭</em></span>
+      </div>
+    </div>
+
+    <section class="card listcard">
+      <div class="listhd"><h2>학생별 출결</h2><span class="sub">버튼을 누르면 바로 저장</span></div>
+      <div class="attlist" id="attList">${rows || '<div class="empty" style="padding:16px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">학생정보에 학생을 먼저 등록해 주세요</div>'}</div>
+    </section>
+  </div>`;
+}
+
+/* ══════════════════ 상담 (출근길 1줄 기록) ══════════════════ */
+function counselRecText(c) {
+  const t = (c.summary != null && c.summary !== '') ? c.summary : c.memoText;
+  if (t) return String(t);
+  const f = c.fields || {};
+  return [f.story, f.opinion, f.guidance, f.plan].filter(Boolean).join(' · ');
+}
+function counselVia(c) {
+  if (c.via && CTYPE[c.via]) return c.via;
+  if (c.form === 'phone') return 'phone';
+  if (c.form === 'text') return 'text';
+  return c.type === 'behavior' ? 'obs' : 'face';
+}
+function counselTimeLabel(dateStr) {
+  const s = String(dateStr || '');
+  const day = s.slice(0, 10), hm = s.slice(11, 16);
+  if (day === todayISO()) return `오늘 ${hm}`;
+  const d = parseISO(day);
+  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+
+function screenCounsel() {
+  const list = allStudents();
+  if (P.counsel.sid == null || !studentById(P.counsel.sid)) P.counsel.sid = list.length ? list[0].id : null;
+  const c = P.counsel;
+  const stuChips = list.map(s => `<button class="chip ${c.sid === s.id ? 'on' : ''}" data-act="cstu" data-sid="${esc(s.id)}">${esc(s.name)}</button>`).join('');
+  const typeChips = Object.keys(CTYPE).map(k => {
+    const t = CTYPE[k];
+    return `<button class="chip type ${c.type === k ? 'on' : ''}" data-act="ctype" data-type="${k}"><span>${t.ic}</span>${t.ko}</button>`;
+  }).join('');
+  const recs = (Y().counsel || []).slice()
+    .filter(r => counselRecText(r).trim())
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .slice(0, 8);
+  const recents = recs.map(r => {
+    const via = counselVia(r);
+    const t = CTYPE[via] || { ko: CTYPE_LABEL[via] || '상담', ic: '💬', cls: 'phone' };
+    return `<div class="rrow">
+      <div class="rtop"><span class="tchip ${t.cls}">${t.ic} ${esc(t.ko)}</span><span class="rname">${esc(nameOf(r.studentId) || '학생')}</span><span class="rtime">${esc(counselTimeLabel(r.date))}</span><span class="syncpill">☁️ 동기화됨</span></div>
+      <div class="rmemo">${esc(counselRecText(r))}</div>
+    </div>`;
+  }).join('');
+
+  return `<div class="screen scroll" data-screen="counsel">
+    <div class="scr-head"><h2>💬 상담</h2><span class="sub">출근길 1줄 기록 · 아이패드 상담 탭으로</span></div>
+
+    <section class="card qlog">
+      <div class="fld-lb">학생</div>
+      <div class="chips">${stuChips || '<span class="small">학생정보에 학생이 없습니다</span>'}</div>
+      <div class="fld-lb">유형</div>
+      <div class="chips">${typeChips}</div>
+      <textarea class="memo" id="counselMemo" placeholder="출근길에 남길 한 줄 메모" spellcheck="false">${esc(c.memo)}</textarea>
+      <div class="qlog-ft">
+        <span class="hint">☁️ 저장하면 아이패드 <b>상담</b> 탭에 바로 추가</span>
+        <button class="btn primary" data-act="csave">저장</button>
+      </div>
+    </section>
+
+    <div class="sec-t">최근 남긴 기록 <span>${recs.length}건</span><span class="push">아이패드와 같은 목록</span></div>
+    <section class="card recents">${recents || '<div class="empty" style="padding:14px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">아직 남긴 상담 기록이 없습니다</div>'}</section>
+  </div>`;
+}
+
+/* ══════════════════ 안내 문구 4종 ══════════════════ */
+function pickedStudent() {
+  const list = allStudents();
+  if (!list.length) return null;
+  const s = studentById(P.pickSid);
+  return s || list[0];
+}
+
+function screenNotice() {
+  const list = allStudents();
+  const picked = pickedStudent();
+  if (picked && P.pickSid == null) P.pickSid = picked.id;
+  const name = picked ? picked.name : '학생';
+  const j = josaForms(name);
+  const ex = { withB: '하준', noB: '민서' };   // 받침 조사 예시는 늘 이 두 이름으로 보여 준다
+  const mk = (n) => {
+    const nj = josaForms(n);
+    const on = picked && picked.name === n;
+    return `<div class="jtile ${on ? 'on' : ''}">
+      <b>${esc(n)} → ${esc(nj.ui)}</b>
+      <span>${esc(nj.eun)} · ${esc(nj.i)} · ${esc(nj.eul)} · ${esc(nj.ui)}</span>
+    </div>`;
+  };
+  const stuChips = list.map(s => `<button class="chip ${picked && picked.id === s.id ? 'on' : ''}" data-act="pick" data-sid="${esc(s.id)}">${esc(s.name)}</button>`).join('');
+
+  return `<div class="screen scroll notice-screen" data-screen="notice">
+    <div class="scr-head"><h2>📋 안내 문구</h2><span class="sub">정보 탭 · 학부모 발송용 4종</span></div>
+
+    <section class="card picker">
+      <div class="pick-lb">학생을 고르면 받침 조사가 바뀌어요<span class="push">지금: ${esc(name)} → ${esc(j.ui)}</span></div>
+      <div class="chips">${stuChips || '<span class="small">학생정보에 학생이 없습니다</span>'}</div>
+      <div class="josaprev">${mk(ex.noB)}${mk(ex.withB)}</div>
+    </section>
+
+    <div class="tpl-list">
+      <section class="card tpl" data-tpl="field">
+        <div class="tpl-hd">
+          <span class="num">1</span>
+          <h3>&lt;학교장허가 교외체험학습&gt;</h3>
+          <button class="copybtn" data-act="copytpl" data-key="field">📋 복사</button>
+        </div>
+        <div class="tpl-body">
+          <span class="ln">기간 : O/O~O/O(O일간) · 목적지 :</span>
+          <span class="ln">* 금회까지 누적 사용 기간 : O일</span>
+          <span class="ln ln3">* 체험학습 종료 후 일주일 이내에 결과 보고서를 반드시 제출해 주셔야 합니다. 제출하지 않으신 경우 미인정결석으로 변경 처리됩니다.</span>
+        </div>
+      </section>
+
+      <section class="card tpl" data-tpl="wedding">
+        <div class="tpl-hd">
+          <span class="num c">2</span>
+          <h3>&lt;경조사 출석인정결석 안내&gt;</h3>
+          <button class="copybtn" data-act="copytpl" data-key="wedding">📋 복사</button>
+        </div>
+        <div class="tpl-body">
+          <span class="ln"><span class="kind wed">💍 결혼</span>기간 : ○/○(○) (1일간)</span>
+          <span class="ln ln2">사유 : (예: 형제·자매 결혼 등) · 청첩장 등 · 형제, 자매, 부, 모 결혼 1일 · 하이클래스 '출결알리기' 등록</span>
+          <span class="ln tail">가족의 경사를 축하합니다.</span>
+        </div>
+      </section>
+
+      <section class="card tpl" data-tpl="funeral">
+        <div class="tpl-hd">
+          <span class="num a">3</span>
+          <h3>&lt;경조사 출석인정결석 안내&gt;</h3>
+          <button class="copybtn" data-act="copytpl" data-key="funeral">📋 복사</button>
+        </div>
+        <div class="tpl-body">
+          <span class="ln"><span class="kind fun">🕯️ 사망·상</span>기간 : ○/○(○) ~ ○/○(○) (○일간)</span>
+          <span class="ln ln2">사유 : (예: 조부모상, 외조부모상, 부모상 등) · 사망진단서 등 · 부모, 조부모, 외조부모 5일 · 증조부모·형제·자매 3일</span>
+          <span class="ln tail">삼가 고인의 명복을 빕니다.</span>
+        </div>
+      </section>
+
+      <section class="card tpl" data-tpl="safety">
+        <div class="tpl-hd">
+          <span class="num p">4</span>
+          <h3>학교안전공제회 보상 청구 안내</h3>
+          <button class="copybtn" data-act="copytpl" data-key="safety">📋 복사</button>
+        </div>
+        <div class="tpl-body">
+          <span class="ln ln2"><span class="kind saf">👤 이름 자동</span>안녕하세요? 학교안전공제회 보상 청구 및 서류 제출과 관련하여 안내드립니다.</span>
+          <span class="ln">'학부모 로그인' → 서류 업로드 · 심사 2~6개월</span>
+          <span class="ln ln2"><span class="namefill">${esc(j.ui)}</span> 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.</span>
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ══════════════════ 비번 ══════════════════ */
+function screenPW() {
+  const list = infos();
+  const rows = list.map(it => {
+    const revealed = !!P.reveal[it.id];
+    const plain = it.secret === false;
+    const val = (plain || revealed) ? esc(it.value) : '••••••';
+    return `<div class="prow" data-pw="${esc(it.id)}">
+      <div class="pwmain">
+        <div class="pwlabel">${esc(it.label)}</div>
+        <div class="pwval ${plain || revealed ? '' : 'masked'}">${val}</div>
+        ${it.note ? `<div class="pwnote">${esc(it.note)}</div>` : ''}
+      </div>
+      <div class="pwbtns">
+        ${plain ? '' : `<button class="ghostbtn" data-act="pwreveal" data-id="${esc(it.id)}" title="${revealed ? '가리기' : '보기'}">${revealed ? '🙈' : '👁'}</button>`}
+        <button class="ghostbtn" data-act="pwcopy" data-id="${esc(it.id)}" title="복사">📋</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="screen scroll" data-screen="pw">
+    <div class="scr-head"><h2>🔐 비번</h2><span class="sub">정보 탭 · 교실 비밀번호 · 학교 계정</span></div>
+    <section class="card pwcard">${rows || '<div class="empty" style="padding:16px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">정보 탭(아이패드)에서 교실 비밀번호·학교 계정을 추가해 두세요</div>'}</section>
+    <div class="hintbar">👁 로 잠깐 보고 📋 로 복사 · 값은 이 기기에만 저장돼요</div>
+  </div>`;
+}
+
+/* ══════════════════ 바텀시트 ══════════════════ */
+function noticeTextFor(sh) {
+  const name = nameOf(sh.sid);
+  if (sh.kind === '체험학습') {
+    const v = P.fieldVals || {};
+    const okD = /^\d{4}-\d{2}-\d{2}$/.test(v.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(v.to || '');
+    return fieldNotice({
+      period: okD ? `${mdSlash(v.from)}~${mdSlash(v.to)}` : 'O/O~O/O',
+      days: okD ? `${Math.max(1, spanDays(v.from, v.to))}일간` : 'O일간',
+      dest: v.dest || '',
+      accum: v.accum ? (/일$/.test(v.accum) ? v.accum : v.accum + '일') : '',
+    });
+  }
+  if (sh.kind === '경조사-결혼') return NOTICE_TPL.wedding;
+  if (sh.kind === '경조사-상') return NOTICE_TPL.funeral;
+  if (sh.kind === 'safety') return withName(NOTICE_TPL.safety, name || '학생');
+  return '';
+}
+
+function sheetHTML() {
+  const sh = P.sheet;
+  if (!sh) return '';
+  if (sh.type === 'chooser') {
+    const name = nameOf(sh.sid);
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">👥</div>
+          <div class="tt"><h2>출석인정 사유를 골라 주세요</h2><div class="sub">${esc(name)} · 고르면 안내 문구가 바로 열려요</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="optlist">
+          <button class="opt" data-act="choose" data-kind="체험학습">
+            <span class="oic">🏞</span><span class="ot"><b>체험학습</b><span>학교장허가 교외체험학습 · 기간·누적 일수 자동</span></span><span class="go">›</span>
+          </button>
+          <button class="opt" data-act="choose" data-kind="경조사-결혼">
+            <span class="oic">💍</span><span class="ot"><b>경조사 — 결혼</b><span>1일간 · 청첩장 등</span></span><span class="go">›</span>
+          </button>
+          <button class="opt" data-act="choose" data-kind="경조사-상">
+            <span class="oic">🕯️</span><span class="ot"><b>경조사 — 사망(상)</b><span>5일 / 3일 · 사망진단서 등</span></span><span class="go">›</span>
+          </button>
+        </div>
+        <div class="sheet-foot">취소하려면 빈 곳을 눌러 닫으세요</div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'notice') {
+    const name = nameOf(sh.sid);
+    const isField = sh.kind === '체험학습';
+    const isWed = sh.kind === '경조사-결혼';
+    const title = isField ? '학부모 안내 문구가 준비됐어요' : '경조사 안내 문구가 준비됐어요';
+    const sub = `${name} · ${isField ? '체험학습(출석인정) · 입력 즉시 자동 생성' : isWed ? '경조사(결혼) · 1일간' : '경조사(사망·상) · 5일 / 3일'}`;
+    const v = P.fieldVals || {};
+    const strip = isField
+      ? '⚡ 출석인정으로 저장됐어요 · <span class="fillkey">파란 글씨</span> = 자동으로 채워진 값'
+      : '⚡ 경조사(출석인정)로 저장됐어요 · ○ 부분만 상황에 맞게 채워 보내세요';
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet ntsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">📋</div>
+          <div class="tt"><h2>${esc(title)}</h2><div class="sub">${esc(sub)}</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="autostrip">${strip}</div>
+        ${isField ? `
+        <div class="ed-lb">기간 <span class="edsub">시작 ~ 끝 (끝 날 포함 · 자동 일수)</span></div>
+        <div class="eddays">
+          <input class="edin" type="date" id="ntFrom" value="${esc(v.from || '')}" aria-label="기간 시작">
+          <input class="edin" type="date" id="ntTo" value="${esc(v.to || '')}" aria-label="기간 끝">
+        </div>
+        <div class="ed-lb">목적지</div>
+        <input class="edin" type="text" id="ntDest" value="${esc(v.dest || '')}" placeholder="예: 제주도" autocomplete="off">
+        <div class="ed-lb">누적 사용 기간 <span class="edsub">이번까지 합계</span></div>
+        <input class="edin" type="text" id="ntAccum" value="${esc(v.accum || '')}" placeholder="예: 2일" autocomplete="off">` : ''}
+        <div class="noticebox" id="noticeBox">${esc(noticeTextFor(sh))}</div>
+        <div class="sheet-actions">
+          <button class="btn primary big grow" data-act="copynotice">📋 복사</button>
+          <button class="btn soft big" data-act="close">닫기</button>
+        </div>
+        <div class="sheet-foot">📌 안내 문구 모음(안내 탭)에서도 언제든 다시 복사할 수 있어요</div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'edper') {
+    const ed = P.ed || {};
+    const p = periodsFor(P.date)[ed.idx] || {};
+    const strokes = Array.isArray(p.strokes) ? p.strokes : [];
+    const n = strokes.length;
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet edper" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic edic">✏️</div>
+          <div class="tt"><h2>${ed.no}교시 수업</h2><div class="sub">${esc(shortMD0(P.date))} (${wdName(P.date)}) · 쪽수·한 줄 진도·손글씨</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="edtop">
+          <span class="edsubj">${esc(ed.subject || '과목 미정')}</span>
+          <span class="edtime">${esc(p.start || '')}–${esc(p.end || '')}</span>
+          <button class="spectog ${ed.specialist ? 'on' : ''}" id="edSpecBtn" data-act="edSpec" aria-pressed="${ed.specialist ? 'true' : 'false'}">전담 <b>${ed.specialist ? 'ON' : 'OFF'}</b></button>
+        </div>
+        <div class="ed-lb">쪽수</div>
+        <input class="edin" id="edPage" type="text" value="${esc(ed.page || '')}" placeholder="예: p.184~187" autocomplete="off">
+        <div class="ed-lb">한 줄 진도 <span class="edsub">오늘 배운 내용</span></div>
+        <textarea class="edin edprog" id="edProg" placeholder="예: 5단원 글쓴이의 주장 · 근거 찾기" spellcheck="false">${esc(ed.progress || '')}</textarea>
+        <div class="hwbox">
+          <div class="hwlb">✏️ 아이패드 손글씨 <span>${n ? `🖋 ${n}획` : '아직 없음'}</span><span class="hwipad">아이패드에서 그린 필기</span></div>
+          ${n ? '<canvas class="hwcanvas" id="hwCanvas"></canvas>' : '<div class="hwempty">아이패드에 적은 손글씨가 아직 없어요</div>'}
+        </div>
+        <div class="sheet-actions">
+          <button class="btn soft big" data-act="close">취소</button>
+          <button class="btn primary big grow" data-act="edSave">저장</button>
+        </div>
+        <div class="sheet-foot">저장하면 아이패드 오늘 일지의 <b>쪽수·한 줄 진도</b> 칸에 그대로 들어가요</div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'lunch') {
+    const m = P.lunchMenu;
+    const dishes = (m && m.date === P.date && m.dishes) ? m.dishes : null;
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">🍚</div>
+          <div class="tt"><h2>${esc(shortMD0(P.date))} (${wdName(P.date)}) 점심</h2><div class="sub">오늘 급식 · 아이패드 급식 탭과 같은 식단</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="lunchmenu">
+          ${dishes ? dishes.map(d => `<div class="dish">${esc(d.name)}</div>`).join('') + (m.cal ? `<div class="lmeta">${esc(m.cal)}</div>` : '') : '<div class="dish">식단 정보가 없습니다</div><div class="lmeta">아이패드 설정에서 학교를 등록하면 급식 식단을 불러옵니다</div>'}
+        </div>
+        <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'full') {
+    const key = sh.key;
+    const picked = pickedStudent();
+    const name = picked ? picked.name : '학생';
+    const title = { field: '<학교장허가 교외체험학습>', wedding: '<경조사 출석인정결석 안내> · 결혼', funeral: '<경조사 출석인정결석 안내> · 사망·상', safety: '학교안전공제회 보상 청구 안내' }[key];
+    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet ntsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">📋</div>
+          <div class="tt"><h2>${esc(title)}</h2><div class="sub">원문 그대로 · 복사해서 학부모님께 보내세요</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="noticebox" id="noticeBox">${esc(txt)}</div>
+        <div class="sheet-actions">
+          <button class="btn primary big grow" data-act="copyfull" data-key="${key}">📋 복사</button>
+          <button class="btn soft big" data-act="close">닫기</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'reason') {
+    const status = attStatus(P.date, sh.sid) || 'absent';
+    const label = status === 'field' ? '출석인정 사유' : `${STATUS_LABEL[status] || '출결'} 사유`;
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">📝</div>
+          <div class="tt"><h2>${esc(nameOf(sh.sid))} · ${esc(label)}</h2><div class="sub">${esc(shortMD0(P.date))} (${wdName(P.date)}) 출결에 남습니다</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="ed-lb">사유</div>
+        <input class="edin" id="rsnInput" type="text" value="${esc(sh.value || '')}" placeholder="예: 감기 몸살 · 학부모님께 연락받음" autocomplete="off">
+        <div class="sheet-actions">
+          <button class="btn soft big" data-act="close">취소</button>
+          <button class="btn primary big grow" data-act="rsnSave">저장</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
+/* ══════════════════ 그리기 ══════════════════ */
+function shellHTML() {
+  return `<div id="pApp">
+    <header id="pHeader">
+      <div class="brand">
+        <div class="tile ptlogo" aria-hidden="true"><img src="icons/icon-192.png?v=170" alt="" width="192" height="192"></div>
+        <div class="txt">
+          <h1>우리 반 학급일지</h1>
+          <div class="subrow">
+            <span class="classchip" id="pClassChip">우리 반</span>
+            <span class="prevchip hidden" id="pExChip">예시</span>
+          </div>
+        </div>
+      </div>
+      <div class="syncchip" title="아이패드·데스크탑과 구글 드라이브 자동 연동"><i></i>아이패드 연동</div>
+    </header>
+    <main id="pView"></main>
+    <nav id="pTabbar" aria-label="폰 컴팩트 메뉴"></nav>
+    <div id="pSheetRoot"></div>
+    <div id="pToastRoot" aria-live="polite"></div>
+  </div>`;
+}
+
+function destroyPad() {
+  if (P.pad) { try { P.pad.destroy(); } catch (e) { /* 무시 */ } P.pad = null; }
+}
+
+export function renderPhone() {
+  if (!P._bound) initPhone();
+  const shell = document.getElementById('phoneApp');
+  if (!shell) return;
+  if (!isPhone()) { applyPhoneMode(false); return; }
+  applyPhoneMode(true);
+
+  const view = document.getElementById('pView');
+  const tabbar = document.getElementById('pTabbar');
+  const sheetRoot = document.getElementById('pSheetRoot');
+  if (!view || !tabbar || !sheetRoot) return;
+
+  const chip = document.getElementById('pClassChip');
+  if (chip) chip.textContent = S.settings.className || '우리 반';
+  const ex = document.getElementById('pExChip');
+  if (ex) ex.classList.toggle('hidden', !S.settings.sample);
+
+  const prevScr = view.querySelector('.screen.scroll');
+  const keepScr = prevScr ? prevScr.scrollTop : 0;
+  const prevList = document.getElementById('attList');
+  const keepList = prevList ? prevList.scrollTop : 0;
+
+  tabbar.innerHTML = PHONE_TABS.map(t =>
+    `<button class="tab ${P.tab === t.id ? 'on' : ''}" data-act="go" data-tab="${t.id}"><span class="ic">${t.ic}</span>${t.label}</button>`
+  ).join('');
+
+  let html = '';
+  if (P.tab === 'att') html = screenAtt();
+  else if (P.tab === 'counsel') html = screenCounsel();
+  else if (P.tab === 'todo') html = screenTodo();
+  else if (P.tab === 'notice') html = screenNotice();
+  else if (P.tab === 'pw') html = screenPW();
+  else html = screenTT();
+  view.innerHTML = html;
+
+  const scr = view.querySelector('.screen.scroll');
+  if (scr) scr.scrollTop = keepScr;
+  const list = document.getElementById('attList');
+  if (list) list.scrollTop = keepList;
+
+  destroyPad();
+  sheetRoot.innerHTML = sheetHTML();
+  if (P.sheet && P.sheet.type === 'edper' && P.ed) {
+    const cv = document.getElementById('hwCanvas');
+    if (cv) {
+      const p = periodsFor(P.date)[P.ed.idx] || {};
+      try { P.pad = new PenPad(cv, { strokes: p.strokes || [], readOnly: true }); } catch (e) { /* 무시 */ }
+    }
+  }
+  if (P.tab === 'tt' && !P.sheet) {
+    P._ttKey = ttKeyNow();
+    paintLunch();
+  }
+}
+
+async function paintLunch() {
+  const date = P.date;
+  const el = document.getElementById('pLunchMenu');
+  if (!el) return;
+  if (P.lunchMenu && P.lunchMenu.date === date) { el.textContent = P.lunchMenu.dishes.map(d => d.name).join(' · '); return; }
+  let month = null;
+  try { month = await loadMonth(date.slice(0, 7), { background: false }); } catch (e) { month = null; }
+  const el2 = document.getElementById('pLunchMenu');
+  if (!el2) return;
+  const day = month && month.days ? month.days[date] : null;
+  if (!day || !Array.isArray(day.dishes) || !day.dishes.length) {
+    P.lunchMenu = null;
+    el2.textContent = '식단 정보 없음';
+    return;
+  }
+  P.lunchMenu = { date, dishes: day.dishes, cal: day.calInfo || '' };
+  el2.textContent = day.dishes.map(d => d.name).join(' · ');
+}
+
+/* ══════════════════ 동작 ══════════════════ */
+function paintNoticeBox() {
+  const box = document.getElementById('noticeBox');
+  if (!box || !P.sheet || P.sheet.type !== 'notice') return;
+  box.textContent = noticeTextFor(P.sheet);
+}
+
+function updateRowSpec(idx, on) {
+  const row = document.querySelector(`#pView .prow2[data-idx="${idx}"] .pl1`);
+  if (!row) return;
+  const cur = row.querySelector('.pspec');
+  if (on && !cur) {
+    const subj = row.querySelector('.psubj2');
+    if (subj) subj.insertAdjacentElement('afterend', Object.assign(document.createElement('span'), { className: 'pspec', textContent: '전담' }));
+  } else if (!on && cur) cur.remove();
+}
+
+async function onShellClick(e) {
+  const stop = e.target.closest('[data-stop]');
+  const el = e.target.closest('[data-act]');
+  if (!el) {
+    // 안내 문구 카드 본문을 누르면 원문 전체 보기
+    const card = e.target.closest('.tpl');
+    if (card && card.dataset.tpl) { P.sheet = { type: 'full', key: card.dataset.tpl }; renderPhone(); }
+    return;
+  }
+  const act = el.dataset.act;
+
+  if (act === 'close') {
+    if (stop && el.classList.contains('sheet-bg') && e.target !== el) return;
+    P.sheet = null; P.ed = null; renderPhone(); return;
+  }
+  if (act === 'go') { P.tab = el.dataset.tab; P.sheet = null; P.ed = null; renderPhone(); return; }
+  if (act === 'daymove') { P.date = addDaysISO(P.date, Number(el.dataset.dir) || 1); P.sheet = null; renderPhone(); return; }
+  if (act === 'daytoday') { P.date = todayISO(); P.sheet = null; renderPhone(); return; }
+
+  /* ── 수업 ── */
+  if (act === 'editper') {
+    const idx = Number(el.dataset.idx);
+    const p = periodsFor(P.date)[idx];
+    if (!p) return;
+    P.ed = {
+      idx, no: p.no, subject: p.subject || '과목 미정', page: p.page || '', progress: p.progress || '',
+      specialist: isSpecialist(P.date, idx),
+    };
+    P.sheet = { type: 'edper' };
+    renderPhone();
+    return;
+  }
+  if (act === 'edSpec') {
+    const ed = P.ed;
+    if (!ed) return;
+    const next = !ed.specialist;
+    ed.specialist = next;
+    setSpecialist(P.date, ed.idx, next);
+    touch({ silent: true });
+    const b = document.getElementById('edSpecBtn');
+    if (b) { b.classList.toggle('on', next); b.setAttribute('aria-pressed', next ? 'true' : 'false'); const t = b.querySelector('b'); if (t) t.textContent = next ? 'ON' : 'OFF'; }
+    updateRowSpec(ed.idx, next);
+    toast(next ? '전담 교과로 켰어요 · 오늘 일지에 반영' : '전담 교과를 껐어요 · 오늘 일지에 반영');
+    return;
+  }
+  if (act === 'edSave') {
+    const ed = P.ed;
+    if (!ed) return;
+    setPeriodField(P.date, ed.idx, 'page', String(ed.page || '').trim());
+    setPeriodField(P.date, ed.idx, 'progress', String(ed.progress || '').trim());
+    P.sheet = null; P.ed = null;
+    touch({ silent: true });
+    renderPhone();
+    toast(`${ed.no}교시 기록을 저장했어요 · 아이패드에 반영`);
+    return;
+  }
+  if (act === 'lunch') { P.sheet = { type: 'lunch' }; renderPhone(); return; }
+
+  /* ── 할 일 ── */
+  if (act === 'tdone') {
+    const id = el.dataset.id, src = el.dataset.src;
+    const d = Y().days[src];
+    const t = d && Array.isArray(d.todos) ? d.todos.find(x => x.id === id) : null;
+    if (t) { t.done = !t.done; d.updatedAt = new Date().toISOString(); touch({ silent: true }); }
+    renderPhone();
+    return;
+  }
+  if (act === 'tadd') {
+    const txt = String(P.todoText || '').trim();
+    if (!txt) { toast('할 일을 적어 주세요'); return; }
+    const d = ensureDay(P.date);
+    (d.todos = d.todos || []).push({ id: uid('td'), text: txt, due: '', done: false });
+    d.updatedAt = new Date().toISOString();
+    P.todoText = '';
+    touch({ silent: true });
+    renderPhone();
+    toast('추가했어요 · 아이패드 할 일에 동기화');
+    return;
+  }
+
+  /* ── 출결 ── */
+  if (act === 'st') {
+    const sid = el.dataset.sid, stt = el.dataset.st;
+    const prev = attendanceOf(P.date)[sid] || {};
+    if (stt === 'field') { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
+    if (stt === 'present') setAttendance(P.date, sid, 'present', '');
+    else setAttendance(P.date, sid, stt, prev.reason || '');
+    touch({ silent: true });
+    renderPhone();
+    return;
+  }
+  if (act === 'allpresent') {
+    allStudents().forEach(s => setAttendance(P.date, s.id, 'present', ''));
+    touch({ silent: true });
+    renderPhone();
+    toast('모두 출석으로 저장했어요');
+    return;
+  }
+  if (act === 'choose') {
+    const sid = P.sheet && P.sheet.sid;
+    const kind = el.dataset.kind;
+    if (!sid) return;
+    const prev = attendanceOf(P.date)[sid] || {};
+    const reason = (prev.reason && prev.kind === kind) ? prev.reason
+      : (kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)');
+    setAttendance(P.date, sid, 'field', reason, { kind });
+    P.fieldVals = { from: P.date, to: addDaysISO(P.date, 1), dest: '', accum: '' };
+    P.sheet = { type: 'notice', sid, kind };
+    touch({ silent: true });
+    renderPhone();
+    return;
+  }
+  if (act === 'notice') {
+    const sid = el.dataset.sid;
+    const kind = attKind(P.date, sid);
+    if (!kind) { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
+    if (kind === '체험학습') {
+      const prev = attendanceOf(P.date)[sid] || {};
+      P.fieldVals = (P.fieldVals && P.fieldVals.sid === sid) ? P.fieldVals : { sid, from: P.date, to: addDaysISO(P.date, 1), dest: '', accum: '' };
+      if (prev.reason && !/체험학습/.test(P.fieldVals.dest || '') && !P.fieldVals.dest) P.fieldVals.dest = '';
+    }
+    P.sheet = { type: 'notice', sid, kind };
+    renderPhone();
+    return;
+  }
+  if (act === 'copynotice') {
+    const sh = P.sheet;
+    if (sh && sh.type === 'notice') {
+      const ok = await copyText(noticeTextFor(sh));
+      toast(ok ? `복사했어요 · ${sh.kind === '체험학습' ? '체험학습' : '경조사'} 안내 문구` : '복사하지 못했어요');
+    }
+    return;
+  }
+  if (act === 'doc') {
+    toggleDoc(P.date, el.dataset.sid);
+    touch({ silent: true });
+    renderPhone();
+    return;
+  }
+  if (act === 'reason') {
+    const sid = el.dataset.sid;
+    P.sheet = { type: 'reason', sid, value: attReason(P.date, sid) };
+    renderPhone();
+    return;
+  }
+  if (act === 'rsnSave') {
+    const sh = P.sheet;
+    if (!sh || sh.type !== 'reason') return;
+    const stt = attStatus(P.date, sh.sid) || 'present';
+    const prev = attendanceOf(P.date)[sh.sid] || {};
+    if (stt === 'field') setAttendance(P.date, sh.sid, 'field', String(sh.value || '').trim(), { kind: prev.kind || '' });
+    else setAttendance(P.date, sh.sid, stt, String(sh.value || '').trim());
+    P.sheet = null;
+    touch({ silent: true });
+    renderPhone();
+    toast('사유를 저장했어요');
+    return;
+  }
+
+  /* ── 상담 ── */
+  if (act === 'cstu') { P.counsel.sid = el.dataset.sid; renderPhone(); return; }
+  if (act === 'ctype') { P.counsel.type = el.dataset.type; renderPhone(); return; }
+  if (act === 'csave') {
+    const sid = P.counsel.sid;
+    const memo = String(P.counsel.memo || '').trim();
+    if (!sid) { toast('학생을 골라 주세요'); return; }
+    if (!memo) { toast('메모를 적어 주세요'); return; }
+    const type = P.counsel.type;
+    const rec = {
+      id: uid('cs'), studentId: sid, date: todayISO() + 'T' + nowHHMM(),
+      target: type === 'obs' ? 'student' : 'parent',
+      form: type === 'phone' ? 'phone' : type === 'text' ? 'text' : null,
+      topic: 'life', pinned: false, fields: null,
+      summary: memo, memoText: memo,
+      followups: [], strokes: [], photos: [],
+      type: type === 'obs' ? 'behavior' : 'parent', via: type,
+      done: false, createdAt: new Date().toISOString(),
+    };
+    Y().counsel.push(rec);
+    P.counsel.memo = '';
+    touch({ silent: true });
+    renderPhone();
+    toast(`저장했어요 · ${nameOf(sid)} ${CTYPE[type].ko} · 아이패드 상담 탭에 동기화`);
+    return;
+  }
+
+  /* ── 안내 문구 ── */
+  if (act === 'pick') { P.pickSid = el.dataset.sid; renderPhone(); return; }
+  if (act === 'copytpl') {
+    const key = el.dataset.key;
+    const picked = pickedStudent();
+    const name = picked ? picked.name : '';
+    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, name) : NOTICE_TPL[key];
+    const meta = NOTICE_META[key];
+    const ok = await copyText(txt);
+    toast(ok ? `복사했어요 · ${meta.label}${key === 'safety' && name ? ` · ${name}${josa(name, 'ui')}` : ''}` : '복사하지 못했어요');
+    return;
+  }
+  if (act === 'copyfull') {
+    const key = el.dataset.key;
+    const picked = pickedStudent();
+    const txt = key === 'safety' ? withName(NOTICE_TPL.safety, picked ? picked.name : '') : NOTICE_TPL[key];
+    const ok = await copyText(txt);
+    toast(ok ? `복사했어요 · ${NOTICE_META[key].label}` : '복사하지 못했어요');
+    return;
+  }
+
+  /* ── 비번 ── */
+  if (act === 'pwreveal') { P.reveal[el.dataset.id] = !P.reveal[el.dataset.id]; renderPhone(); return; }
+  if (act === 'pwcopy') {
+    const it = infos().find(x => x.id === el.dataset.id);
+    if (!it) return;
+    const ok = await copyText(String(it.value || ''));
+    toast(ok ? `복사했어요 · ${it.label}` : '복사하지 못했어요');
+    return;
+  }
+}
+
+function onShellInput(e) {
+  const t = e.target;
+  if (!t || !t.id) return;
+  if (t.id === 'counselMemo') { P.counsel.memo = t.value; return; }
+  if (t.id === 'todoAdd') { P.todoText = t.value; return; }
+  if (t.id === 'edPage' && P.ed) { P.ed.page = t.value; return; }
+  if (t.id === 'edProg' && P.ed) { P.ed.progress = t.value; return; }
+  if (t.id === 'ntDest' && P.fieldVals) { P.fieldVals.dest = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntAccum' && P.fieldVals) { P.fieldVals.accum = t.value; paintNoticeBox(); return; }
+  if (t.id === 'rsnInput' && P.sheet && P.sheet.type === 'reason') { P.sheet.value = t.value; return; }
+  if (t.id === 'ntFrom' && P.fieldVals) { P.fieldVals.from = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntTo' && P.fieldVals) { P.fieldVals.to = t.value; paintNoticeBox(); return; }
+}
+
+export function initPhone() {
+  if (P._bound) return;
+  const shell = document.getElementById('phoneApp');
+  if (!shell) return;
+  P._bound = true;
+  shell.innerHTML = shellHTML();
+  shell.addEventListener('click', onShellClick);
+  shell.addEventListener('input', onShellInput);
+  shell.addEventListener('change', onShellInput);
+  shell.addEventListener('keydown', e => {
+    if (e.target && e.target.id === 'todoAdd' && e.key === 'Enter') { e.preventDefault(); const b = shell.querySelector('[data-act="tadd"]'); if (b) b.click(); }
+  });
+  // 시간이 지나 지금/다음 수업이 바뀌면 띠만 다시 그린다
+  setInterval(() => {
+    if (!document.body.classList.contains('phone-mode')) return;
+    if (P.tab !== 'tt' || P.sheet) return;
+    if (P.date !== todayISO()) return;
+    if (ttKeyNow() !== P._ttKey) renderPhone();
+  }, 20000);
+}
+
+/* 검증용 훅 */
+export function phoneState() { return P; }
+export function phoneOpenTab(tab) { if (PHONE_TABS.some(t => t.id === tab)) { P.tab = tab; P.sheet = null; renderPhone(); } }

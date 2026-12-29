@@ -12,6 +12,7 @@ import {
 import { app } from '../runtime.js';
 import { esc, korDate, monthDays, isoOf, addMonthsISO, todayISO, wdName, parseISO, shortMD } from '../util.js';
 import { toast, onClick, confirmDlg } from '../ui.js';
+import { openFieldKindChooser, openNoticePopup } from '../notice-ui.js';
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
 const WD_KO = ['월', '화', '수', '목', '금'];   // 토·일은 달력에서 뺀다
@@ -286,6 +287,30 @@ function wire(root) {
       const sid = seg.dataset.seg;
       const status = b.dataset.st;
       const reason = list.querySelector(`[data-reason="${sid}"]`);
+      if (status === 'field') {
+        /* v1.7.0 — 체험학습·경조사(결혼/사망·상)를 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
+        const stuName = (students().find(s => s.id === sid) || {}).name || '';
+        openFieldKindChooser({
+          name: stuName,
+          onPick: kind => {
+            const defReason = kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)';
+            const rsn = reason.value.trim() || defReason;
+            setAttendance(app.attDate, sid, 'field', rsn, { kind });
+            seg.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
+            seg.querySelectorAll('[data-st]').forEach(x => x.classList.remove('abs', 'fld', 'lat'));
+            b.classList.add('fld');
+            reason.disabled = false;
+            reason.value = rsn;
+            touch({ silent: true });
+            refreshCounts(root);
+            repaintRow(root, sid);
+            refreshCalendar(root);
+            paintDocSum(root);
+            openNoticePopup({ name: stuName, kind, date: app.attDate });
+          }
+        });
+        return;
+      }
       setAttendance(app.attDate, sid, status, reason.value.trim());
       seg.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
       seg.querySelectorAll('[data-st]').forEach(x => x.classList.remove('abs', 'fld', 'lat'));

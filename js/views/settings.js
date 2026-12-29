@@ -321,6 +321,29 @@ function timetableSection() {
       </div>
       <div class="pgnote">누른 칸이 운동장 사용 교시입니다 — 오늘 일지에서는 발바닥(🏃) 표시가 뜨고, 그 날만 바꾸려면 <b>✏️ 시간표 수정</b>에서 🏃를 누르세요.</div>
     </div>
+
+    <div class="pgbox specbox">
+      <div class="pgbox-hd">
+        <b>👩‍🏫 전담 교과</b>
+        <span class="sub">교과전담 교사가 들어오는 교시를 켜 두면 오늘 일지 왼쪽 시간표에 보라색 <b>전담</b> 배지가 뜹니다.</span>
+      </div>
+      <div class="pggrid">
+        <div class="pgrow pgh" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))"><span class="pgwd"></span>${Array.from({ length: maxP }, (_, i) => `<span class="pgnum">${i + 1}교시</span>`).join('')}</div>
+        ${WEEKDAYS.map(w => {
+    const arr = tt[w.key] || [];
+    return `<div class="pgrow" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))">
+            <span class="pgwd">${w.ko}</span>
+            ${Array.from({ length: maxP }, (_, i) => {
+      const no = i + 1;
+      const p = arr[i];
+      const isOn = !!(p && p.specialist === true);
+      return `<button class="pgcell spcell ${isOn ? 'on' : ''} ${p ? '' : 'void'}" data-specrow="${w.key}" data-no="${no}" data-spec="${isOn ? '1' : '0'}" aria-pressed="${isOn ? 'true' : 'false'}" title="${w.ko}요일 ${no}교시 ${p ? esc(p.subject || '과목 없음') : '(교시 없음)'} — ${isOn ? '전담 켜짐 (누르면 끄기)' : '전담 아님 (누르면 켜기)'}">${isOn ? '전담' : (p ? esc(p.subject || '—') : '·')}</button>`;
+    }).join('')}
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="pgnote">누른 칸이 <b>전담 교과</b>입니다 — 오늘 일지 왼쪽에 <b>전담</b> 배지가 뜨고, 그 날 하루만 바꾸려면 오늘 일지 오른쪽 수업 필기 머리의 <b>[ 전담 ]</b>을 누르세요.</div>
+    </div>
     ${airBlock()}
   </div>`;
 }
@@ -344,6 +367,7 @@ function openTimetableEditor(key) {
           <input type="time" value="${esc(p.start || '')}" data-i="${i}" data-f="start" class="ttin" style="width:108px">
           <input type="time" value="${esc(p.end || '')}" data-i="${i}" data-f="end" class="ttin" style="width:108px">
           <input type="text" value="${esc(p.subject || '')}" data-i="${i}" data-f="subject" class="ttin" placeholder="과목" style="flex:1;min-width:0">
+          <button class="spbtn ${p.specialist === true ? 'on' : ''}" data-sprow="${i}" title="교과전담 교사가 들어오는 교시">전담</button>
           <button class="btn sm danger" data-del="${i}">✕</button>
         </div>`).join('') || '<div class="small">교시가 없습니다 · [+ 교시 추가]</div>';
         rows.querySelectorAll('.ttin').forEach(inp => {
@@ -351,6 +375,12 @@ function openTimetableEditor(key) {
             const i = Number(inp.dataset.i), f = inp.dataset.f;
             list[i][f] = f === 'no' ? Number(inp.value) : inp.value;
           };
+        });
+        rows.querySelectorAll('[data-sprow]').forEach(b => b.onclick = () => {
+          const p = list[Number(b.dataset.sprow)];
+          if (!p) return;
+          p.specialist = p.specialist !== true;
+          b.classList.toggle('on', p.specialist);
         });
         rows.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
           list.splice(Number(b.dataset.del), 1);
@@ -380,7 +410,11 @@ function openTimetableEditor(key) {
         });
       };
       el.querySelector('[data-a=save]').onclick = () => {
-        yearTimetable(S.year)[key] = list.map((p, i) => ({ no: i + 1, start: p.start, end: p.end, subject: p.subject }));
+        yearTimetable(S.year)[key] = list.map((p, i) => {
+          const out = { no: i + 1, start: p.start, end: p.end, subject: p.subject };
+          if (p.specialist === true) out.specialist = true;      // v1.7.0 — 전담 교과
+          return out;
+        });
         touch(); close();
         app.render();
         toast(`${w.ko}요일 시간표를 저장했습니다`, 'ok');
@@ -787,6 +821,22 @@ function wireSettings(el, close) {
     if (at >= 0) arr.splice(at, 1); else arr.push(no);
     setPlaygroundBase(wd, arr);
     b.classList.toggle('on', at < 0);
+    touch({ silent: true });
+  });
+
+  /* v1.7.0 — 요일별 기본 시간표의 전담 교과 켜고 끄기 (settings.timetable[학년도][요일][교시].specialist) */
+  el.querySelectorAll('[data-specrow]').forEach(b => b.onclick = () => {
+    const wd = b.dataset.specrow, no = Number(b.dataset.no);
+    const tt = yearTimetable(S.year);
+    const p = (tt[wd] || []).find(x => Number(x.no) === no);
+    if (!p) return;
+    const on = p.specialist !== true;
+    if (on) p.specialist = true; else delete p.specialist;
+    b.classList.toggle('on', on);
+    b.dataset.spec = on ? '1' : '0';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? '전담' : (p.subject || '—');
+    b.title = `${wd}요일 ${no}교시 ${p.subject || '과목 없음'} — ${on ? '전담 켜짐 (누르면 끄기)' : '전담 아님 (누르면 켜기)'}`;
     touch({ silent: true });
   });
 

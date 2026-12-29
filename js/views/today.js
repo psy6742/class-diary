@@ -12,6 +12,7 @@ import {
   addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS,
   nextClassDay, prevClassDay, upcomingClassDay,
   isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
+  isSpecialist, setSpecialist,
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
@@ -24,6 +25,7 @@ import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, event
 import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
 import { openItemForm } from './checklist.js';
+import { openFieldKindChooser, openNoticePopup } from '../notice-ui.js';
 
 /** v1.4.2 — 설정의 '하교 기능 사용' (기본 켜짐) */
 function leaveEnabled() { return S.settings.leaveEnabled !== false; }
@@ -226,6 +228,25 @@ export function openAttendanceSheet(date) {
         const sid = wrap.dataset.seg;
         const status = b.dataset.st;
         const reason = rows.querySelector(`[data-reason="${sid}"]`);
+        if (status === 'field') {
+          /* v1.7.0 — 체험학습·경조사를 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
+          openFieldKindChooser({
+            name: (studentById(sid) || {}).name || '',
+            onPick: kind => {
+              const defReason = kind === '체험학습' ? '체험학습' : kind === '경조사-결혼' ? '경조사(결혼)' : '경조사(상)';
+              const rsn = reason.value.trim() || defReason;
+              setAttendance(date, sid, 'field', rsn, { kind });
+              wrap.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
+              wrap.querySelectorAll('[data-st]').forEach(x => x.classList.remove('abs', 'fld', 'lat'));
+              b.classList.add('fld');
+              reason.disabled = false;
+              reason.value = rsn;
+              touch({ silent: true });
+              openNoticePopup({ name: (studentById(sid) || {}).name || '', kind, date });
+            }
+          });
+          return;
+        }
         setAttendance(date, sid, status, reason.value.trim());
         wrap.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
         reason.disabled = status === 'present';
@@ -713,9 +734,10 @@ function timetableCardHTML(date) {
     const inNow = isToday && minutesOf(p.start) != null && minutesOf(p.end) != null && nowMin >= minutesOf(p.start) && nowMin < minutesOf(p.end);
     const bad = airWarnOn(p, date);
     const pg = isPlaygroundPeriod(date, p.no);
-    rows.push(`<div class="period p14 ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : ''} — 눌러서 필기·쪽수 적기">
+    const spec = isSpecialist(date, i);
+    rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : ''} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${pg && !bad ? '<span class="pgmark" title="운동장 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">🏃</span>' : ''}</div>
+      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${pg && !bad ? '<span class="pgmark" title="운동장 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">🏃</span>' : ''}</div>
       <div class="pg14 ${p.page ? '' : 'none'}">${p.page ? esc(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
@@ -871,7 +893,18 @@ export function openDayTimetable(date) {
       };
       el.querySelector('[data-a=save]').onclick = () => {
         const d = ensureDay(date);
-        d.periods = list.map((p, i) => ({ no: i + 1, start: p.start, end: p.end, subject: String(p.subject || '').trim() }));
+        const oldPs = periodsFor(date);          // v1.7.0 — 쪽수·진도·필기·전담은 같은 번호에 그대로 남긴다
+        d.periods = list.map((p, i) => {
+          const prev = oldPs[i] && Number(oldPs[i].no) === Number(i + 1) ? oldPs[i] : null;
+          const out = { no: i + 1, start: p.start, end: p.end, subject: String(p.subject || '').trim() };
+          if (prev) {
+            if (prev.page) out.page = prev.page;
+            if (prev.progress) out.progress = prev.progress;
+            if (Array.isArray(prev.strokes) && prev.strokes.length) out.strokes = prev.strokes;
+            if (prev.specialist !== undefined) out.specialist = prev.specialist;
+          }
+          return out;
+        });
         d.custom = true;
         d.updatedAt = new Date().toISOString();
         if (pgTouched) setDayPlayground(date, pgList.filter(no => list.some(p => Number(p.no) === Number(no))));
@@ -942,11 +975,13 @@ function penPanelHTML(date) {
   const page = isLegacy ? '' : (p.page || '');
   const progress = isLegacy ? '' : (p.progress || '');
   const subj = isLegacy ? '일지 전체' : (p.subject || `${p.no}교시`);
+  const specOn = !isLegacy && isSpecialist(date, sel);
   return `<div class="penpanel" id="penPanel">
     <div class="prowead">
       <span class="pwho">${isLegacy ? (offDayOf(date) ? '📓 일지 메모' : '📓 일지 전체') : esc(subj)} ${isLegacy ? '' : `<b>${p.no}교시</b>`}</span>
       ${isLegacy ? `<span class="small">${offDayOf(date) ? '수업 없는 날 — 한 장에 적습니다' : 'v1.0에서 한 장으로 적어 둔 필기'}</span>` : '<span class="small">왼쪽 시간표에서 과목 변경</span>'}
       <span class="push"></span>
+      ${isLegacy ? '' : `<button class="specbtn ${specOn ? 'on' : ''}" data-spectoggle="1" aria-pressed="${specOn ? 'true' : 'false'}" title="교과전담 교사가 들어오는 교시 — 누르면 오늘만 켜고 끕니다">전담 <b>${specOn ? 'ON' : 'OFF'}</b></button>`}
       ${isLegacy ? '' : `<button class="btn sm chkadd" data-addchk="1" title="이 교시 내용으로 체크리스트 항목 만들기">＋ 체크리스트</button>`}
     </div>
     ${isLegacy
@@ -1089,6 +1124,17 @@ function wirePen(root, date) {
     toast(isLegacy ? '일지 필기를 저장했습니다' : '필기·진도를 저장했습니다', 'ok');
   };
 
+  // v1.7.0 — [ 전담 ] 1탭 토글 (그 날 그 교시만 켜고 끄기 · 왼쪽 시간표 배지도 바로 반영)
+  const spb = root.querySelector('[data-spectoggle]');
+  if (spb) spb.onclick = () => {
+    if (isLegacy) return;
+    const next = !isSpecialist(date, sel);
+    setSpecialist(date, sel, next);
+    touch({ silent: true });
+    applySpecUI(root, date, sel);
+    toast(next ? '전담 교과로 켰어요 — 오늘 일지에 바로 반영됩니다' : '전담 교과를 껐어요 — 오늘 일지에 바로 반영됩니다', 'ok');
+  };
+
   // v1.4 — 과목 오른쪽 빈칸의 [+ 체크리스트]
   const chk = root.querySelector('[data-addchk]');
   if (chk) chk.onclick = () => {
@@ -1126,6 +1172,33 @@ function wirePen(root, date) {
   };
   pg.addEventListener('input', () => { setPeriodField(date, sel, 'page', pg.value.trim()); syncRow(); touch({ silent: true }); });
   pr.addEventListener('input', () => { setPeriodField(date, sel, 'progress', pr.value.trim()); syncRow(); touch({ silent: true }); });
+}
+
+/** v1.7.0 — 전담 토글과 왼쪽 시간표 배지를 함께 맞춘다 (화면 전체를 다시 그리지 않는다) */
+function applySpecUI(root, date, sel) {
+  const on = isSpecialist(date, sel);
+  const btn = root.querySelector('[data-spectoggle]');
+  if (btn) {
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const b = btn.querySelector('b');
+    if (b) b.textContent = on ? 'ON' : 'OFF';
+  }
+  const periodRow = root.querySelector(`.period[data-period="${sel}"]`);
+  if (periodRow) periodRow.classList.toggle('hasspec', on);
+  const row = root.querySelector(`.period[data-period="${sel}"] .sj14`);
+  if (!row) return;
+  const cur = row.querySelector('.specpill');
+  if (on && !cur) {
+    const s = row.querySelector('.subj14');
+    if (s) {
+      const sp = document.createElement('span');
+      sp.className = 'specpill';
+      sp.textContent = '전담';
+      sp.title = '교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요';
+      s.insertAdjacentElement('afterend', sp);
+    }
+  } else if (!on && cur) cur.remove();
 }
 
 /** 체크리스트 기본 이름에 쓸 '그 교시' 정보 */

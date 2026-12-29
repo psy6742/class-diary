@@ -26,6 +26,7 @@ import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
 import { applySavedTheme } from './theme.js';
 import { applySavedLayout, watchLayout, applyRotation, rotationDeg } from './layout.js';
+import { isPhone, initPhone, renderPhone, applyPhoneMode } from './phone.js';
 
 const RENDERERS = {
   today: renderToday,
@@ -92,8 +93,9 @@ async function boot() {
   app.tab = (S.settings.view && S.settings.view.tab) || 'today';
   if (!RENDERERS[app.tab]) app.tab = 'today';
 
-  app.render = renderShell;
+  app.render = () => { if (isPhone()) renderPhone(); else renderShell(); };
   app.go = (tab, opts = {}) => {
+    if (isPhone()) return;                       // v1.7.0 — 폰 컴팩트 모드에서는 아래 6탭으로만 움직인다
     if (!RENDERERS[tab]) return;
     app.tab = tab;
     if (tab === 'meal') app.mealYM = todayISO().slice(0, 7);   // 급식은 늘 이번 달부터
@@ -107,23 +109,35 @@ async function boot() {
 
   store.subscribe((detail = {}) => {
     if (!detail.silent) {
-      renderBody();
-      renderHeader();
+      if (isPhone()) renderPhone();               // v1.7.0 — 폰 컴팩트 모드
+      else { renderBody(); renderHeader(); }
     }
     if (detail.backup !== false) gdrive.markDirty();   // v1.6.3 — 구글 드라이브 백업만 (설정 백업 신호)
   });
 
   wireHeader();
   renderHeader();
-  renderShell();
-  startAirClock(() => { if (app.tab === 'today') renderBody(); });
+  initPhone();                                   // v1.7.0 — 폰 컴팩트 모드(≤768px) 준비
+  applyPhoneMode(isPhone());
+  if (isPhone()) renderPhone(); else renderShell();
+  /* v1.7.0 — 화면 너비가 768px 을 넘나들면 데스크탑 ↔ 폰 컴팩트를 바로 바꾼다 */
+  const mqPhone = window.matchMedia('(max-width: 768px)');
+  const onPhoneMq = () => {
+    applyPhoneMode(mqPhone.matches);
+    if (mqPhone.matches) renderPhone();
+    else { renderHeader(); renderShell(); }
+  };
+  if (mqPhone.addEventListener) mqPhone.addEventListener('change', onPhoneMq);
+  else if (mqPhone.addListener) mqPhone.addListener(onPhoneMq);
+  startAirClock(() => { if (app.tab === 'today' && !isPhone()) renderBody(); });
 
   /* v1.6.0 — ☁️ 구글 드라이브 날짜별 백업 (설정·백업 코드는 이 기기 localStorage 에만 둔다) */
   gdrive.init({
     onApplied: async () => {
       await afterImportFixup();          // 테마·배치·설정 틀 맞추기
       if (!RENDERERS[app.tab]) app.tab = 'today';
-      renderHeader(); renderBody();
+      renderHeader();
+      if (isPhone()) renderPhone(); else renderBody();
     },
   });
   gdrive.checkBoot().then(r => {
@@ -155,7 +169,7 @@ async function boot() {
     }
   });
 
-  window.__classDiary = { S, app, store, gdrive };
+  window.__classDiary = { S, app, store, gdrive, isPhone };
 }
 
 /* ───────── 머리말 ───────── */
@@ -224,6 +238,7 @@ function renderShell() {
 function renderBody() {
   const main = $('view');
   if (!main) return;
+  if (isPhone()) return;                           // v1.7.0 — 폰 컴팩트 모드에서는 데스크탑 화면을 그리지 않는다
   app.runCleanups();
   // 매번 새 루트 → 이전 화면의 위임 리스너는 DOM과 함께 사라진다
   const root = document.createElement('div');
