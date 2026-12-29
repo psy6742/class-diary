@@ -11,7 +11,7 @@ import { openModal, toast, copyText } from './ui.js';
 import { esc, todayISO, addDaysISO } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
-  mdSlash, mdWd, schoolDaysBetween, fieldTotalDays, templateBody, stripSurname,
+  mdWd, fieldTotalDays, templateBody, stripSurname,
 } from './notice.js';
 
 /** 출석인정 사유 → 출결 사유 기본값 */
@@ -32,7 +32,7 @@ export function openFieldKindChooser({ name, onPick }) {
       <button class="pickrow" data-kind="체험학습"><span class="no">🏞</span><span class="nm">체험학습</span><span class="sub">학교장허가 교외체험학습 · 수업일 기준 일수 자동</span></button>
       <button class="pickrow" data-kind="경조사-결혼"><span class="no">💍</span><span class="nm">경조사 — 결혼</span><span class="sub">1일간 · 청첩장 등</span></button>
       <button class="pickrow" data-kind="경조사-상"><span class="no">🕯️</span><span class="nm">경조사 — 사망(상)</span><span class="sub">5일 / 3일 · 사망진단서 등</span></button>
-      <button class="pickrow" data-kind="법정감염병"><span class="no">🦠</span><span class="nm">법정감염병</span><span class="sub">완치시까지 · 격리기간 증빙서류</span></button>
+      <button class="pickrow" data-kind="법정감염병"><span class="no">🦠</span><span class="nm">법정감염병</span><span class="sub">완치 혹은 등교 가능 진단 · 격리기간 증빙서류</span></button>
     </div>`,
     onMount: ({ el, close }) => {
       el.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
@@ -72,8 +72,7 @@ export function openNoticePopup(opts = {}) {
     if (key === 'field') {
       const okD = isISO(v.from) && isISO(v.to) && v.to >= v.from;
       return fieldNotice({
-        period: okD ? `${mdSlash(v.from)}~${mdSlash(v.to)}` : 'O/O~O/O',
-        days: okD ? `${schoolDaysBetween(v.from, v.to)}일간` : 'O일간',
+        from: okD ? v.from : '', to: okD ? v.to : '',
         dest: v.dest,
         accum: v.accum ? (/일$/.test(v.accum) ? v.accum : v.accum + '일') : '',
       });

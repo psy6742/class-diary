@@ -935,19 +935,18 @@ async function paintLunch(root, date) {
   }
   const menu = day.dishes.map(d => d.name).join(' · ');
   const hits = allergyHits(day);
-  // 알레르기별로 묶는다 — 우유: 고은우·박지안 · 땅콩: 나윤서
-  const groups = new Map();
-  hits.forEach(h => h.allergens.forEach(al => {
-    const arr = groups.get(al) || [];
-    if (!arr.includes(h.student.name)) arr.push(h.student.name);
-    groups.set(al, arr);
-  }));
-  const line = [...groups.entries()].map(([al, names]) => {
-    const head = names.slice(0, 2).join('·');
-    return `${al} ${head}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`;
-  }).join(' · ');
-  menuEl.innerHTML = `<span class="lmenu" title="${esc(menu)}">${esc(menu)}</span>
-    ${line ? `<span class="lalrg" title="알레르기 해당 학생 — ${esc(line)}">⚠ ${esc(line)}</span>` : ''}`;
+  /* v1.7.2 — 3명 이하: 이름(알레르기) 직접 · 4명 이상: ⚠️ 알레르기 N명 알약 (누르면 급식 페이지로) */
+  let badge = '';
+  if (hits.length) {
+    const full = hits.map(h => `${h.student.name}(${h.allergens.join('·')})`).join(', ');
+    if (hits.length <= 3) {
+      const one = hits.map(h => `${h.student.name}(${h.allergens.join('·')})`).join(' ');
+      badge = `<span class="lalrg" title="알레르기 해당 학생 — ${esc(full)}">⚠️ ${esc(one)}</span>`;
+    } else {
+      badge = `<span class="lalrg lalrg-many" title="알레르기 해당 학생 — ${esc(full)}">⚠️ 알레르기 ${hits.length}명</span>`;
+    }
+  }
+  menuEl.innerHTML = `<span class="lmenu" title="${esc(menu)}">${esc(menu)}</span>${badge}`;
 }
 
 /* ───────── 2-2 수업·생활 메모 ───────── */

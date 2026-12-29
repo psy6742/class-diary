@@ -11,7 +11,7 @@ import { addDaysISO, wdName, uid } from './util.js';
 
 export const NOTICE_TPL = {
   field: `<학교장허가 교외체험학습>
-기간 : O/O~O/O(주말 및 공휴일 제외 O일간)
+기간 : ○/○(○) ~ ○/○(○) (주말 및 공휴일 제외 ○일간)
 목적지 : 
 
 * 금회까지 누적 사용 기간 : O일
@@ -62,10 +62,10 @@ export const NOTICE_TPL = {
 • 제출하신 서류가 미비할 경우 공제회에서 추가 제출 안내가 갈 수 있습니다.
 • 공제 심사 기준에 따라 청구하신 금액의 100%가 지급되지 않을 수 있습니다.
 
-OO(이)의 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.`,
+OO의 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.`,
 
   legal: `<법정감염병 출석인정결석 안내>
-기간 : ○/○(○)~ (완치시까지)
+기간 : ○/○(○) ~ (완치 혹은 등교 가능 진단이 있을 때까지)
 병명 : 
 
 ────────────
@@ -85,7 +85,7 @@ export const NOTICE_META = {
   wedding: { key: 'wedding', no: '2', kind: '경조사-결혼', title: '<경조사 출석인정결석 안내>', short: '경조사 결혼', label: '경조사(결혼)', badge: '결혼', sub: '1일간 · 청첩장 등', cls: 'c' },
   funeral: { key: 'funeral', no: '3', kind: '경조사-상', title: '<경조사 출석인정결석 안내>', short: '경조사 사망·상', label: '경조사(사망·상)', badge: '사망·상', sub: '5일 / 3일 · 사망진단서 등', cls: 'a' },
   safety: { key: 'safety', no: '4', kind: 'safety', title: '학교안전공제회 보상 청구 안내', short: '학교안전공제회', label: '학교안전공제회', badge: '학교안전공제회', sub: '보상 청구 · 서류 제출', cls: 'p' },
-  legal: { key: 'legal', no: '5', kind: '법정감염병', title: '<법정감염병 출석인정결석 안내>', short: '법정감염병', label: '법정감염병', badge: '법정감염병', sub: '완치시까지 · 격리기간 증빙서류', cls: 'l' },
+  legal: { key: 'legal', no: '5', kind: '법정감염병', title: '<법정감염병 출석인정결석 안내>', short: '법정감염병', label: '법정감염병', badge: '법정감염병', sub: '완치 혹은 등교 가능 진단 · 격리기간 증빙서류', cls: 'l' },
 };
 
 /** 출결 사유 종류 → 안내 문구 key */
@@ -230,12 +230,12 @@ export function stripSurname(full) {
   return s.length >= 2 ? s.slice(1) : s;
 }
 
-/** 안내 문구의 OO(이)의 / ○○의 → 이름+의 (받침이 있으면 이름+'이의'). 이름이 비면 그대로 */
+/** 안내 문구의 OO의 / ○○의 / (옛 문구) OO(이)의 → 이름+의 (받침이 있으면 이름+'이의'). 이름이 비면 그대로 */
 export function withName(tpl, name) {
   const n = String(name || '').trim();
   if (!n) return tpl;
   const ui = n + josa(n, 'ui');
-  return String(tpl).replace(/OO\(이\)의/g, () => ui).replace(/○○의/g, () => ui);
+  return String(tpl).replace(/OO\(이\)의/g, () => ui).replace(/○○의/g, () => ui).replace(/OO의/g, () => ui);
 }
 
 /** 'YYYY-MM-DD' → 'M/D' */
@@ -303,15 +303,16 @@ function replaceLine(tpl, label, val) {
   return String(tpl).replace(re, () => (v ? `${label} : ${v}` : `${label} :`));
 }
 
-/** 체험학습 문구 — 기간·목적지·누적 사용 기간을 채운다 (빈 값은 O 자리 그대로) */
+/** 체험학습 문구 — 기간(요일 포함)·목적지·누적 사용 기간을 채운다 (빈 값은 ○ 자리 그대로)
+ *  v1.7.2 — 기간 : ○/○(○) ~ ○/○(○) (주말 및 공휴일 제외 ○일간) — 요일과 ~ 양옆 띄어쓰기 통일 */
 export function fieldNotice(v = {}) {
   const tpl = v.tpl || templateBody('field');
-  const period = v.period || 'O/O~O/O';
-  const days = v.days || (isISO(v.from) && isISO(v.to) ? `${schoolDaysBetween(v.from, v.to)}일간` : 'O일간');
+  const okD = isISO(v.from) && isISO(v.to) && v.to >= v.from;
+  const period = okD ? `${mdWd(v.from)} ~ ${mdWd(v.to)}` : (v.period || '○/○(○) ~ ○/○(○)');
+  const days = v.days || (okD ? `${schoolDaysBetween(v.from, v.to)}일간` : '○일간');
   const dest = v.dest || '';
-  const accum = v.accum || 'O일';
-  return tpl
-    .replace('기간 : O/O~O/O(주말 및 공휴일 제외 O일간)', `기간 : ${period}(주말 및 공휴일 제외 ${days})`)
+  const accum = v.accum || '○일';
+  return replaceLine(tpl, '기간', `${period} (주말 및 공휴일 제외 ${days})`)
     .replace('목적지 : ', `목적지 : ${dest}`)
     .replace('누적 사용 기간 : O일', `누적 사용 기간 : ${accum}`);
 }
@@ -333,13 +334,16 @@ export function funeralNotice(v = {}) {
   return replaceLine(tpl.replace('기간 : ○/○(○) ~ ○/○(○) (○일간)', `기간 : ${fromTxt} ~ ${toTxt} (${days})`), '사유', v.reason || '');
 }
 
-/** 법정감염병 — 시작일·병명·이름(성 뗀 이름+의/이의). 비면 OO의 그대로 */
+/** 법정감염병 — 시작일·병명·이름(성 뗀 이름+의/이의). 비면 OO의 그대로
+ *  v1.7.2 — 기간 : ○/○(○) ~ (완치 혹은 등교 가능 진단이 있을 때까지) */
 export function legalNotice(v = {}) {
   const tpl = v.tpl || templateBody('legal');
   const dateTxt = isISO(v.from) ? mdWd(v.from) : '○/○(○)';
-  let t = replaceLine(tpl.replace('기간 : ○/○(○)~ (완치시까지)', `기간 : ${dateTxt}~ (완치시까지)`), '병명', v.illness || '');
+  const periodTxt = `${dateTxt} ~ (완치 혹은 등교 가능 진단이 있을 때까지)`;
+  let t = replaceLine(tpl, '기간', periodTxt);
+  t = replaceLine(t, '병명', v.illness || '');
   const g = String(v.name || '').trim();
-  t = t.replace('○○의', g ? g + josa(g, 'ui') : 'OO의');
+  t = t.replace(/○○의|OO의/g, g ? g + josa(g, 'ui') : 'OO의');
   return t;
 }
 

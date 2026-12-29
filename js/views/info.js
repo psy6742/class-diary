@@ -73,8 +73,8 @@ function templateText(key, given) {
   return templateBody(key);
 }
 function templateHint(key) {
-  if (key === 'safety') return 'OO(이) 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO(이) 그대로';
-  if (key === 'legal') return '○○의 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO의 그대로';
+  if (key === 'safety') return 'OO의 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO의 그대로';
+  if (key === 'legal') return 'OO의 자리에 학생 이름이 받침에 맞게 들어가요 · 비우면 OO의 그대로';
   if (key === 'field') return '체험학습 기간·목적지·누적 사용 기간은 출결의 출석인정 팝업에서 채워요';
   if (key === 'wedding' || key === 'funeral') return '날짜·사유는 출결의 출석인정 팝업에서 넣으면 문구가 바로 바뀌어요';
   return '직접 적은 안내 문구 · 자유롭게 고쳐서 복사하세요';
@@ -213,7 +213,7 @@ function openNoticeEditor(key) {
     body: `<div class="ntf-edit">
         <label class="ntf"><span>제목</span><input type="text" id="nteTitle" value="${esc(title)}" placeholder="예: 현장체험학습 안내"></label>
         <label class="ntf"><span>본문</span><textarea id="nteBody" rows="12" spellcheck="false" placeholder="학부모님께 보낼 문구를 적어 주세요">${esc(body)}</textarea></label>
-        ${builtin ? `<div class="nt-hint">기본 문구의 칸 표시(예: O/O~O/O, ○/○(○), OO(이)의)를 지우면 자동으로 채워지지 않아요.</div>` : ''}
+        ${builtin ? `<div class="nt-hint">기본 문구의 칸 표시(예: ○/○(○) ~ ○/○(○), ○/○(○), OO의)를 지우면 자동으로 채워지지 않아요.</div>` : ''}
       </div>`,
     footer: `${builtin ? '<button class="btn soft" data-a="reset">↺ 기본 문구로</button>' : ''}
       <div class="push"><button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,

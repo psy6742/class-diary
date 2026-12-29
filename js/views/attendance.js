@@ -15,10 +15,24 @@ import { toast, onClick, confirmDlg } from '../ui.js';
 import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notice-ui.js';
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
+const STATUS_CLS = { present: 'present', absent: 'abs', late: 'lat', early: 'lat', field: 'fld' };   // v1.7.2 도장·알약 색
+const STAMP_HELP = {
+  present: '누르면 출석',
+  absent: '다시 누르면 출석',
+  late: '다시 누르면 출석',
+  early: '다시 누르면 출석',
+  field: '누르면 사유·안내 문구',
+};
 const WD_KO = ['월', '화', '수', '목', '금'];   // 토·일은 달력에서 뺀다
+
+/** v1.7.2 — 지금 고른 출결 도장 (기본 결석) */
+function activeStamp() {
+  return STATUS_ORDER.includes(app.attStamp) ? app.attStamp : 'absent';
+}
 
 export function renderAttendance(root) {
   const date = app.attDate || todayISO();
+  if (!STATUS_ORDER.includes(app.attStamp)) app.attStamp = 'absent';
   if (!app.attYM) app.attYM = date.slice(0, 7);
   const ym = app.attYM;
   const [year, month] = ym.split('-').map(Number);
@@ -140,32 +154,36 @@ function monthSumCard(ym, st) {
   </section>`;
 }
 
-/* ───────── 그 날 출결 체크 (+ 서류 제출) ───────── */
+/* ───────── 그 날 출결 체크 — v1.7.2 도장 방식 (+ 서류 제출) ───────── */
 function dayDetailCard(date) {
   const st = attendanceStats(date);
   const list = students();
+  const stamp = activeStamp();
   const awayCount = list.filter(s => ['absent', 'field'].includes(attStatus(date, s.id)));
   const submittedN = awayCount.filter(s => docSubmitted(date, s.id)).length;
   return `<section class="card daydetail" id="attEditor">
     <div class="card-hd"><h2>👥 ${esc(shortMD(date))} (${wdName(date)}) 출결</h2>
       <span class="pill navy">${st.present} / ${st.total} 출석</span>
-      <span class="sub">버튼을 누르면 바로 저장</span></div>
+      <span class="sub">도장을 고르고 학생을 누르면 바로 저장</span></div>
     <div class="card-bd">
       <div class="mini-actions">
         <button class="btn sm soft" data-allpresent="1">모두 출석</button>
         <button class="btn sm soft" data-copy="1">이전 수업일 그대로</button>
         <span class="tag" style="margin-left:auto">${holidayOn(date) ? esc(holidayOn(date).name || '공휴일') : isVacation(date) ? '방학' : isSchoolDay(date) ? '수업일' : '휴업일'}</span>
       </div>
+      <div class="stampbar" id="attStampBar" role="toolbar" aria-label="출결 도장 — 고른 도장을 학생에게 찍어요">
+        <span class="sb-lb">도장</span>
+        ${STATUS_ORDER.map(k => `<button type="button" class="stampbtn ${STATUS_CLS[k]} ${stamp === k ? 'on' : ''}" data-stamp-set="${k}" aria-pressed="${stamp === k ? 'true' : 'false'}">${ATT[k].ko}</button>`).join('')}
+        <span class="sb-help" id="stampHelp">${STAMP_HELP[stamp]}</span>
+      </div>
       <div class="att-list" id="attList">
         ${list.length ? list.map(s => {
     const status = attStatus(date, s.id);
     const needsDoc = status === 'absent' || status === 'field';
     const submitted = docSubmitted(date, s.id);
-    return `<div class="arow ${needsDoc ? 'doc' : ''}" data-row="${s.id}">
+    return `<div class="arow ${needsDoc ? 'doc' : ''} ${status !== 'present' ? 'hasst' : ''}" data-row="${s.id}" data-apply="${s.id}">
           <span class="anm"><span class="no">${s.num}</span>${esc(s.name)}</span>
-          <div class="aseg" data-seg="${s.id}">
-            ${STATUS_ORDER.map(k => `<button data-st="${k}" class="${status === k ? 'on ' + (k === 'absent' ? 'abs' : k === 'field' ? 'fld' : k === 'late' || k === 'early' ? 'lat' : '') : ''}">${ATT[k].ko}</button>`).join('')}
-          </div>
+          ${pillHTML(s.id, status)}
           <input class="areason" type="text" data-reason="${s.id}" placeholder="사유" value="${esc(attReason(date, s.id))}" ${status === 'present' ? 'disabled' : ''}>
           <span class="docslot">${needsDoc ? `<button class="docbtn ${submitted ? 'on' : ''}" data-doc="${s.id}" title="결석계·체험학습 신청서 등 제출 여부">${submitted ? '서류 제출' : '서류 미제출'}</button>` : ''}</span>
         </div>`;
@@ -174,6 +192,12 @@ function dayDetailCard(date) {
       <div class="docsum" id="docSum">${awayCount.length ? `결석·출석인정 <b>${awayCount.length}명</b> · 서류 제출 <b>${submittedN}명</b> · 미제출 <b class="coral">${awayCount.length - submittedN}명</b>` : '결석·출석인정이 없으면 서류 단추가 나오지 않습니다'}</div>
     </div>
   </section>`;
+}
+
+/** 학생 한 명의 지금 상태 알약 (한 개만 표시 — 출석은 조용하게, 나머지는 뚜렷한 색) */
+function pillHTML(sid, status) {
+  const st = status || 'present';
+  return `<button type="button" class="stpill ${STATUS_CLS[st] || ''}" data-stamp="${sid}" aria-label="${esc(ATT[st].ko)} — 눌러서 ${esc(ATT[activeStamp()].ko)} 도장 찍기" title="눌러서 ${esc(ATT[activeStamp()].ko)} 도장 찍기">${esc(ATT[st].ko)}</button>`;
 }
 
 /* ───────── v1.4.2 📄 서류 미제출자 모아보기 ───────── */
@@ -278,53 +302,32 @@ function wire(root) {
   onClick(root, '[data-missbtn]', () => { app.attMissingOnly = !app.attMissingOnly; app.render(); });
   wireMissing(root);
 
+  /* v1.7.2 — 도장 고르기 (상단 도장 막대) */
+  onClick(root, '[data-stamp-set]', (e, b) => {
+    const k = b.dataset.stampSet;
+    if (!STATUS_ORDER.includes(k)) return;
+    app.attStamp = k;
+    root.querySelectorAll('[data-stamp-set]').forEach(x => {
+      const on = x === b;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const help = root.querySelector('#stampHelp');
+    if (help) help.textContent = STAMP_HELP[k];
+    root.querySelectorAll('#attList .stpill').forEach(p => {
+      p.title = `눌러서 ${ATT[k].ko} 도장 찍기`;
+      p.setAttribute('aria-label', `${p.textContent} — 눌러서 ${ATT[k].ko} 도장 찍기`);
+    });
+  });
+
   const list = root.querySelector('#attList');
   if (list) {
+    /* v1.7.2 — 학생 칸을 누르면 지금 고른 도장이 1탭에 찍힌다 (사유 입력칸·서류 단추는 그대로 자기 일) */
     list.addEventListener('click', e => {
-      const b = e.target.closest('[data-st]');
-      if (!b) return;
-      const seg = b.closest('[data-seg]');
-      const sid = seg.dataset.seg;
-      const status = b.dataset.st;
-      const reason = list.querySelector(`[data-reason="${sid}"]`);
-      if (status === 'field') {
-        /* v1.7.0 — 출석인정(체험학습·경조사·법정감염병)을 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
-        const stuName = (students().find(s => s.id === sid) || {}).name || '';
-        openFieldKindChooser({
-          name: stuName,
-          onPick: kind => {
-            const defReason = defaultReasonOf(kind);
-            const rsn = reason.value.trim() || defReason;
-            setAttendance(app.attDate, sid, 'field', rsn, { kind });
-            seg.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
-            seg.querySelectorAll('[data-st]').forEach(x => x.classList.remove('abs', 'fld', 'lat'));
-            b.classList.add('fld');
-            reason.disabled = false;
-            reason.value = rsn;
-            touch({ silent: true });
-            refreshCounts(root);
-            repaintRow(root, sid);
-            refreshCalendar(root);
-            paintDocSum(root);
-            openNoticePopup({ name: stuName, kind, date: app.attDate, studentId: sid });
-          }
-        });
-        return;
-      }
-      setAttendance(app.attDate, sid, status, reason.value.trim());
-      seg.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b));
-      seg.querySelectorAll('[data-st]').forEach(x => x.classList.remove('abs', 'fld', 'lat'));
-      if (status === 'absent') b.classList.add('abs');
-      if (status === 'field') b.classList.add('fld');
-      if (status === 'late' || status === 'early') b.classList.add('lat');
-      reason.disabled = status === 'present';
-      if (status === 'present') reason.value = '';
-      touch({ silent: true });
-      refreshCounts(root);
-      // 서류 버튼은 결석·출석인정일 때만 — 그 줄만 다시 그린다
-      repaintRow(root, sid);
-      refreshCalendar(root);
-      paintDocSum(root);
+      if (e.target.closest('input, [data-doc]')) return;
+      const row = e.target.closest('[data-apply]');
+      if (!row) return;
+      applyStamp(root, row.dataset.apply);
     });
     list.addEventListener('input', e => {
       const inp = e.target.closest('[data-reason]');
@@ -370,7 +373,49 @@ function addDays(iso, n) {
   const d = parseISO(iso); d.setDate(d.getDate() + n); return isoOf(d);
 }
 
-/** 그 날 출결 줄 하나만 다시 그린다 */
+/** v1.7.2 — 지금 고른 도장을 학생에게 찍는다. 같은 도장(출석 제외)을 한 번 더 누르면 출석으로 되돌린다 */
+function applyStamp(root, sid) {
+  const date = app.attDate;
+  const stamp = activeStamp();
+  const cur = attStatus(date, sid);
+  const row = root.querySelector(`.arow[data-row="${sid}"]`);
+  const inp = row ? row.querySelector('[data-reason]') : null;
+  const reasonVal = inp ? inp.value.trim() : '';
+  if (stamp !== 'present' && cur === stamp) {
+    setAttendance(date, sid, 'present', '');
+    touch({ silent: true });
+    afterAttendanceChange(root, sid);
+    return;
+  }
+  if (stamp === 'field') {
+    /* 출석인정(체험학습·경조사·법정감염병)을 고르면 학부모 안내 문구 팝업이 바로 뜬다 */
+    const stuName = (students().find(s => s.id === sid) || {}).name || '';
+    openFieldKindChooser({
+      name: stuName,
+      onPick: kind => {
+        const defReason = defaultReasonOf(kind);
+        const rsn = reasonVal || defReason;
+        setAttendance(date, sid, 'field', rsn, { kind });
+        touch({ silent: true });
+        afterAttendanceChange(root, sid);
+        openNoticePopup({ name: stuName, kind, date, studentId: sid });
+      }
+    });
+    return;
+  }
+  setAttendance(date, sid, stamp, stamp === 'present' ? '' : reasonVal);
+  touch({ silent: true });
+  afterAttendanceChange(root, sid);
+}
+
+function afterAttendanceChange(root, sid) {
+  refreshCounts(root);
+  repaintRow(root, sid);
+  refreshCalendar(root);
+  paintDocSum(root);
+}
+
+/** 그 날 출결 줄 하나만 다시 그린다 — 알약·사유칸·서류 단추 */
 function repaintRow(root, sid) {
   const row = root.querySelector(`.arow[data-row="${sid}"]`);
   if (!row) return;
@@ -381,6 +426,20 @@ function repaintRow(root, sid) {
   const needsDoc = status === 'absent' || status === 'field';
   const submitted = docSubmitted(date, sid);
   row.classList.toggle('doc', needsDoc);
+  row.classList.toggle('hasst', status !== 'present');
+  const stamp = activeStamp();
+  const pill = row.querySelector('.stpill');
+  if (pill) {
+    pill.className = `stpill ${STATUS_CLS[status] || ''}`;
+    pill.textContent = ATT[status].ko;
+    pill.title = `눌러서 ${ATT[stamp].ko} 도장 찍기`;
+    pill.setAttribute('aria-label', `${ATT[status].ko} — 눌러서 ${ATT[stamp].ko} 도장 찍기`);
+  }
+  const inp = row.querySelector('[data-reason]');
+  if (inp) {
+    inp.disabled = status === 'present';
+    if (status === 'present') inp.value = '';
+  }
   const slot = row.querySelector('.docslot');
   if (!slot) return;
   slot.innerHTML = '';

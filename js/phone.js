@@ -16,9 +16,9 @@ import {
 } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
-  mdSlash, schoolDaysBetween, fieldTotalDays, templateBody, allNoticeTemplates, stripSurname,
+  fieldTotalDays, templateBody, allNoticeTemplates, stripSurname,
 } from './notice.js';
-import { loadMonth } from './meal.js';
+import { loadMonth, allergyHits } from './meal.js';
 import { copyText } from './ui.js';
 import { PenPad } from './pen.js';
 import {
@@ -38,7 +38,7 @@ export const PHONE_TABS = [
 ];
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
-const STATUS_LABEL = { present: '출석', absent: '병결', late: '지각', early: '조퇴', field: '출석인정' };
+const STATUS_LABEL = { present: '출석', absent: '결석', late: '지각', early: '조퇴', field: '출석인정' };
 const STATUS_CLS = { present: 'present', absent: 'abs', late: 'lat', early: 'lat', field: 'fld' };
 const CTYPE = {
   phone: { ko: '전화', ic: '📞', cls: 'phone' },
@@ -58,6 +58,7 @@ const P = {
   counsel: { sid: null, type: 'phone', memo: '' },
   notice: null,         // 안내 문구 팝업 입력값 (체험학습·경조사·법정감염병)
   noticeName: '',       // 안내 탭 — 이름 직접 입력 / 명단에서 고른 이름(성 뗌)
+  attStamp: 'absent',   // v1.7.2 — 출결 도장(기본 결석): 학생을 누르면 이 도장이 찍힌다
   lunchMenu: null,
   lunchDate: null,
   pad: null,
@@ -317,12 +318,11 @@ function screenAtt() {
   const c = attCounts();
   const date = P.date;
   const off = offLabel(date);
+  const stamp = phoneStamp();
   const rows = allStudents().map(s => {
     const a = attOf(s.id);
     const st = a.status || 'present';
-    const pills = STATUS_ORDER.map(k =>
-      `<button class="st ${st === k ? 'on ' + STATUS_CLS[k] : ''}" data-act="st" data-sid="${esc(s.id)}" data-st="${k}">${STATUS_LABEL[k]}</button>`
-    ).join('');
+    const pill = `<span class="stpill ${STATUS_CLS[st] || ''}">${STATUS_LABEL[st] || '출석'}</span>`;
     let sub = '';
     if (st === 'field') {
       const kind = a.kind || '';
@@ -333,15 +333,17 @@ function screenAtt() {
     } else if (st === 'late' || st === 'early') {
       sub = `<div class="subline"><span class="tagchip amber">${st === 'late' ? '🚌' : '🏥'} 사유</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}">${esc(a.reason || '사유를 눌러 적기')}</span></div>`;
     }
-    return `<div class="arow" data-row="${esc(s.id)}">
+    return `<div class="arow ${st !== 'present' ? 'hasst' : ''}" data-row="${esc(s.id)}" data-act="stamp" data-sid="${esc(s.id)}" role="button" tabindex="0" aria-label="${esc(s.name)} ${STATUS_LABEL[st] || '출석'} — ${STATUS_LABEL[stamp]} 도장 찍기">
       <div class="line1">
         <span class="who"><span class="no">${s.num}</span><span class="nm">${esc(s.name)}</span></span>
-        <div class="pills">${pills}</div>
+        ${pill}
       </div>${sub}
     </div>`;
   }).join('');
 
-  return `<div class="screen" data-screen="att">
+  const bar = STATUS_ORDER.map(k => `<button class="stampbtn ${STATUS_CLS[k]} ${stamp === k ? 'on' : ''}" data-act="stampset" data-st="${k}" aria-pressed="${stamp === k ? 'true' : 'false'}">${STATUS_LABEL[k]}</button>`).join('');
+
+  return `<div class="screen scroll attscreen" data-screen="att">
     <div class="datebar">
       <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
       <div class="dt">${dateLabel(date)}</div>
@@ -357,18 +359,27 @@ function screenAtt() {
       </div>
       <div class="stats">
         <div class="stat"><b>${c.present || 0}</b><span>출석</span></div>
-        <div class="stat coral"><b>${c.absent || 0}</b><span>병결</span></div>
+        <div class="stat coral"><b>${c.absent || 0}</b><span>결석</span></div>
         <div class="stat amber"><b>${c.late || 0}</b><span>지각</span></div>
         <div class="stat amber"><b>${c.early || 0}</b><span>조퇴</span></div>
         <div class="stat blue"><b>${c.field || 0}</b><span>출석인정</span></div>
       </div>
     </section>
 
+    <div class="pstampbar" id="pStampBar" role="toolbar" aria-label="출결 도장 — 고른 도장을 학생에게 찍어요">
+      ${bar}
+    </div>
+
     <section class="card listcard">
-      <div class="listhd"><h2>학생별 출결</h2><span class="sub">버튼을 누르면 바로 저장</span></div>
+      <div class="listhd"><h2>학생별 출결</h2><span class="sub">누르면 도장 · 같은 도장 한 번 더 → 출석</span></div>
       <div class="attlist" id="attList">${rows || '<div class="empty" style="padding:16px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">학생정보에 학생을 먼저 등록해 주세요</div>'}</div>
     </section>
   </div>`;
+}
+
+/** v1.7.2 — 지금 고른 출결 도장 (기본 결석) */
+function phoneStamp() {
+  return STATUS_ORDER.includes(P.attStamp) ? P.attStamp : 'absent';
 }
 
 /* ══════════════════ 상담 (출근길 1줄 기록) ══════════════════ */
@@ -543,8 +554,7 @@ function noticeTextFor(sh) {
   if (key === 'field') {
     const okD = isIsoDate(v.from) && isIsoDate(v.to) && v.to >= v.from;
     return fieldNotice({
-      period: okD ? `${mdSlash(v.from)}~${mdSlash(v.to)}` : 'O/O~O/O',
-      days: okD ? `${schoolDaysBetween(v.from, v.to)}일간` : 'O일간',
+      from: okD ? v.from : '', to: okD ? v.to : '',
       dest: v.dest || '',
       accum: v.accum ? (/일$/.test(v.accum) ? v.accum : v.accum + '일') : '',
     });
@@ -580,7 +590,7 @@ function sheetHTML() {
             <span class="oic">🕯️</span><span class="ot"><b>경조사 — 사망(상)</b><span>5일 / 3일 · 사망진단서 등</span></span><span class="go">›</span>
           </button>
           <button class="opt" data-act="choose" data-kind="법정감염병">
-            <span class="oic">🦠</span><span class="ot"><b>법정감염병</b><span>완치시까지 · 격리기간 증빙서류</span></span><span class="go">›</span>
+            <span class="oic">🦠</span><span class="ot"><b>법정감염병</b><span>완치 혹은 등교 가능 진단 · 격리기간 증빙서류</span></span><span class="go">›</span>
           </button>
         </div>
         <div class="sheet-foot">취소하려면 빈 곳을 눌러 닫으세요</div>
@@ -689,15 +699,33 @@ function sheetHTML() {
   }
   if (sh.type === 'lunch') {
     const m = P.lunchMenu;
-    const dishes = (m && m.date === P.date && m.dishes) ? m.dishes : null;
+    const ok = !!(m && m.date === P.date && m.dishes);
+    const dishes = ok ? m.dishes : null;
+    const hits = ok && Array.isArray(m.hits) ? m.hits : [];
+    /* v1.7.2 — 오늘 알레르기 해당 학생 + 원인 음식(메뉴)을 크게 보여 준다 */
+    const abRows = hits.map(h => {
+      const pairs = (h.pairs || []).map(p => `<span class="alpair"><b class="aldish">${esc(p.dish)}</b><i class="alnm">${esc(p.allergen)}</i></span>`).join('');
+      return `<div class="alrow">
+        <span class="alwho"><span class="alno">${h.student.num}</span>${esc(h.student.name)}</span>
+        <span class="alpairs">${pairs}</span>
+      </div>`;
+    }).join('');
+    const abHTML = hits.length
+      ? `<div class="lallergy" id="pLunchAllergy">
+          <div class="la-hd"><span>⚠️ 오늘 알레르기 주의</span><b class="la-n">${hits.length}명</b></div>
+          <div class="la-list">${abRows}</div>
+          <div class="la-note">학생정보 알레르기 · 오늘 급식 메뉴 기준 · 단독 우유는 빼고 우유가 든 요리는 표시</div>
+        </div>`
+      : '';
     return `<div class="sheet-bg" data-act="close">
-      <div class="sheet" data-stop="1">
+      <div class="sheet lunchsheet" data-stop="1">
         <div class="grab"></div>
         <div class="sheet-hd">
           <div class="ic">🍚</div>
           <div class="tt"><h2>${esc(shortMD0(P.date))} (${wdName(P.date)}) 점심</h2><div class="sub">오늘 급식 · 아이패드 급식 탭과 같은 식단</div></div>
           <button class="xbtn" data-act="close">✕</button>
         </div>
+        ${abHTML}
         <div class="lunchmenu">
           ${dishes ? dishes.map(d => `<div class="dish">${esc(d.name)}</div>`).join('') + (m.cal ? `<div class="lmeta">${esc(m.cal)}</div>` : '') : '<div class="dish">식단 정보가 없습니다</div><div class="lmeta">아이패드 설정에서 학교를 등록하면 급식 식단을 불러옵니다</div>'}
         </div>
@@ -884,7 +912,7 @@ async function paintLunch() {
     el2.textContent = '식단 정보 없음';
     return;
   }
-  P.lunchMenu = { date, dishes: day.dishes, cal: day.calInfo || '' };
+  P.lunchMenu = { date, dishes: day.dishes, cal: day.cal || day.calInfo || '', hits: allergyHits(day) };
   el2.textContent = day.dishes.map(d => d.name).join(' · ');
 }
 
@@ -985,13 +1013,31 @@ async function onShellClick(e) {
     return;
   }
 
-  /* ── 출결 ── */
-  if (act === 'st') {
-    const sid = el.dataset.sid, stt = el.dataset.st;
+  /* ── 출결 — v1.7.2 도장 방식 (고른 도장을 학생에게 1탭, 같은 도장 한 번 더 → 출석) ── */
+  if (act === 'stampset') {
+    const k = el.dataset.st;
+    if (!STATUS_ORDER.includes(k)) return;
+    P.attStamp = k;
+    renderPhone();
+    toast(`${STATUS_LABEL[k]} 도장 — 학생을 누르면 찍혀요`);
+    return;
+  }
+  if (act === 'stamp') {
+    if (e.target.closest('.subline')) return;   // 사유·서류·안내 줄의 빈 곳은 도장 대상이 아니다
+    const sid = el.dataset.sid;
+    if (!sid) return;
+    const stamp = phoneStamp();
     const prev = attendanceOf(P.date)[sid] || {};
-    if (stt === 'field') { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
-    if (stt === 'present') setAttendance(P.date, sid, 'present', '');
-    else setAttendance(P.date, sid, stt, prev.reason || '');
+    const cur = prev.status || 'present';
+    if (stamp !== 'present' && cur === stamp) {          // 같은 도장 한 번 더 → 출석으로 되돌리기
+      setAttendance(P.date, sid, 'present', '');
+      touch({ silent: true });
+      renderPhone();
+      toast(`${nameOf(sid)} → 출석`);
+      return;
+    }
+    if (stamp === 'field') { P.sheet = { type: 'chooser', sid }; renderPhone(); return; }
+    setAttendance(P.date, sid, stamp, stamp === 'present' ? '' : (prev.reason || ''));
     touch({ silent: true });
     renderPhone();
     return;

@@ -139,7 +139,7 @@ function weekCardHTML(date) {
 /* ───────── 월간 ───────── */
 function monthCardHTML(date) {
   const { year, month } = monthOf(date);
-  const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7; // 월요일 시작
+  const lead = new Date(year, month - 1, 1).getDay(); // v1.7.2 — 일요일 시작 (일~토)
   const days = monthDays(year, month);
   const cells = [];
   for (let i = lead; i > 0; i--) cells.push(mdayHTML(addDaysISO(days[0], -i), true));
@@ -148,8 +148,8 @@ function monthCardHTML(date) {
   const tail = (7 - (total % 7)) % 7;
   for (let i = 1; i <= tail; i++) cells.push(mdayHTML(addDaysISO(days[days.length - 1], i), true));
 
-  const dow = ['월', '화', '수', '목', '금', '토', '일'].map((w, i) =>
-    `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${w}</span>`).join('');
+  const dow = ['일', '월', '화', '수', '목', '금', '토'].map((w, i) =>
+    `<span class="${i === 6 ? 'sat' : i === 0 ? 'sun' : ''}">${w}</span>`).join('');
 
   return `<section class="card monthcard mc14">
     <div class="card-hd"><h2>🗓 ${month}월 달력</h2>
