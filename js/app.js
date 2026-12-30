@@ -204,6 +204,9 @@ function renderHeader() {
 function wireHeader() {
   $('settingsBtn').onclick = () => openSettings();
   $('searchBtn').onclick = () => openSearch();
+  /* v1.7.9 — 우상단 [ 🔍 ] [ 🔄 ] [ ☁️ ] [ ⚙ ] — ☁️ 누르면 [ ⬆️ 올리기 ] [ ⬇️ 불러오기 ] 2버튼 팝업 */
+  const cloud = $('cloudBtn');
+  if (cloud) cloud.onclick = () => openCloudPop();
   /* v1.5.1 — 🔍 과 ⚙ 사이의 화면 돌리기 버튼 — 0° → 90° → -90° → 0° 순서로 */
   const rot = $('rotateBtn');
   if (rot) rot.onclick = () => {
@@ -227,6 +230,61 @@ function paintRotBtn() {
   b.setAttribute('aria-label', label);
   b.setAttribute('aria-pressed', r !== 0 ? 'true' : 'false');
   b.classList.toggle('on', r !== 0);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.7.9 — ☁️ 구글 드라이브 작은 2버튼 팝업
+   · ⬆️ 올리기  → 이 기기 기록을 드라이브에 올림 (gdrive.saveNow daily manual)
+   · ⬇️ 불러오기 → 드라이브 최신 기록을 받아옴 (먼저 이 기기 기록을 사본으로 남김)
+   ══════════════════════════════════════════════════════════════ */
+function openCloudPop() {
+  const sub = gdrive.isConfigured()
+    ? gdrive.statusText()
+    : '⚙ 설정에서 웹 앱 URL 과 백업 코드를 먼저 넣어 주세요';
+  openModal({
+    key: 'cloudPop', size: 'slim', title: '☁️ 구글 드라이브', sub,
+    body: `<div class="cloud2">
+        <button type="button" class="cbtn up" data-cp="up" title="이 기기 기록을 구글 드라이브에 올리기"><b>⬆️ 올리기</b><small>이 기기 기록을 드라이브에 올려요</small></button>
+        <button type="button" class="cbtn down" data-cp="down" title="드라이브 최신 기록을 이 기기로 불러오기"><b>⬇️ 불러오기</b><small>드라이브 최신 기록을 받아와요<br>(먼저 이 기기 기록을 사본으로 남김)</small></button>
+      </div>`,
+    footer: `<div class="push"><button class="btn soft" data-a="close">닫기</button></div>`,
+    onMount: ({ el, close }) => {
+      const up = el.querySelector('[data-cp=up]');
+      const down = el.querySelector('[data-cp=down]');
+      const need = () => {
+        if (!gdrive.isConfigured()) { toast('⚙ 설정에서 웹 앱 URL 과 백업 코드를 먼저 넣어 주세요', 'err'); return false; }
+        return true;
+      };
+      el.querySelector('[data-a=close]').onclick = close;
+      up.onclick = async () => {
+        if (!need()) return;
+        up.disabled = true; down.disabled = true;
+        const b = up.querySelector('b'); const b0 = b.textContent; b.textContent = '⬆️ 올리는 중…';
+        try {
+          const r = await gdrive.saveNow({ kind: 'daily', manual: true });
+          if (r && r.ok) { close(); toast(`☁️ 드라이브에 올렸어요 · ${r.fileName || ''}${r.rev ? ' · rev ' + r.rev : ''}`, 'ok'); }
+          else if (r && r.conflict) { close(); }
+          else { b.textContent = b0; up.disabled = false; down.disabled = false; }
+        } catch (e) {
+          b.textContent = b0; up.disabled = false; down.disabled = false;
+          toast(e.message || '드라이브에 올리지 못했어요', 'err');
+        }
+      };
+      down.onclick = async () => {
+        if (!need()) return;
+        up.disabled = true; down.disabled = true;
+        const b = down.querySelector('b'); const b0 = b.textContent; b.textContent = '⬇️ 불러오는 중…';
+        try {
+          await gdrive.pullLatest({ withSafety: true });
+          close();
+          toast('☁️ 드라이브 최신 기록을 불러왔어요', 'ok');
+        } catch (e) {
+          b.textContent = b0; up.disabled = false; down.disabled = false;
+          toast(e.message || '드라이브에서 불러오지 못했어요', 'err');
+        }
+      };
+    }
+  });
 }
 
 /* ───────── 본문 ───────── */

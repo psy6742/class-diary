@@ -7,10 +7,10 @@
      · 안내 문구: 왼쪽 목록(5종 + 추가 문구) · 오른쪽 본문 카드(✎·🗑 · 안내 문구 복사)
        위에 슬림 한 줄 — [ 학생 고르기 ▾ ] + [ 이름 직접 입력 ] (명단에서 고르면 성을 떼고 넣는다)
    ══════════════════════════════════════════════════════════════ */
-import { Y, infos, addInfo, removeInfo, reorderInfoGroup, touch, students, studentById, bookmarks, addBookmark, removeBookmark, reorderBookmarks } from '../store.js';
+import { Y, infos, addInfo, removeInfo, reorderInfoGroup, touch, students, studentById, bookmarks, addBookmark, removeBookmark, reorderBookmarks, reorderBookmarksInTab, bookmarkTabs, addBookmarkTab, renameBookmarkTab, removeBookmarkTab, moveBookmarkTab } from '../store.js';
 import { app } from '../runtime.js';
 import { esc } from '../util.js';
-import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
+import { openModal, toast, onClick, confirmDlg, copyText, promptDlg } from '../ui.js';
 import { attachInfoReorder, DRAG_ICON } from '../info-reorder.js';
 import { seatingHTML, wireSeating } from './seating.js';
 import {
@@ -241,9 +241,13 @@ function openNoticeEditor(key) {
   });
 }
 
-/* ══════════════════ v1.7.8 ⭐ 즐겨찾기 (정보 서브탭) ══════════════════
-   · 주로 쓰는 인터넷 사이트 주소 — 누르면 새 탭(target=_blank · rel=noopener noreferrer)
-   · 추가 · 수정 · 삭제 · URL 복사 · ≡ 손잡이로 위·아래 순서 변경 (settings.bookmarks · 백업 포함) */
+/* ══════════════════ v1.7.8 ⭐ 즐겨찾기 (정보 서브탭) · v1.7.9 세부 탭 ══════════════════
+   · 세부 탭 없이 '밖(미분류)'에만 저장해도 되고, ＋ 탭으로 세부 탭을 만들어 분류할 수 있다.
+   · 세부 탭: 추가(＋ 탭) · 이름 수정(✏️) · 삭제(✕ — 안의 주소는 밖(미분류)으로 안전 이동) · 순서(◀ ▶)
+   · 즐겨찾기 추가·수정 창에서 소속 탭(밖(미분류) 또는 만든 세부 탭) 선택·이동
+   · settings.bookmarkTabs · bookmarks[].tabId — 학년도 무관 전역 공통(S.settings)이라 해가 바뀌어도 유지 */
+const BM = { tabId: '' };       // 지금 보고 있는 세부 탭 ('' = 밖(미분류))
+
 function normBookmarkUrl(raw) {
   let s = String(raw || '').trim();
   if (!s) return '';
@@ -259,8 +263,18 @@ function normBookmarkUrl(raw) {
 function hostOf(url) {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return String(url || ''); }
 }
+
 function renderBookmarks(root) {
   const list = bookmarks();
+  const tabs = bookmarkTabs();
+  if (BM.tabId && !tabs.some(t => t.id === BM.tabId)) BM.tabId = '';
+  const tab = BM.tabId;
+  const countOf = id => list.filter(b => String(b.tabId || '') === id).length;
+  const shown = list.filter(b => String(b.tabId || '') === tab);
+  const curTab = tabs.find(t => t.id === tab) || null;
+  const emptyMsg = tab === ''
+    ? `<div class="bme-t">아직 즐겨찾기가 없습니다</div><div class="small">자주 쓰는 인터넷 사이트 주소를 넣어 두면 여기서 한 번에 열 수 있어요</div>`
+    : `<div class="bme-t">‘${esc(curTab ? curTab.name : '')}’ 탭에는 아직 즐겨찾기가 없습니다</div><div class="small">[＋ 즐겨찾기 추가]에서 소속 탭을 고르거나, 다른 탭의 즐겨찾기를 ✏️ 수정으로 이 탭에 옮길 수 있어요</div>`;
   root.innerHTML = `
     <div class="view v13info bmview">
       <div class="daybar">
@@ -274,12 +288,25 @@ function renderBookmarks(root) {
         <span class="meta">${list.length}개 사이트 · 이 기기에 저장</span>
         <button class="btn primary" data-newbm="1">+ 즐겨찾기 추가</button>
       </div>
+      <div class="bm-tabs" id="bmTabs" role="tablist" aria-label="즐겨찾기 세부 탭">
+        <span class="bm-tabwrap ${tab === '' ? 'on' : ''}">
+          <button type="button" role="tab" class="bm-tab ${tab === '' ? 'on' : ''}" data-bmtab="" aria-selected="${tab === ''}">밖(미분류) <b>${countOf('')}</b></button>
+        </span>
+        ${tabs.map((t, i) => {
+    const on = tab === t.id;
+    return `<span class="bm-tabwrap ${on ? 'on' : ''}">
+            <button type="button" role="tab" class="bm-tab ${on ? 'on' : ''}" data-bmtab="${esc(t.id)}" aria-selected="${on}">${esc(t.name)} <b>${countOf(t.id)}</b></button>
+            ${on ? `<button type="button" class="bm-tab-tool" data-renbmtab="${esc(t.id)}" title="탭 이름 수정" aria-label="${esc(t.name)} 탭 이름 수정">✏️</button><button type="button" class="bm-tab-tool" data-mvbmtab="${esc(t.id)}" data-dir="-1" title="탭 순서 앞으로" aria-label="${esc(t.name)} 탭 앞으로" ${i === 0 ? 'disabled' : ''}>◀</button><button type="button" class="bm-tab-tool" data-mvbmtab="${esc(t.id)}" data-dir="1" title="탭 순서 뒤로" aria-label="${esc(t.name)} 탭 뒤로" ${i === tabs.length - 1 ? 'disabled' : ''}>▶</button><button type="button" class="bm-tab-tool del" data-delbmtab="${esc(t.id)}" title="탭 삭제 — 안의 주소는 밖(미분류)으로 이동" aria-label="${esc(t.name)} 탭 삭제">✕</button>` : ''}
+          </span>`;
+  }).join('')}
+        <button type="button" class="bm-tab add" data-addbmtab="1" title="새 세부 탭 만들기">＋ 탭</button>
+      </div>
       <section class="card bmcard">
-        <div class="card-hd"><h2>⭐ 즐겨찾기</h2>
+        <div class="card-hd"><h2>${tab === '' ? '⭐ 즐겨찾기 · 밖(미분류)' : `⭐ ${esc(curTab ? curTab.name : '')}`}</h2>
           <span class="sub">자주 쓰는 사이트 주소 · 누르면 새 탭으로 열려요 · ≡ 손잡이로 순서를 바꿉니다</span></div>
         <div class="card-bd tight">
-          ${list.length ? `<div class="infolist bmlist" data-sort-list="bookmarks">
-            ${list.map(b => `<div class="bmrow" data-bm="${esc(b.id)}" data-sort-id="${esc(b.id)}">
+          ${shown.length ? `<div class="infolist bmlist" data-sort-list="bookmarks" data-tab="${esc(tab)}">
+            ${shown.map(b => `<div class="bmrow" data-bm="${esc(b.id)}" data-sort-id="${esc(b.id)}">
               <button type="button" class="ifdrag" data-draghandle="${esc(b.id)}" title="끌어서 순서 바꾸기" aria-label="${esc(b.name)} 순서 바꾸기 — 위아래로 끌거나 ↑↓ 키">${DRAG_ICON}</button>
               <a class="bmlink" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" title="${esc(b.url)}">
                 <span class="bmname">${esc(b.name)}</span>
@@ -293,8 +320,7 @@ function renderBookmarks(root) {
             </div>`).join('')}
           </div>` : `<div class="bmempty">
             <div class="bme-ic">⭐</div>
-            <div class="bme-t">아직 즐겨찾기가 없습니다</div>
-            <div class="small">자주 쓰는 인터넷 사이트 주소를 넣어 두면 여기서 한 번에 열 수 있어요</div>
+            ${emptyMsg}
             <button type="button" class="btn primary" data-newbm="1">＋ 즐겨찾기 추가</button>
           </div>`}
         </div>
@@ -303,15 +329,64 @@ function renderBookmarks(root) {
   wireBookmarks(root);
   onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
 }
+
 function wireBookmarks(root) {
-  /* ≡ 손잡이로 위·아래 순서 변경 — info-reorder.js 같은 UX */
+  /* ≡ 손잡이로 위·아래 순서 변경 — 지금 보는 탭 안에서만 */
   attachInfoReorder(root, {
     onReorder: ids => {
-      reorderBookmarks(ids);
+      reorderBookmarksInTab(BM.tabId, ids);
       touch();
       toast('즐겨찾기 순서를 바꿨어요');
     },
   });
+  /* 세부 탭 고르기 */
+  onClick(root, '[data-bmtab]', (e, b) => { BM.tabId = b.dataset.bmtab || ''; app.render(); });
+  onClick(root, '[data-addbmtab]', async () => {
+    const name = await promptDlg({ title: '세부 탭 추가', label: '탭 이름', placeholder: '예: 행정 · 수업 · 학교' });
+    if (!name) return;
+    if (bookmarkTabs().some(t => t.name === name)) { toast('같은 이름의 탭이 이미 있어요', 'err'); return; }
+    const t = addBookmarkTab(name);
+    if (t) BM.tabId = t.id;
+    touch();
+    toast(`‘${name}’ 탭을 만들었어요`, 'ok');
+  });
+  onClick(root, '[data-renbmtab]', async (e, b) => {
+    e.stopPropagation();
+    const id = b.dataset.renbmtab;
+    const t = bookmarkTabs().find(x => x.id === id);
+    if (!t) return;
+    const name = await promptDlg({ title: '탭 이름 수정', label: '새 탭 이름', value: t.name });
+    if (!name || name === t.name) return;
+    if (bookmarkTabs().some(x => x.id !== id && x.name === name)) { toast('같은 이름의 탭이 이미 있어요', 'err'); return; }
+    renameBookmarkTab(id, name);
+    touch();
+    toast(`탭 이름을 ‘${name}’(으)로 바꿨어요`, 'ok');
+  });
+  onClick(root, '[data-mvbmtab]', (e, b) => {
+    e.stopPropagation();
+    const id = b.dataset.mvbmtab;
+    const dir = Number(b.dataset.dir) < 0 ? -1 : 1;
+    if (!moveBookmarkTab(id, dir)) return;
+    touch();
+    toast('탭 순서를 바꿨어요');
+  });
+  onClick(root, '[data-delbmtab]', async (e, b) => {
+    e.stopPropagation();
+    const id = b.dataset.delbmtab;
+    const t = bookmarkTabs().find(x => x.id === id);
+    if (!t) return;
+    const n = bookmarks().filter(x => x.tabId === id).length;
+    const ok = await confirmDlg(
+      `<b>${esc(t.name)}</b> 탭을 삭제할까요?<br><span class="small">안에 있던 즐겨찾기 <b>${n}개</b>는 사라지지 않고 <b>밖(미분류)</b>으로 안전하게 옮겨집니다.</span>`,
+      { title: '세부 탭 삭제', ok: '탭 삭제', danger: true }
+    );
+    if (!ok) return;
+    const moved = removeBookmarkTab(id);
+    if (BM.tabId === id) BM.tabId = '';
+    touch();
+    toast(moved ? `‘${t.name}’ 탭을 지우고 즐겨찾기 ${moved}개를 밖(미분류)으로 옮겼어요` : `‘${t.name}’ 탭을 지웠어요`);
+  });
+
   onClick(root, '[data-newbm]', () => openBookmarkForm(null));
   onClick(root, '[data-editbm]', (e, b) => openBookmarkForm(bookmarks().find(x => x.id === b.dataset.editbm)));
   onClick(root, '[data-copybm]', async (e, b) => {
@@ -329,16 +404,25 @@ function wireBookmarks(root) {
     toast('즐겨찾기를 지웠어요');
   });
 }
+
 function openBookmarkForm(bm) {
   const isNew = !bm;
-  const c = bm || { name: '', url: '', note: '' };
+  const c = bm || { name: '', url: '', note: '', tabId: BM.tabId || '' };
+  const tabs = bookmarkTabs();
+  const curTabId = tabs.some(t => t.id === c.tabId) ? c.tabId : '';
   openModal({
     key: 'bookmarkForm',
     title: isNew ? '⭐ 즐겨찾기 추가' : '⭐ 즐겨찾기 수정',
     sub: '사이트 주소는 http/https 가 없으면 https:// 를 붙여 저장합니다 · 이 기기에만 저장',
     body: `<div class="field"><label>사이트 이름</label><input type="text" id="bm-name" value="${esc(c.name || '')}" placeholder="예: 에듀파인"></div>
       <div class="field"><label>주소 (URL)</label><input type="text" id="bm-url" value="${esc(c.url || '')}" placeholder="예: www.neis.go.kr" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="field"><label>짧은 메모 (선택)</label><input type="text" id="bm-note" value="${esc(c.note || '')}" placeholder="예: 출결·급식 입력"></div>`,
+      <div class="field"><label>짧은 메모 (선택)</label><input type="text" id="bm-note" value="${esc(c.note || '')}" placeholder="예: 출결·급식 입력"></div>
+      <div class="field"><label>소속 탭</label>
+        <select id="bm-tab">
+          <option value="" ${curTabId === '' ? 'selected' : ''}>밖(미분류) — 탭 없이 두기</option>
+          ${tabs.map(t => `<option value="${esc(t.id)}" ${curTabId === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+        </select>
+        <div class="hint">세부 탭은 ⭐ 즐겨찾기 화면의 [＋ 탭]으로 만들 수 있어요 · 여기서 다른 탭으로 옮길 수도 있습니다</div></div>`,
     footer: `${isNew ? '' : '<button class="btn danger" data-a="del">지우기</button>'}<div class="push">
       <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
@@ -356,8 +440,10 @@ function openBookmarkForm(bm) {
         if (!urlRaw) { toast('사이트 주소를 적어 주세요', 'err'); return; }
         if (!url) { toast('http/https 주소만 넣을 수 있어요', 'err'); return; }
         const note = el.querySelector('#bm-note').value.trim();
-        if (isNew) addBookmark({ name, url, note });
-        else Object.assign(c, { name, url, note });
+        const tabSel = el.querySelector('#bm-tab');
+        const tabId = tabSel && tabs.some(t => t.id === tabSel.value) ? tabSel.value : '';
+        if (isNew) addBookmark({ name, url, note, tabId });
+        else Object.assign(c, { name, url, note, tabId });
         touch(); close(); toast('즐겨찾기를 저장했습니다', 'ok');
       };
     }

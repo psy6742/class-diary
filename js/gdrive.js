@@ -22,6 +22,7 @@ import { esc, bytesLabel } from './util.js';
 const LS_KEY = 'classDiary.googleDriveBackup.v1';
 const APP = 'class-diary';
 export const INTERVALS = [10, 30, 60, 0];       // 분 · 0 = 끄기
+export const SAFETY_KEEP = 3;                    // v1.7.9 — before-restore 안전 사본은 최근 3개만 유지
 
 export const G = {
   status: 'idle',        // idle | ok | pushing | loading | error | conflict | off
@@ -31,6 +32,9 @@ export const G = {
   busy: false,
   conflict: null,        // 서버가 알려 준 최신본 meta
   pendingMeta: null,     // 앱을 열 때 받아 둔 '더 새 백업' 안내
+  pruneSupported: null,  // v1.7.9 — 서버(Apps Script)가 안전 사본 정리(drive_prune_safety)를 아는지 (null = 아직 모름)
+  pruneTrashed: 0,       // 마지막 정리로 휴지통으로 보낸 사본 수
+  pruneError: '',
 };
 
 let C = null;
@@ -148,6 +152,34 @@ async function postJSON(body, opts = {}) {
   return parse(res);
 }
 
+/* v1.7.9 — 안전 사본(before-restore) 정리 요청 — 최근 3개 넘는 오래된 사본을 서버가 휴지통으로 옮긴다
+   · 옛 Apps Script 에는 이 기능이 없어 unknown_action 으로 답한다 → 조용히 표시만 남기고 계속 쓴다
+   · 사본 저장 자체는 성공한 것이므로 정리 실패가 저장 결과를 가리지 않는다 */
+async function getJSONSoft(params) {
+  if (!isConfigured()) return null;
+  let res;
+  try {
+    res = await fetch(getUrl(params), { method: 'GET', cache: 'no-store', redirect: 'follow' });
+    return await parse(res);
+  } catch (e) {
+    return { ok: false, error: 'network', message: e.message || String(e) };
+  }
+}
+export async function pruneSafety(keep = SAFETY_KEEP) {
+  const k = Math.max(1, Math.min(50, Number(keep) || SAFETY_KEEP));
+  const d = await getJSONSoft({ action: 'drive_prune_safety', app: APP, keep: String(k) });
+  if (d && d.ok === true) {
+    G.pruneSupported = true;
+    G.pruneTrashed = Number(d.trashed || 0);
+    G.pruneError = '';
+    return d;
+  }
+  G.pruneTrashed = 0;
+  G.pruneError = d && d.error ? String(d.error) : 'unknown';
+  if (d && d.error === 'unknown_action') G.pruneSupported = false;
+  return null;
+}
+
 /* ───────── 서버에 묻기 ───────── */
 export async function health() {
   return getJSON({ action: 'health' });
@@ -197,6 +229,7 @@ export async function saveNow(opts = {}) {
       summary: summaryOf(payload), payload,
     };
     if (opts.force) body.force = true;
+    if (kind === 'safety') body.keepSafety = SAFETY_KEEP;    // v1.7.9 — 새 스크립트는 저장 뒤 바로 정리한다
     const data = await postJSON(body);
 
     if (data.ok === false && data.error === 'conflict') {
@@ -217,6 +250,17 @@ export async function saveNow(opts = {}) {
         lastFileName: String(data.fileName || ''),
         lastSentAt: Date.now(),
       });
+    }
+    /* v1.7.9 — 안전 사본(before-restore)을 남겼으면 최근 3개 초과분 정리를 요청한다
+       · 새 스크립트는 drive_save 응답에 pruned 숫자를 함께 돌려준다 (이미 정리됨)
+       · 옛 스크립트는 pruned 가 없다 → drive_prune_safety 를 불러 본다 (unknown_action 이면 그냥 둔다) */
+    if (kind === 'safety') {
+      if (typeof data.pruned === 'number') {
+        G.pruneSupported = true;
+        G.pruneTrashed = Number(data.pruned || 0);
+      } else {
+        await pruneSafety(SAFETY_KEEP);
+      }
     }
     return data;
   } catch (e) {
@@ -438,7 +482,7 @@ export async function openRestoreModal() {
       const box = el.querySelector('#gdList');
       const paint = items => {
         if (!items.length) {
-          box.innerHTML = `<div class="small" style="padding:10px 2px">아직 드라이브에 백업이 없습니다 — ‘지금 드라이브 백업’을 먼저 눌러 주세요.</div>`;
+          box.innerHTML = `<div class="small" style="padding:10px 2px">아직 드라이브에 백업이 없습니다 — ‘⬆️ 올리기’를 먼저 눌러 주세요.</div>`;
           return;
         }
         box.innerHTML = items.map((it, i) => `
@@ -570,7 +614,7 @@ export function statusText() {
   if (G.status === 'pushing') return '드라이브에 저장하는 중…';
   if (G.status === 'loading') return '드라이브에서 받는 중…';
   if (G.status === 'conflict') return '덮어쓰기를 막았습니다 — 드라이브 최신본을 받아오세요';
-  if (G.status === 'off' || !intervalMin()) return '자동 백업 꺼짐 · ‘지금 드라이브 백업’으로 직접 올릴 수 있습니다';
+  if (G.status === 'off' || !intervalMin()) return '자동 백업 꺼짐 · ‘⬆️ 올리기’로 직접 올릴 수 있습니다';
   const c = cfg();
   if (!c.lastAt) return '아직 드라이브에 백업한 적 없음';
   const d = new Date(c.lastAt);

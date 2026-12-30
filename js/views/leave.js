@@ -1,56 +1,75 @@
 /* ══════════════════════════════════════════════════════════════
-   views/leave.js — 하교 배정 (v1.4 신설 · 상단 탭에 없는 페이지)
-   · 1분기 / 2분기 / 3분기 / 4분기 탭 — 분기마다 따로 저장
-   · 학생마다 정문 · 돌봄교실 · 늘봄교실 · 방과후교실 중 하나
-   · v1.4-3: 방과후교실은 과목을 1~2과목 이상 고를 수 있고, 줄에 칩으로 나란히 보인다.
-     과목마다 교실 · 수업시간 · 강사님을 적어 두면 칩 툴팁과 [🏫 방과후학교 정보]에 함께 나온다.
+   views/leave.js — 하교 배정 (v1.4 신설 · v1.7.9 요일별·중복 참여·파일 누적 병합)
+   · 1분기 / 2분기 / 3분기 / 4분기 — 분기 안에서 다시 월~금 요일마다 따로 저장
+   · 학생마다 돌봄교실 · 늘봄교실 · 방과후교실을 여러 개 동시에 고를 수 있다 (돌봄+방과후 등)
+     · 고른 것이 없으면 정문 (정문 버튼 = 모두 해제)
+   · 인원 집계는 돌봄 > 늘봄 > 방과후 순으로 한 곳에만 센다
+     — 돌봄과 겹친 학생은 돌봄에만 포함(중복 없이 학생 수 기준).
+   · 방과후교실은 과목을 1~2과목 이상 고를 수 있고, 줄에 칩으로 나란히 보인다.
+   · ↩ 이전 분기 불러오기 — 직전 분기의 월~금 배정·방과후 과목을 한 번에 복사
+   · 📄 파일 불러오기 (자동인식) — .csv · .txt · .xlsx · .hwpx 를 기기 안에서만 읽는다
+     (병합 표 복원 · 요일 열/요일 표기 자동 · 파일별 누적 병합 — 기존 배정은 지우지 않음)
    ══════════════════════════════════════════════════════════════ */
 import {
-  students, leaveOf, setLeave, leaveCounts, quarterOf, LEAVE_DESTS, QUARTERS, touch, S,
-  leaveSubjectsOf, setLeaveSubjects, afterSubjectCounts, afterProgramList, afterProgramOf,
-  setAfterProgram, AFTER_SUBJECTS,
+  students, leavePlacesOf, setLeavePlaces, toggleLeavePlace, addLeavePlaces, leaveCountDest,
+  leaveCounts, quarterOf, LEAVE_DAYS, wdKoOf, LEAVE_DESTS, QUARTERS, touch, S,
+  leaveSubjectsOf, setLeaveSubjects, addLeaveSubjects, afterSubjectCounts, afterProgramList, afterProgramOf,
+  setAfterProgram, AFTER_SUBJECTS, copyQuarterLeave,
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, todayISO } from '../util.js';
-import { onClick, toast, promptDlg, openModal } from '../ui.js';
+import { onClick, toast, promptDlg, openModal, confirmDlg } from '../ui.js';
+import { readXlsx, readHwpx } from '../sheet-reader.js';
 
 export function renderLeave(root) {
   const q = app.leaveQ || quarterOf(todayISO());
+  if (!LEAVE_DAYS.includes(app.leaveWd)) app.leaveWd = wdKoOf(todayISO()) || '월';
+  const wd = app.leaveWd;
   const list = students();
-  const c = leaveCounts(q);
+  const c = leaveCounts(q, wd);
   const meta = QUARTERS.find(x => x.q === q) || QUARTERS[3];
   const half = Math.ceil(list.length / 2);
+  const prevM = QUARTERS.find(x => x.q === q - 1);
   root.innerHTML = `
     <div class="view v14leave">
       <div class="daybar leavebar">
         <button class="backbtn" data-back="1">← 오늘 일지로 돌아가기</button>
         <div class="datetitle">🚸 하교 배정 <span class="wd">${esc(S.settings.className || '우리 반')}</span></div>
         <div class="push"></div>
-        <button class="btn sm soft" data-leavefile="1" title="CSV·텍스트 명단에서 이름·하교·방과후 과목을 자동으로 읽습니다">📄 파일 불러오기 (자동인식)</button>
+        <button class="btn sm soft" data-leavefile="1" title="CSV·TXT·XLSX·HWPX 명단에서 이름·요일·하교·방과후 과목을 기기 안에서 읽어 누적 병합합니다">📄 파일 불러오기 (자동인식)</button>
         <button class="btn sm soft" data-afprog="1" title="방과후 과목별 교실·수업시간·강사님">🏫 방과후학교 정보</button>
+        <button class="btn sm soft" data-prevq="1" title="${prevM ? prevM.label + '의 월~금 배정·방과후 과목을 그대로 복사' : '1분기에는 이전 분기가 없습니다'}" ${q <= 1 ? 'disabled' : ''}>↩ 이전 분기 불러오기</button>
         <div class="seg" id="qseg">
           ${QUARTERS.map(x => `<button data-q="${x.q}" class="${x.q === q ? 'on' : ''}" title="${x.range}">${x.label}</button>`).join('')}
         </div>
         <span class="meta">${esc(meta.range)}</span>
       </div>
 
+      <div class="leave-sub">
+        <div class="seg soft wdseg" id="wdseg" aria-label="요일 선택">
+          ${LEAVE_DAYS.map(d => `<button data-wd="${d}" class="${d === wd ? 'on' : ''}" aria-pressed="${d === wd}">${d}</button>`).join('')}
+        </div>
+        <span class="sub">요일마다 따로 저장 · 버튼을 여러 개 눌러 <b>중복 참여</b>(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제</span>
+      </div>
+
       <div class="leavesum lvline">
         ${LEAVE_DESTS.map(d => `<div class="lvsum ${d.cls}">
           <span class="ic">${d.icon}</span><span class="ko">${d.ko}</span><b class="n">${c[d.id] || 0}</b>
         </div>`).join('')}
-        <div class="lvtotal"><span class="ko">오늘 하교 인원</span><b class="n">${c.total}</b></div>
+        <div class="lvtotal"><span class="ko">${esc(wd)}요일 하교 인원</span><b class="n">${c.total}</b></div>
       </div>
+      <div class="lvmulti" id="lvMulti">${c.multi ? `중복 참여 ${c.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : '중복 참여 학생은 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)'}</div>
 
       <section class="card leavecard">
         <div class="card-hd">
-          <h2>${q}분기 하교 배정</h2>
-          <span class="sub">학생마다 한 곳을 고르면 바로 저장됩니다 · 기본값은 정문 · <b>방과후교실</b>은 과목을 1~2개(그 이상도) 고를 수 있습니다</span>
+          <h2>${q}분기 · ${esc(wd)}요일 하교 배정</h2>
+          <span class="sub">학생마다 여러 곳을 고르면 바로 저장됩니다 · 기본값은 정문 · <b>방과후교실</b>은 과목을 1~2개(그 이상도) 고를 수 있습니다</span>
         </div>
         <div class="card-bd">
           <div class="leavegrid">
             ${[list.slice(0, half), list.slice(half)].map(col => `
               <div class="lcol">
-                ${col.map(s => leaveRowHTML(s, q)).join('')}
+                ${col.map(s => leaveRowHTML(s, q, wd)).join('')}
               </div>`).join('')}
           </div>
         </div>
@@ -62,38 +81,63 @@ export function renderLeave(root) {
     app.leaveQ = Number(b.dataset.q);
     app.render();
   });
+  onClick(root, '[data-wd]', (e, b) => {
+    app.leaveWd = b.dataset.wd;
+    app.render();
+  });
+  onClick(root, '[data-prevq]', async () => {
+    if (q <= 1) { toast('1분기에는 불러올 이전 분기가 없습니다', 'err'); return; }
+    const pm = QUARTERS.find(x => x.q === q - 1);
+    const ok = await confirmDlg(
+      `<b>${pm.label}</b>의 월~금 하교 배정과 방과후 과목을 <b>${q}분기</b>에 그대로 복사할까요?<br><span class="small">지금 ${q}분기에 적어 둔 월~금 배정은 이전 분기 내용으로 바뀝니다.</span>`,
+      { title: '이전 분기 불러오기', ok: `${pm.label} 불러오기` }
+    );
+    if (!ok) return;
+    const r = copyQuarterLeave(q - 1, q);
+    touch();
+    app.render();
+    toast(r ? `${pm.label} 배정을 ${q}분기에 복사했습니다 · 학생 ${r.students}건 · 방과후 과목 ${r.subjects}건` : `${pm.label}에 복사할 배정이 없습니다`, 'ok');
+  });
   onClick(root, '[data-lv]', (e, b) => {
     const sid = b.dataset.lv;
     const dest = b.dataset.dest;
-    setLeave(sid, dest, q);
-    const row = b.closest('.lvrow');
     const s = students().find(x => x.id === sid);
-    if (row && s) row.outerHTML = leaveRowHTML(s, q);     // 방과후를 고르면 과목 칸이 열린다
+    let places;
+    if (dest === 'gate') places = setLeavePlaces(sid, [], q, wd);
+    else places = toggleLeavePlace(sid, dest, q, wd);
+    const row = b.closest('.lvrow');
+    if (row && s) row.outerHTML = leaveRowHTML(s, q, wd);     // 방과후를 고르면 과목 칸이 열린다
     touch({ silent: true });
-    refreshCounts(root, q);
-    const noSub = dest === 'after' && !leaveSubjectsOf(sid, q).length;
-    toast(`${(s || {}).name || '학생'} → ${(LEAVE_DESTS.find(d => d.id === dest) || {}).ko || ''}${noSub ? ' · ＋ 과목을 눌러 과목도 골라 주세요' : ''}`, 'ok');
+    refreshCounts(root, q, wd);
+    const labels = places.length
+      ? places.map(p => (LEAVE_DESTS.find(d => d.id === p) || {}).ko || '').filter(Boolean).join(' + ')
+      : '정문';
+    const noSub = places.includes('after') && !leaveSubjectsOf(sid, q, wd).length;
+    toast(`${(s || {}).name || '학생'} → ${labels}${noSub ? ' · ＋ 과목을 눌러 과목도 골라 주세요' : ''}`, 'ok');
   });
 
   // 방과후 과목 고르기 — 칩이나 ＋를 누르면
   onClick(root, '[data-afpick]', (e, b) => {
-    openAfterPicker(b.dataset.afpick, q);
+    openAfterPicker(b.dataset.afpick, q, wd);
   });
   // 방과후학교 정보 · 관리
-  onClick(root, '[data-afprog]', () => openAfterPrograms(q));
-  // 방과후·돌봄·늘봄 명단 파일 자동인식 (v1.4.2)
-  onClick(root, '[data-leavefile]', () => openLeaveImport(q));
+  onClick(root, '[data-afprog]', () => openAfterPrograms(q, wd));
+  // 방과후·돌봄·늘봄 명단 파일 자동인식 (v1.4.2 · v1.7.9 hwpx/xlsx·요일·누적 병합)
+  onClick(root, '[data-leavefile]', () => openLeaveImport(q, wd));
 }
 
-function leaveRowHTML(s, q) {
-  const cur = leaveOf(s.id, q);
-  const subs = leaveSubjectsOf(s.id, q);
-  const isAfter = cur === 'after';
-  return `<div class="lvrow ${isAfter ? 'is-after' : ''}" data-row="${s.id}">
+function leaveRowHTML(s, q, wd) {
+  const places = leavePlacesOf(s.id, q, wd);
+  const isAfter = places.includes('after');
+  const subs = leaveSubjectsOf(s.id, q, wd);
+  return `<div class="lvrow ${isAfter ? 'is-after' : ''} ${places.length > 1 ? 'multi' : ''}" data-row="${s.id}">
     <span class="lvno">${s.num}</span>
     <span class="lvname">${esc(s.name)}</span>
     <div class="lvseg">
-      ${LEAVE_DESTS.map(d => `<button class="lv ${d.cls} ${cur === d.id ? 'on' : ''}" data-lv="${s.id}" data-dest="${d.id}" aria-pressed="${cur === d.id}" title="${d.ko}">${esc(d.ko)}</button>`).join('')}
+      ${LEAVE_DESTS.map(d => {
+    const on = d.id === 'gate' ? places.length === 0 : places.includes(d.id);
+    return `<button class="lv ${d.cls} ${on ? 'on' : ''}" data-lv="${s.id}" data-dest="${d.id}" aria-pressed="${on}" title="${d.ko}${d.id === 'gate' ? ' — 누르면 고른 곳 모두 해제' : ' — 누르면 켜기/끄기 (여러 곳 고르기 가능)'}">${esc(d.ko)}</button>`;
+  }).join('')}
     </div>
     <div class="lvafter">${isAfter ? afterCellHTML(s.id, subs) : '<span class="afph">—</span>'}</div>
   </div>`;
@@ -113,16 +157,8 @@ function afterCellHTML(sid, subs) {
     + `<button class="afadd" data-afpick="${sid}" title="과목 더 고르기">＋</button>`;
 }
 
-function afterBadgesHTML(q) {
-  const list = afterSubjectCounts(q);
-  if (!list.length) return '<span class="afnone">방과후교실 학생이 없습니다</span>';
-  return list.map(([s, n]) => `<span class="afbadge ${s === '과목 미정' ? 'miss' : ''}">${esc(s)} <b>${n}</b></span>`).join('');
-}
-
-function refreshCounts(root, q) {
-  const nc = leaveCounts(q);
-  const cnt = root.querySelector('#lvCount');
-  if (cnt) cnt.textContent = `${nc.total}명 · 정문 ${nc.gate} · 돌봄 ${nc.care} · 늘봄 ${nc.neul} · 방과후 ${nc.after}`;
+function refreshCounts(root, q, wd) {
+  const nc = leaveCounts(q, wd);
   root.querySelectorAll('.lvsum').forEach(tile => {
     const cls = tile.classList[1];
     const d = LEAVE_DESTS.find(x => x.cls === cls);
@@ -132,22 +168,24 @@ function refreshCounts(root, q) {
   });
   const totalEl = root.querySelector('.lvtotal b');
   if (totalEl) totalEl.textContent = nc.total;
-  const badges = root.querySelector('#afterBadges');
-  if (badges) badges.innerHTML = afterBadgesHTML(q);
+  const multiEl = root.querySelector('#lvMulti');
+  if (multiEl) multiEl.textContent = nc.multi
+    ? `중복 참여 ${nc.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)`
+    : '중복 참여 학생은 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)';
 }
 
 /* ══════════════════════════════════════════════════════════════
-   🎒 방과후 과목 고르기 — 한 학생, 여러 과목
+   🎒 방과후 과목 고르기 — 한 학생, 여러 과목 (그 분기 · 그 요일)
    ══════════════════════════════════════════════════════════════ */
-function openAfterPicker(sid, q) {
+function openAfterPicker(sid, q, wd) {
   const st = students().find(x => x.id === sid);
   if (!st) return;
-  const cur = new Set(leaveSubjectsOf(sid, q));
+  const cur = new Set(leaveSubjectsOf(sid, q, wd));
   const chosen = () => [...cur];
 
   openModal({
     title: `🎒 ${st.name} — 방과후 과목`,
-    sub: `${q}분기 · 하루 2과목인 날은 2개까지 고르면 줄에 나란히 보입니다`,
+    sub: `${q}분기 · ${wd}요일 · 하루 2과목인 날은 2개까지 고르면 줄에 나란히 보입니다`,
     key: 'afterPick', size: '',
     body: `<div id="afPickBody"></div>
       <div class="afpick-note"><span class="pill amber" id="afPickCount"></span><span>고른 과목은 교실·수업시간·강사님과 함께 하교 줄에 나옵니다</span></div>`,
@@ -197,14 +235,14 @@ function openAfterPicker(sid, q) {
 
       el.querySelector('[data-a=cancel]').onclick = close;
       el.querySelector('[data-a=clear]').onclick = () => {
-        setLeaveSubjects(sid, [], q);
+        setLeaveSubjects(sid, [], q, wd);
         touch({ silent: true });
         close(); app.render();
         toast(`${st.name} 방과후 과목을 지웠습니다`, 'ok');
       };
       el.querySelector('[data-a=save]').onclick = () => {
         const arr = chosen();
-        setLeaveSubjects(sid, arr, q);
+        setLeaveSubjects(sid, arr, q, wd);
         touch({ silent: true });
         close(); app.render();
         toast(`${st.name} 방과후 — ${arr.length ? arr.join(' · ') : '과목 없음'}`, 'ok');
@@ -217,24 +255,25 @@ function openAfterPicker(sid, q) {
 /* ══════════════════════════════════════════════════════════════
    🏫 방과후학교 정보 — 과목별 교실 · 수업시간 · 강사님
    ══════════════════════════════════════════════════════════════ */
-export function openAfterPrograms(q) {
+export function openAfterPrograms(q, wd) {
   const quarter = q || app.leaveQ || quarterOf(todayISO());
+  const day = wd || app.leaveWd || wdKoOf(todayISO()) || '월';
   openModal({
     title: '🏫 방과후학교 정보',
     sub: '과목별 교실 · 수업시간 · 강사님을 적어 두면 하교 줄과 과목 고르기에 함께 나옵니다',
     key: 'afterProg', size: 'wide',
     body: `<div id="afProgBody"></div>
-      <div class="afpnote">이번 분기 방과후교실 학생 수를 과목 옆에 함께 보여 줍니다 · 고친 내용은 <b>저장</b>을 눌러야 반영됩니다</div>`,
+      <div class="afpnote">${quarter}분기 ${esc(day)}요일 방과후로 집계된 학생 수를 과목 옆에 함께 보여 줍니다 · 고친 내용은 <b>저장</b>을 눌러야 반영됩니다</div>`,
     footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push"><button class="btn soft" data-a="add">＋ 과목 추가</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
       const body = el.querySelector('#afProgBody');
       const draw = () => {
-        const counts = new Map(afterSubjectCounts(quarter));
+        const counts = new Map(afterSubjectCounts(quarter, day));
         const list = afterProgramList();
         body.innerHTML = `<div class="afptable">
           <div class="afphead"><span>과목</span><span>교실</span><span>수업시간</span><span>강사님</span></div>
           ${list.map(p => `<div class="afprow" data-pfrow="${esc(p.name)}">
-            <span class="nm"><b>${esc(p.name)}</b><span>${quarter}분기 ${counts.get(p.name) || 0}명</span></span>
+            <span class="nm"><b>${esc(p.name)}</b><span>${quarter}분기 ${esc(day)} ${counts.get(p.name) || 0}명</span></span>
             <input type="text" data-pf="room" value="${esc(p.room)}" placeholder="예: 본관 2층 어학실">
             <input type="text" data-pf="time" value="${esc(p.time)}" placeholder="예: 14:10~15:00">
             <input type="text" data-pf="teacher" value="${esc(p.teacher)}" placeholder="예: 김선생님">
@@ -263,19 +302,21 @@ export function openAfterPrograms(q) {
         const v = await promptDlg({ title: '방과후 과목 추가', label: '과목 이름', placeholder: '예: 창의보드게임' });
         if (!v) return;
         setAfterProgram(v, { room: '', time: '', teacher: '' });
-        openAfterPrograms(quarter);     // 같은 key라 앞 모달을 닫고 새로 그린다
+        openAfterPrograms(quarter, day);     // 같은 key라 앞 모달을 닫고 새로 그린다
       };
     }
   });
 }
 
 /* ══════════════════════════════════════════════════════════════
-   📄 하교 명단 파일 불러오기 (자동인식) — v1.4.2
-   · 방과후 · 돌봄 · 늘봄 명단(.csv · .txt)을 올리면
-     학생 이름(동명이인은 번호)과 정문 / 돌봄교실 / 늘봄교실 / 방과후교실,
-     방과후 과목을 읽어 지금 보는 분기 배정에 한꺼번에 넣는다.
-   · 파일은 기기 안에서만 읽고 어디에도 올리지 않는다.
-   · 엑셀(.xlsx)은 앱에 파서가 없어 CSV로 저장해 올리도록 안내한다.
+   📄 하교 명단 파일 불러오기 (자동인식) — v1.4.2 · v1.7.9
+   · .csv · .txt · .xlsx · .hwpx 를 기기 안에서만 읽는다 (외부 서버·AI 전송 0)
+     · .hwpx 는 병합 표(rowSpan·colSpan)를 2D 격자로 되살려 읽는다 (sheet-reader.js)
+     · 구버전 .hwp / .xls 는 솔직하게 .hwpx/.csv 로 저장해 올리라고 안내
+   · 파일에 요일 정보가 있으면(요일 열 · 요일별 열 월~금 · '월·수' 표기 · '수요일')
+     그 요일들에만 넣고, 없으면 지금 고른 요일(또는 확인 선택)에 넣는다.
+   · 누적 병합 — 같은 분기 · 같은 요일에 기존 배정을 지우지 않고 더한다.
+     돌봄 파일 따로 · 늘봄 파일 따로 · 방과후 파일 따로 올려도 쌓인다.
    ══════════════════════════════════════════════════════════════ */
 const DEST_WORDS = [
   { id: 'neul', re: /늘봄/ },
@@ -299,6 +340,27 @@ function afterProgramsStored() {
   return y.afterPrograms || {};
 }
 
+const WD_CH = '월화수목금';
+const clean = s => String(s == null ? '' : s).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** 글에서 요일 찾기 — '월·수' '월/수/금' '화,목' '수요일' · (loose) 칸 전체가 '월수금' 같은 요일 글자만 */
+function parseWeekdays(text, loose = false) {
+  const t = clean(text);
+  if (!t) return [];
+  const out = new Set();
+  const add = w => { if (WD_CH.includes(w)) out.add(w); };
+  const reG = new RegExp(`(?:^|[^가-힣A-Za-z0-9])([${WD_CH}](?:\\s*[·,/\\-]\\s*[${WD_CH}])+)(?=$|[^가-힣A-Za-z0-9])`, 'g');
+  let m;
+  while ((m = reG.exec(t))) m[1].split(/[·,/\-]/).forEach(x => add(x.trim()));
+  const reY = /([월화수목금])\s*요일/g;
+  while ((m = reY.exec(t))) add(m[1]);
+  if (loose) {
+    const s = t.replace(/\s+/g, '');
+    if (/^[월화수목금]{1,5}$/.test(s)) [...s].forEach(add);
+  }
+  return LEAVE_DAYS.filter(d => out.has(d));
+}
+
 /** 한 줄에서 우리 반 학생 찾기 — 이름이 여럿(동명이인)이면 번호로 가른다 */
 function studentInLine(line) {
   const list = students();
@@ -309,173 +371,279 @@ function studentInLine(line) {
   return byNum || hits[0];
 }
 
-function splitRow(line, delim) {
-  if (!delim) return line.split(/\s+/).filter(Boolean);
-  if (delim === 'space') return line.split(/\s{2,}/).map(x => x.trim()).filter(Boolean);
-  const out = [];
-  let cur = '', q = false;
+function splitCsvLine(line, delim) {
+  const out = []; let cur = ''; let inQ = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '"') {
-      if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q;
-    } else if (ch === delim && !q) { out.push(cur.trim()); cur = ''; }
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === delim) { out.push(cur.trim()); cur = ''; }
     else cur += ch;
   }
   out.push(cur.trim());
   return out.map(x => x.replace(/\s+/g, ' ').trim());
 }
-function delimOf(line) {
-  const t = (line.match(/\t/g) || []).length;
-  const c = (line.match(/,/g) || []).length;
-  const s = (line.match(/\s{2,}/g) || []).length;
-  if (t && t >= c && t >= s) return '\t';
-  if (c && c >= s) return ',';
-  if (s) return 'space';
-  return '';
-}
 
-/** 명단 글 → [{ studentId, num, name, dest, subjects, raw }] */
-function parseLeaveText(text) {
-  const raw = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const lines = raw.split('\n').map(l => l.replace(/\u00a0/g, ' ').trim())
-    .filter(l => l && !/^[-=,_\s]*$/.test(l));
-  const empty = { rows: [], header: false, lines: 0 };
-  if (!lines.length) return empty;
-
-  const d0 = delimOf(lines[0]);
-  const first = splitRow(lines[0], d0);
-  const idx = (re, not) => first.findIndex(h => re.test(h) && !(not && not.test(h)));
-  const iName = idx(/이름|성명|학생명|학생/, /반|학급|번호/);
-  const iNum = idx(/번호|^번$|no\.?$/i);
-  const iDest = idx(/하교|귀가|구분|대상|소속|방법/);
-  const iSubj = idx(/과목|부서|프로그램|수업|특기/);
-  const header = iName >= 0 && first.some(h => /이름|성명|학생/.test(h));
-
-  const rows = [];
-  const body = header ? lines.slice(1) : lines;
-  body.forEach(line => {
-    const d = delimOf(line) || d0;
-    const cells = splitRow(line, d);
-    const at = i => (i >= 0 ? String(cells[i] || '') : '');
-    const st = studentInLine(header ? `${at(iName)} ${line}` : line);
-    const destText = header ? [at(iDest), at(iSubj), line].join(' ') : line;
-    let dest = destOfText(destText);
-    const subjects = subjectOfText(header ? `${at(iSubj)} ${at(iDest)} ${line}` : line);
-    if (!dest && subjects.length) dest = 'after';          // 과목만 적혀 있으면 방과후로 본다
-    if (!dest && st && header) dest = 'gate';              // 하교 칸이 비었으면 기본값(정문)
-    const numTxt = header ? at(iNum) : (line.match(/^\D*?(\d{1,2})(?!\d)/) || [])[1];
-    rows.push({
-      studentId: st ? st.id : '',
-      num: st ? st.num : (Number(String(numTxt || '').replace(/\D/g, '')) || ''),
-      name: st ? st.name : (header ? at(iName) : (line.split(/[,	]|\s{2,}/)[0] || '').trim()),
-      dest: dest || '',
-      subjects: dest === 'after' || subjects.length ? subjects : [],
-      raw: line,
-    });
-  });
-  return { rows, header, lines: lines.length };
-}
-
-async function readTextFile(file) {
-  const buf = await file.arrayBuffer();
-  let text = new TextDecoder('utf-8').decode(buf);
+function decodeTextBuffer(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
+  let text = new TextDecoder('utf-8').decode(u8);
   const bad = (text.match(/\uFFFD/g) || []).length;
   if (bad > 1) {                       // 엑셀에서 저장한 CSV는 대개 CP949(euc-kr)
     try {
-      const alt = new TextDecoder('euc-kr').decode(buf);
+      const alt = new TextDecoder('euc-kr').decode(u8);
       if ((alt.match(/\uFFFD/g) || []).length < bad) text = alt;
     } catch (e) { /* 브라우저가 euc-kr 을 모르면 그대로 */ }
   }
   return text;
 }
 
-export function openLeaveImport(q) {
+function matrixFromText(text) {
+  const raw = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const lines = raw.split('\n').map(l => l.replace(/\u00a0/g, ' ').trimEnd())
+    .filter(l => l.trim() && !/^[-=,_\s]*$/.test(l));
+  if (!lines.length) return [];
+  const tab = (lines[0].match(/\t/g) || []).length;
+  const comma = (lines[0].match(/,/g) || []).length;
+  const delim = tab ? '\t' : (comma ? ',' : '');
+  if (delim) return lines.map(l => splitCsvLine(l, delim));
+  return lines.map(l => {
+    const parts = l.split(/\s{2,}/).map(x => x.trim()).filter(Boolean);
+    return parts.length > 1 ? parts : l.trim().split(/\s+/);
+  });
+}
+
+function fileDestOf(name, headerText) {
+  const t = String(name || '') + ' ' + String(headerText || '');
+  if (/늘봄/.test(t)) return 'neul';
+  if (/돌봄/.test(t)) return 'care';
+  if (/방과후|특기적성|부서|프로그램/.test(t)) return 'after';
+  return '';
+}
+function isMarkCell(v) {
+  const t = clean(v);
+  if (!t) return false;
+  if (/^[×xX\-–—.]$/.test(t)) return false;
+  if (/^(없음|미참여|미신청|N|n|no|NO|아니오|비대상)$/.test(t)) return false;
+  return true;
+}
+function wdOfHeaderCell(c) {
+  const t = clean(c).replace(/\s+/g, '');
+  if (/^[월화수목금]$/.test(t)) return t;
+  if (/^(월|화|수|목|금)요일$/.test(t)) return t[0];
+  return '';
+}
+function wdHeaderOnly(row) {
+  const cells = row.map(c => clean(c)).filter(Boolean);
+  if (cells.length === 1) {
+    const w = parseWeekdays(cells[0], true);
+    if (w.length === 1 && /요일|^[월화수목금]$/.test(cells[0])) return w[0];
+  }
+  return '';
+}
+
+/** 표들 → [{ studentId, num, name, days, dest, subjects, raw }] (누적 병합용 줄) */
+function parseLeaveMatrices(matrices, opts = {}) {
+  const defaultWd = LEAVE_DAYS.includes(opts.defaultWd) ? opts.defaultWd : '월';
+  const out = [];
+  const bad = [];
+  const seen = new Set();
+  let headerCount = 0;
+  let curFileDest = '';
+  let sectionWd = '';                 // '월요일' 같은 줄 아래 목록의 요일
+
+  (matrices || []).forEach(matrix => {
+    const grid = (matrix || []).map(r => (r || []).map(c => clean(c)));
+    if (!grid.length) return;
+
+    /* 머리글 찾기 */
+    let hr = -1; let col = null;
+    for (let i = 0; i < Math.min(grid.length, 12); i++) {
+      const row = grid[i];
+      const m = { dayCols: [] };
+      row.forEach((c, ci) => {
+        const t = c.replace(/\s+/g, '');
+        if (!t) return;
+        const w = wdOfHeaderCell(c);
+        if (w) { m.dayCols.push({ col: ci, wd: w }); return; }
+        if (/요일/.test(t) && m.wday == null) { m.wday = ci; return; }
+        if (/이름|성명|학생명|학생/.test(t) && !/반|학급|번호|학생수/.test(t) && m.name == null) { m.name = ci; return; }
+        if (/번호|연번|^번$|^no\.?$/i.test(t) && m.num == null) { m.num = ci; return; }
+        if (/하교|귀가|구분|대상|소속|방법|돌봄|늘봄|방과후|프로그램|부서/.test(t) && m.dest == null) { m.dest = ci; return; }
+        if (/과목|부서|프로그램|수업|특기|강좌/.test(t) && m.subj == null) { m.subj = ci; return; }
+      });
+      const hits = Object.keys(m).filter(k => k !== 'dayCols' && m[k] != null).length + (m.dayCols.length ? 1 : 0);
+      const isHeader = (m.name != null && hits >= 2) || (m.dayCols.length >= 2 && hits >= 2);
+      if (isHeader) { hr = i; col = m; break; }
+    }
+    if (hr >= 0) {
+      headerCount++;
+      const headerText = grid.slice(0, hr + 1).map(r => r.join(' ')).join(' ');
+      curFileDest = fileDestOf(opts.fileName, headerText) || curFileDest;
+    }
+    const bodyStart = hr >= 0 ? hr + 1 : 0;
+
+    for (let i = bodyStart; i < grid.length; i++) {
+      const row = grid[i];
+      const rowText = clean(row.join(' '));
+      if (!rowText) continue;
+      if (/^(※|▶|◀|\*)/.test(rowText)) continue;
+      // '월요일' 처럼 요일 이름만 있는 줄 → 아래 줄들의 기본 요일
+      const wOnly = wdHeaderOnly(row);
+      if (wOnly) { sectionWd = wOnly; continue; }
+      if (hr < 0) {
+        // 표 안 머리글이 없는 파일 — 요일만 적힌 줄을 여기서도 본다
+        const w2 = row.length <= 2 ? parseWeekdays(rowText, row.length === 1) : [];
+        if (w2.length === 1 && /요일/.test(rowText)) { sectionWd = w2[0]; continue; }
+      }
+
+      if (hr >= 0 && col.dayCols && col.dayCols.length >= 2) {
+        // 요일별 열 머리글이 되풀이되는 줄은 건너뛴다
+        const again = col.dayCols.filter(dc => wdOfHeaderCell(row[dc.col])).length;
+        if (again >= 2) continue;
+      }
+
+      const at = k => (col && col[k] != null ? clean(row[col[k]]) : '');
+      let st = null;
+      if (col && col.name != null) st = studentInLine(at('name') + ' ' + rowText);
+      if (!st) st = studentInLine(rowText);
+      if (!st) {
+        // 이름은 못 찾아도 한글 이름처럼 보이는 줄이면 '못 찾음'으로 보여 준다
+        const looksName = /[가-힣]{2,4}/.test(rowText) && !(/요일|구분|명단|번호|합계/.test(rowText) && !/[\d]/.test(rowText));
+        if (looksName && !(hr >= 0 && col.name != null && !at('name'))) bad.push({ raw: rowText });
+        continue;
+      }
+
+      // 요일 — 요일별 열 체크 / 요일 칸 / 줄 속 표기 / '월요일' 아래 구역 / 기본 요일
+      const days = new Set();
+      if (col && col.dayCols && col.dayCols.length) {
+        col.dayCols.forEach(dc => { if (isMarkCell(row[dc.col])) days.add(dc.wd); });
+      }
+      if (col && col.wday != null) parseWeekdays(row[col.wday], true).forEach(d => days.add(d));
+      parseWeekdays(rowText, false).forEach(d => days.add(d));
+      if (!days.size && sectionWd) days.add(sectionWd);
+      let dayList = LEAVE_DAYS.filter(d => days.has(d));
+      if (!dayList.length) dayList = [defaultWd];
+
+      const destCell = at('dest');
+      const subjCell = at('subj');
+      let dest = destOfText(destCell + ' ' + rowText) || '';
+      const subjects = subjectOfText(subjCell + ' ' + rowText);
+      if (!dest && subjects.length) dest = 'after';
+      if (!dest) dest = curFileDest;
+      if (!dest) continue;                    // 하교·과목 정보가 없는 줄 (명렬표 머리 등)은 건너뛴다
+      if (dest === 'gate') continue;          // 정문은 태그 없음(중복 배정을 지우지 않는다) → 더할 것이 없다
+
+      const numTxt = at('num') || (rowText.match(/^\D*?(\d{1,2})(?!\d)/) || [])[1] || '';
+      const cur = {
+        studentId: st.id, num: st.num || (Number(String(numTxt).replace(/\D/g, '')) || ''),
+        name: st.name, days: dayList, dest,
+        subjects: dest === 'after' ? subjects : [],
+        raw: rowText,
+      };
+      const key = [cur.studentId, cur.days.join('/'), cur.dest, cur.subjects.join(',')].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(cur);
+    }
+  });
+  return { rows: out, bad, headerCount };
+}
+
+export function openLeaveImport(q, wd) {
   const quarter = q || app.leaveQ || quarterOf(todayISO());
-  let parsed = { rows: [], header: false, lines: 0 };
+  const day0 = LEAVE_DAYS.includes(wd) ? wd : (LEAVE_DAYS.includes(app.leaveWd) ? app.leaveWd : (wdKoOf(todayISO()) || '월'));
+  let parsed = { rows: [], bad: [], headerCount: 0 };
+  let lastMatrices = [];
   let fileName = '';
 
   openModal({
     title: '📄 하교 명단 파일 불러오기 (자동인식)',
-    sub: `.csv · .txt 명단에서 이름과 정문 · 돌봄교실 · 늘봄교실 · 방과후교실, 방과후 과목을 읽어 ${quarter}분기 배정에 넣습니다`,
+    sub: `.csv · .txt · .xlsx · .hwpx 명단에서 이름과 요일, 돌봄교실 · 늘봄교실 · 방과후교실, 방과후 과목을 읽어 ${quarter}분기에 누적 병합합니다 (기존 배정은 지우지 않음)`,
     key: 'leaveImport', size: 'wide',
     body: `<div class="flowbox">
-        <div class="fb-step"><i>1</i><b>명단 파일</b><small>CSV · 텍스트</small></div>
+        <div class="fb-step"><i>1</i><b>명단 파일</b><small>CSV · TXT · XLSX · HWPX</small></div>
         <div class="fb-arrow">→</div>
-        <div class="fb-step"><i>2</i><b>이름·하교 확인</b><small>못 찾은 줄은 빼고</small></div>
+        <div class="fb-step"><i>2</i><b>이름·요일·하교 확인</b><small>못 찾은 줄은 빼고</small></div>
         <div class="fb-arrow">→</div>
-        <div class="fb-step"><i>3</i><b>${quarter}분기 배정에 넣기</b><small>한꺼번에 저장</small></div>
+        <div class="fb-step"><i>3</i><b>${quarter}분기 누적 병합</b><small>기존 배정 유지</small></div>
       </div>
       <div class="updrop" id="lvDrop">
         <div class="upic">📄</div>
-        <div><b>방과후 · 돌봄 · 늘봄 명단 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small">.csv · .txt — 파일은 기기 안에서만 읽습니다 (엑셀은 CSV로 저장해 올려 주세요)</div>
-        <input type="file" id="lvFile" accept=".csv,.txt,.xlsx,.xls,text/csv,text/plain" hidden>
+        <div><b>돌봄 · 늘봄 · 방과후 명단 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
+        <div class="small">.csv · .txt · .xlsx · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (구버전 .hwp · .xls 는 .hwpx · .csv 로 저장해 올려 주세요)</div>
+        <input type="file" id="lvFile" accept=".csv,.txt,.xlsx,.hwpx,.hwp,.xls,text/csv,text/plain" hidden>
       </div>
-      <div class="imp-prev" id="lvImpPrev"><div class="small">파일을 고르면 이름·하교·과목을 읽어 여기에 보여 줍니다.</div></div>
+      <div class="lvi-defrow">
+        <span class="lvi-deflb">요일 정보가 없는 줄은</span>
+        <select id="lvDefWd" class="lvi-wdsel" aria-label="요일 정보가 없는 줄을 넣을 요일">
+          ${LEAVE_DAYS.map(d => `<option value="${d}" ${d === day0 ? 'selected' : ''}>${d}요일</option>`).join('')}
+        </select>
+        <span class="small">에 넣습니다 · 파일에 요일(요일 열 · 월~금 체크 열 · '월·수' · '수요일')이 있으면 그 요일에만 넣어요</span>
+      </div>
+      <div class="imp-prev" id="lvImpPrev"><div class="small">파일을 고르면 이름·요일·하교·과목을 읽어 여기에 보여 줍니다.</div></div>
       <div class="imphint">
-        <b>읽는 말</b> · <code>이름, 하교</code> 또는 <code>번호, 이름, 과목</code>
-        <span class="small">— 하교 칸에는 정문 · 돌봄교실 · 늘봄교실 · 방과후교실 이라고 적혀 있으면 그대로 알아봅니다. 방과후는 과목(영어 · 주산암산 · 로봇과학 …)도 함께 읽습니다.</span>
+        <b>읽는 말</b> · <code>이름, 하교</code> · <code>번호, 이름, 요일, 과목</code> · 파일 이름(돌봄 · 늘봄 · 방과후)으로도 구분
+        <span class="small">— 돌봄 파일 따로, 늘봄 파일 따로, 방과후 파일 따로 올려도 같은 분기 · 같은 요일에 <b>기존 배정을 지우지 않고 더합니다</b>(누적 병합).</span>
       </div>`,
     footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push">
       <span class="small" id="lvImpMsg" style="margin-right:10px">파일을 골라 주세요</span>
-      <button class="btn primary" data-a="apply" disabled>이 분기 배정에 넣기 (0명)</button></div>`,
+      <button class="btn primary" data-a="apply" disabled>${quarter}분기에 누적 병합 (0건)</button></div>`,
     onMount: ({ el, close }) => {
       const drop = el.querySelector('#lvDrop');
       const fileIn = el.querySelector('#lvFile');
       const prev = el.querySelector('#lvImpPrev');
       const msg = el.querySelector('#lvImpMsg');
       const applyBtn = el.querySelector('[data-a=apply]');
+      const defSel = el.querySelector('#lvDefWd');
 
-      const matched = () => {
-        const map = new Map();
-        parsed.rows.forEach(r => {
-          if (!r.studentId) return;
-          const cur = map.get(r.studentId) || { studentId: r.studentId, num: r.num, name: r.name, dest: '', subjects: [] };
-          if (r.dest) cur.dest = r.dest;                    // 여러 줄이면 마지막 줄의 하교
-          r.subjects.forEach(s => { if (!cur.subjects.includes(s)) cur.subjects.push(s); });
-          map.set(r.studentId, cur);
-        });
-        return [...map.values()];
+      const drawWarn = html => {
+        prev.innerHTML = `<div class="lvi-warn">${html}</div>`;
+        applyBtn.disabled = true;
+        applyBtn.textContent = `${quarter}분기에 누적 병합 (0건)`;
       };
 
       const draw = () => {
-        const ok = matched();
-        const bad = parsed.rows.filter(r => !r.studentId);
-        const cnt = { gate: 0, care: 0, neul: 0, after: 0 };
-        ok.forEach(r => { cnt[r.dest || 'gate'] = (cnt[r.dest || 'gate'] || 0) + 1; });
+        const ok = parsed.rows;
+        const bad = parsed.bad;
+        const dayCnt = { 월: 0, 화: 0, 수: 0, 목: 0, 금: 0 };
+        const stSet = new Set();
+        ok.forEach(r => { stSet.add(r.studentId); r.days.forEach(d => { dayCnt[d]++; }); });
+        const assignments = ok.reduce((n, r) => n + r.days.length, 0);
         applyBtn.disabled = !ok.length;
-        applyBtn.textContent = `이 분기 배정에 넣기 (${ok.length}명)`;
-        msg.textContent = !parsed.rows.length
-          ? '파일을 골라 주세요'
-          : `${fileName} · ${parsed.lines}줄 읽음 · 이름 맞음 ${parsed.rows.length - bad.length}줄`;
-        if (!parsed.rows.length) {
-          prev.innerHTML = '<div class="small">파일을 고르면 이름·하교·과목을 읽어 여기에 보여 줍니다.</div>';
+        applyBtn.textContent = `${quarter}분기에 누적 병합 (${assignments}건)`;
+        msg.textContent = fileName
+          ? `${fileName} · 학생 ${stSet.size}명 일치${bad.length ? ` · 이름 못 찾음 ${bad.length}줄` : ''}`
+          : '파일을 골라 주세요';
+        if (!fileName) {
+          prev.innerHTML = '<div class="small">파일을 고르면 이름·요일·하교·과목을 읽어 여기에 보여 줍니다.</div>';
           return;
         }
         prev.innerHTML = `
           <div class="lvi-sum">
-            <span class="lvi-s">학생 <b>${ok.length}</b>명</span>
-            <span class="lvi-s gate">정문 <b>${cnt.gate || 0}</b></span>
-            <span class="lvi-s care">돌봄 <b>${cnt.care || 0}</b></span>
-            <span class="lvi-s neul">늘봄 <b>${cnt.neul || 0}</b></span>
-            <span class="lvi-s after">방과후 <b>${cnt.after || 0}</b></span>
+            <span class="lvi-s">학생 <b>${stSet.size}</b>명</span>
+            ${LEAVE_DAYS.map(d => `<span class="lvi-s ${dayCnt[d] ? '' : 'dim'}">${d} <b>${dayCnt[d]}</b></span>`).join('')}
             ${bad.length ? `<span class="lvi-s miss">이름 못 찾음 <b>${bad.length}</b>줄</span>` : ''}
-            <span class="push small">${parsed.header ? '머리글 줄을 찾아 열을 맞췄습니다' : '머리글 없이 줄마다 이름으로 찾았습니다'}</span>
+            <span class="push small">누적 병합 — 기존 배정을 지우지 않고 더합니다${parsed.headerCount ? ' · 머리글에서 열을 찾았습니다' : ' · 이름으로 줄을 찾았습니다'}</span>
           </div>
-          <div class="imtable lvi-table">
+          <div class="imtable lvi-table lvi4">
             <div class="imt-scroll">
-              <div class="lvi-hd"><span>번호</span><span>이름</span><span>하교</span><span>방과후 과목</span></div>
-              ${ok.map(r => `<div class="lvi-row ${r.dest ? '' : 'nodest'}">
+              <div class="lvi-hd"><span>번호</span><span>이름</span><span>요일</span><span>하교 (더할 곳)</span><span>방과후 과목</span></div>
+              ${ok.map(r => `<div class="lvi-row">
                 <span class="d">${esc(String(r.num || ''))}</span>
                 <span class="nm">${esc(r.name)}</span>
-                <span class="ds ${esc(r.dest || 'gate')}">${esc(r.dest ? destKo(r.dest) : '정문 (하교 칸 없음)')}</span>
+                <span class="wds">${r.days.map(d => `<i>${d}</i>`).join('')}</span>
+                <span class="ds ${esc(r.dest)}">+ ${esc(destKo(r.dest))}</span>
                 <span class="sub">${r.subjects.length ? r.subjects.map(s => `<i>${esc(s)}</i>`).join('') : '<em>—</em>'}</span>
               </div>`).join('')}
               ${bad.map(r => `<div class="lvi-row bad">
-                <span class="d">${esc(String(r.num || ''))}</span>
-                <span class="nm">${esc(r.name || '(이름 없음)')}</span>
+                <span class="d">—</span>
+                <span class="nm">(이름 못 찾음)</span>
+                <span class="wds"></span>
                 <span class="ds">이름 못 찾음 — 빼고 넣습니다</span>
-                <span class="sub"><em>${esc((r.raw || '').slice(0, 34))}</em></span>
+                <span class="sub"><em>${esc((r.raw || '').slice(0, 40))}</em></span>
               </div>`).join('')}
             </div>
           </div>`;
@@ -483,24 +651,45 @@ export function openLeaveImport(q) {
 
       const load = async f => {
         if (!f) return;
-        fileName = f.name;
-        if (/\.(xlsx|xls)$/i.test(f.name)) {
-          parsed = { rows: [], header: false, lines: 0 };
-          prev.innerHTML = `<div class="lvi-warn">📊 <b>엑셀 파일은 앱에서 바로 읽지 못합니다.</b>
-            <div class="small">엑셀에서 <b>파일 → 다른 이름으로 저장 → CSV(쉼표로 분리)</b> 로 저장한 뒤 그 파일을 올려 주세요. 명렬표·방과후 명단이 그대로 들어옵니다.</div></div>`;
-          msg.textContent = 'CSV로 저장해 올려 주세요';
-          applyBtn.disabled = true;
-          applyBtn.textContent = '이 분기 배정에 넣기 (0명)';
-          return;
-        }
+        fileName = f.name || '';
+        parsed = { rows: [], bad: [], headerCount: 0 };
+        lastMatrices = [];
+        const ext = (fileName.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
         try {
-          const text = await readTextFile(f);
-          parsed = parseLeaveText(text);
+          if (ext === 'hwp') {
+            drawWarn(`구버전 <b>.hwp</b> 파일은 앱에서 바로 읽지 못합니다. 한글에서 <b>.hwpx 또는 .csv</b>로 저장해 올려 주세요.`);
+            return;
+          }
+          if (ext === 'xls') {
+            drawWarn(`구버전 <b>.xls</b> 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 <b>.xlsx 또는 .csv</b>로 저장해 올려 주세요.`);
+            return;
+          }
+          if (ext === 'csv' || ext === 'txt') {
+            const text = decodeTextBuffer(await f.arrayBuffer());
+            lastMatrices = [matrixFromText(text)];
+          } else if (ext === 'xlsx') {
+            const res = await readXlsx(await f.arrayBuffer());
+            lastMatrices = (res.sheets || []).map(sh => sh.rows);
+          } else if (ext === 'hwpx') {
+            const res = await readHwpx(await f.arrayBuffer());
+            if (res.tables && res.tables.length) lastMatrices = res.tables;
+            else lastMatrices = [(res.paragraphs || []).map(l => l.split(/\t|\s{2,}/).map(x => x.trim()).filter(Boolean)).filter(r => r.length)];
+          } else {
+            drawWarn('지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx 파일을 올려 주세요.');
+            return;
+          }
+          parsed = parseLeaveMatrices(lastMatrices, { fileName, defaultWd: defSel.value });
           draw();
         } catch (e) {
-          parsed = { rows: [], header: false, lines: 0 };
-          prev.innerHTML = `<div class="lvi-warn">파일을 읽지 못했습니다 — ${esc(e.message || e)}</div>`;
+          parsed = { rows: [], bad: [], headerCount: 0 };
+          drawWarn(`파일을 읽지 못했습니다 — ${esc((e && e.message) || e)}`);
         }
+      };
+
+      defSel.onchange = () => {
+        if (!fileName || !lastMatrices.length) return;
+        parsed = parseLeaveMatrices(lastMatrices, { fileName, defaultWd: defSel.value });
+        draw();
       };
 
       drop.onclick = () => fileIn.click();
@@ -516,20 +705,28 @@ export function openLeaveImport(q) {
 
       el.querySelector('[data-a=cancel]').onclick = close;
       applyBtn.onclick = () => {
-        const ok = matched();
+        const ok = parsed.rows;
         if (!ok.length) return;
-        let subs = 0;
+        let added = 0, addedSub = 0, assignments = 0;
+        const stuSet = new Set();
         ok.forEach(r => {
-          setLeave(r.studentId, r.dest || 'gate', quarter);
-          if ((r.dest || 'gate') === 'after' && r.subjects.length) {
-            setLeaveSubjects(r.studentId, r.subjects, quarter);
-            subs += r.subjects.length;
-          }
+          r.days.forEach(day => {
+            assignments++;
+            stuSet.add(r.studentId);
+            const before = leavePlacesOf(r.studentId, quarter, day).join(',');
+            const after = addLeavePlaces(r.studentId, [r.dest], quarter, day);
+            if (after.join(',') !== before) added++;
+            if (r.dest === 'after' && r.subjects.length) {
+              const beforeS = leaveSubjectsOf(r.studentId, quarter, day).join(',');
+              const afterS = addLeaveSubjects(r.studentId, r.subjects, quarter, day);
+              if (afterS.join(',') !== beforeS) addedSub += afterS.length - (beforeS ? beforeS.split(',').length : 0);
+            }
+          });
         });
         touch();
         close();
         app.render();
-        toast(`${quarter}분기 하교 배정에 ${ok.length}명을 넣었습니다${subs ? ` · 방과후 과목 ${subs}건` : ''}`, 'ok');
+        toast(`${quarter}분기 하교 배정에 누적 병합 — 학생 ${stuSet.size}명 · 요일 ${assignments}건 (새로 더함 ${added}건${addedSub ? ` · 방과후 과목 ${addedSub}건` : ''})`, 'ok');
       };
       draw();
     }

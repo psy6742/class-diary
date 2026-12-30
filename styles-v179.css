@@ -1,0 +1,164 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v179.css — v1.7.9 (데스크탑·아이패드)
+   1) 우상단 ☁️ 구글 드라이브 버튼 + [ ⬆️ 올리기 ] [ ⬇️ 불러오기 ] 2버튼 팝업
+   2) ⭐ 즐겨찾기 세부 탭 — 밖(미분류) · ＋ 탭 · ✏️ 이름 수정 · ◀ ▶ 순서 · ✕ 삭제
+   3) 평가 — ✏️ 수정 버튼 · 평가 방식(3단계 상·중·하 / 4단계 / 점수형 / 기록형) · 단계별 기준 문장
+      · 평가계획 미리보기 '단계' 열
+   4) 하교 — 요일 선택 · 중복 참여(돌봄+방과후) · 이전 분기 불러오기 · 파일 누적 병합 미리보기
+   5) 🎉 생일 — 수업 탭 날짜 띠 배지 · 월간 보기 달력 칸
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. ☁️ 구글 드라이브 2버튼 팝업 ───────── */
+body.v14 .cloud2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+body.v14 .cloud2 .cbtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 84px; padding: 12px 8px; border-radius: 13px; cursor: pointer;
+  border: 1px solid var(--t-ln2); background: var(--t-sf1); font-family: inherit; color: var(--t-tx0);
+  transition: background .12s, border-color .12s, transform .08s;
+}
+body.v14 .cloud2 .cbtn:hover { background: var(--t-sf2); border-color: var(--mint-line); }
+body.v14 .cloud2 .cbtn:active { transform: scale(.98); }
+body.v14 .cloud2 .cbtn:disabled { opacity: .55; cursor: default; }
+body.v14 .cloud2 .cbtn.up { background: var(--mint-soft); border-color: var(--mint-line); }
+body.v14 .cloud2 .cbtn.up b { color: var(--t-mint-tx); }
+body.v14 .cloud2 .cbtn b { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+body.v14 .cloud2 .cbtn small { font-size: 10.5px; font-weight: 600; color: var(--t-tx3); line-height: 1.45; text-align: center; }
+
+/* ───────── 2. ⭐ 즐겨찾기 세부 탭 ───────── */
+body.v14 .bm-tabs {
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  flex: 0 0 auto; padding: 1px 0 2px;
+}
+body.v14 .bm-tabs::-webkit-scrollbar { display: none; }
+body.v14 .bm-tabwrap { display: inline-flex; align-items: center; flex: 0 0 auto; }
+body.v14 .bm-tab {
+  flex: 0 0 auto; height: 32px; padding: 0 12px; border-radius: 9px;
+  border: 1px solid var(--t-ln2); background: var(--t-sf0); color: var(--t-tx2);
+  font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.02em;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer;
+}
+body.v14 .bm-tab b { font-size: 10.5px; font-weight: 800; color: var(--t-tx4); background: var(--t-sf3); border-radius: 5px; padding: 0 5px; line-height: 16px; }
+body.v14 .bm-tab:hover { background: var(--t-sf1); border-color: var(--t-ln3); }
+body.v14 .bm-tab.on { background: var(--navy); border-color: var(--navy); color: var(--t-on-accent); }
+body.v14 .bm-tab.on b { background: rgba(255, 255, 255, .18); color: var(--t-blue-tx3); }
+body.v14 .bm-tabwrap.on .bm-tab { border-radius: 9px 0 0 9px; }
+body.v14 .bm-tab-tool {
+  flex: 0 0 auto; width: 27px; height: 32px; padding: 0; border: 1px solid var(--navy); border-left: 0;
+  background: var(--navy); color: var(--t-on-accent); font-family: inherit; font-size: 11px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+body.v14 .bm-tab-tool.del { border-radius: 0 9px 9px 0; border-left: 1px solid rgba(255, 255, 255, .28); }
+body.v14 .bm-tab-tool:hover { filter: brightness(1.18); }
+body.v14 .bm-tab-tool:disabled { opacity: .35; cursor: default; filter: none; }
+body.v14 .bm-tab.add { border-style: dashed; color: var(--t-mint-tx); background: var(--t-sf1); border-color: var(--mint-line); }
+body.v14 .bm-tab.add:hover { background: var(--mint-soft); }
+
+/* ───────── 3. 평가 — 수정 버튼 · 단계별 기준 문장 · 점수형 · 미리보기 단계 열 ───────── */
+body.v14 .evcrit {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; margin-top: 5px;
+  padding: 5px 8px; border-radius: 9px; border: 1px solid var(--t-ln2); background: var(--t-sf1);
+  max-height: 76px; overflow: auto;
+}
+body.v14 .evcrit .ecrow { display: flex; align-items: flex-start; gap: 6px; }
+body.v14 .ecmark {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  min-width: 26px; height: 20px; padding: 0 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; color: var(--t-tx0);
+  background: var(--t-sf4); border: 1px solid var(--t-ln2);
+}
+body.v14 .ecmark.very { background: var(--t-sf6); color: var(--t-on-accent); border-color: var(--t-ln3); }
+body.v14 .ecmark.well { background: var(--t-sf5); color: var(--t-tx1); border-color: var(--t-ln3); }
+body.v14 .ecmark.normal { background: var(--t-amber-soft); border-color: var(--t-amber-line); color: var(--t-tx1); }
+body.v14 .ecmark.effort { background: var(--coral-soft, var(--t-coral-soft)); border-color: var(--t-coral-line); color: var(--t-coral-tx); }
+body.v14 .ecmark em { font-style: normal; font-size: 9px; font-weight: 700; opacity: .8; }
+body.v14 .evcrit .ectext { font-size: 10.5px; font-weight: 600; line-height: 1.5; color: var(--t-tx2); }
+
+body.v14 .evalform .frow, body.v14 .evform .frow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+body.v14 .evform .field { margin-top: 7px; }
+body.v14 .evform .hint { margin-top: 3px; }
+body.v14 .critedit { margin-top: 8px; padding: 7px 9px 8px; border-radius: 11px; border: 1px solid var(--t-ln2); background: var(--t-sf1); }
+body.v14 .critedit .ce-hd { font-size: 12px; font-weight: 800; color: var(--t-tx1); margin-bottom: 5px; }
+body.v14 .critedit .ce-hd .small { font-weight: 600; color: var(--t-tx4); }
+body.v14 .critedit .ce-row { display: flex; align-items: flex-start; gap: 7px; margin-top: 5px; }
+body.v14 .critedit .ce-row .ecmark { min-width: 54px; height: 24px; }
+body.v14 .critedit .ce-row textarea {
+  flex: 1 1 auto; min-width: 0; min-height: 40px; resize: vertical; padding: 5px 7px;
+  border-radius: 8px; border: 1px solid var(--t-ln3); background: var(--t-sf0);
+  font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--t-tx0);
+}
+body.v14 .critedit .ce-row textarea:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+body.v14 .evrow.sco .lvseg { min-width: 0; }
+body.v14 .evrow.sco .scin { justify-self: end; }
+
+/* 평가계획 미리보기 — '단계' 열 추가 */
+body.v14 .imtable.evplan .imt-hd,
+body.v14 .imtable.evplan .imt-row { grid-template-columns: 26px 62px 42px 60px minmax(0, 1fr) 60px 84px 46px; gap: 5px; padding: 0 10px; }
+body.v14 .imt-row .lvtag {
+  font-size: 9.5px; font-weight: 800; color: var(--t-tx4); text-align: center; white-space: nowrap;
+  border-radius: 5px; line-height: 17px; border: 1px solid transparent;
+}
+body.v14 .imt-row .lvtag.s3 { color: var(--t-mint-tx); background: var(--mint-soft); border-color: var(--mint-line); }
+body.v14 .imt-row .lvtag.s4 { color: var(--t-blue-tx); background: var(--blue-soft); border-color: var(--t-blue-line); }
+
+/* ───────── 4. 하교 — 요일 선택 · 중복 참여 · 파일 누적 병합 ───────── */
+body.v14 .leave-sub { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; flex-wrap: nowrap; overflow: hidden; }
+body.v14 .leave-sub .sub { font-size: 11.5px; font-weight: 600; color: var(--t-tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .leave-sub .sub b { color: var(--t-mint-tx); font-weight: 800; }
+body.v14 .wdseg { flex: 0 0 auto; padding: 2px; border-radius: 9px; gap: 2px; }
+body.v14 .wdseg button {
+  width: 38px; height: 27px; border-radius: 7px; border: 0; background: none;
+  font-family: inherit; font-size: 13px; font-weight: 800; color: var(--t-tx3); cursor: pointer;
+}
+body.v14 .wdseg button:hover { background: var(--t-sf1); }
+body.v14 .wdseg button.on { background: var(--navy); color: var(--t-on-accent); box-shadow: 0 1px 3px -1px rgba(var(--t-shadow-rgb), .4); }
+body.v14 .lvmulti { flex: 0 0 auto; font-size: 10.5px; font-weight: 600; color: var(--t-tx4); padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .lvrow.multi { border-color: var(--mint-line); box-shadow: inset 3px 0 0 var(--mint-fill); }
+
+body.v14 .lvi-defrow { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin: 7px 1px 0; overflow: hidden; }
+body.v14 .lvi-defrow .lvi-deflb { font-size: 12px; font-weight: 800; color: var(--t-tx2); white-space: nowrap; }
+body.v14 .lvi-defrow .lvi-wdsel {
+  height: 28px; padding: 0 7px; border-radius: 8px; border: 1px solid var(--mint-line); background: var(--mint-soft);
+  font-family: inherit; font-size: 12px; font-weight: 800; color: var(--t-mint-tx);
+}
+body.v14 .lvi-defrow .small { font-size: 11px; color: var(--t-tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .imtable.lvi4 .lvi-hd,
+body.v14 .imtable.lvi4 .lvi-row { display: grid; grid-template-columns: 34px 76px 92px 140px minmax(0, 1fr); align-items: center; gap: 6px; padding: 0 10px; }
+body.v14 .lvi4 .lvi-row { min-height: 30px; }
+body.v14 .lvi4 .lvi-row .wds { display: inline-flex; gap: 3px; }
+body.v14 .lvi4 .lvi-row .wds i {
+  font-style: normal; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 20px; padding: 0 4px; border-radius: 6px;
+  background: var(--t-sf3); border: 1px solid var(--t-ln2); font-size: 10.5px; font-weight: 800; color: var(--t-tx1);
+}
+body.v14 .lvi4 .lvi-row .ds.care { color: var(--t-mint-tx); }
+body.v14 .lvi4 .lvi-row .ds.neul { color: var(--t-blue-tx); }
+body.v14 .lvi4 .lvi-row .ds.after { color: var(--t-amber-tx); }
+body.v14 .lvi-s.dim { opacity: .42; }
+
+/* ───────── 5. 🎉 생일 배지 ───────── */
+body.v14 .bday-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 11px;
+  border-radius: 999px; background: var(--t-coral-soft); border: 1px solid var(--t-coral-line);
+  font-size: 12.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--t-coral-tx); white-space: nowrap;
+  animation: bdpop .25s ease-out;
+}
+@keyframes bdpop { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+body.v14 .mday .mbd {
+  display: block; margin-top: 1px; padding: 0 4px; border-radius: 5px;
+  background: var(--t-coral-soft); border: 1px solid var(--t-coral-line);
+  font-size: 9px; font-weight: 800; letter-spacing: -0.03em; color: var(--t-coral-tx);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 14px;
+}
+body.v14 .daymemo-hd .bdaypill { background: var(--t-coral-soft); border-color: var(--t-coral-line); color: var(--t-coral-tx); }
+
+@media (max-width: 1099px) {
+  body.v14 .leave-sub .sub { font-size: 10.5px; }
+  body.v14 .wdseg button { width: 33px; height: 25px; font-size: 12px; }
+  body.v14 .lvmulti { font-size: 9.5px; }
+  body.v14 .bday-badge { font-size: 11.5px; height: 26px; padding: 0 9px; }
+  body.v14 .imtable.evplan .imt-hd,
+  body.v14 .imtable.evplan .imt-row { grid-template-columns: 24px 54px 38px 56px minmax(0, 1fr) 52px 72px 40px; gap: 4px; padding: 0 8px; }
+  body.v14 .imtable.lvi4 .lvi-hd,
+  body.v14 .imtable.lvi4 .lvi-row { grid-template-columns: 28px 66px 82px 120px minmax(0, 1fr); gap: 5px; padding: 0 8px; }
+}

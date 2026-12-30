@@ -6,7 +6,7 @@
      인터넷·앱·서버 없이 브라우저에서 그대로 열린다.
    · 손글씨 필기는 좌표(0~1)로 들어 있어 보존 파일에서도 그려진다.
    ══════════════════════════════════════════════════════════════ */
-import { S, Y, students, evalLevelsOf } from './store.js';
+import { S, Y, students, evalLevelsOf, evalLevelsFor } from './store.js';
 import { APP_VERSION } from './runtime.js';
 import { esc, todayISO, WEEKDAYS } from './util.js';
 
@@ -64,9 +64,9 @@ export function yearbookData() {
     checkTabs: (y.checkTabs || []).map(t => ({ id: t.id, name: t.name })),
     checklists: (y.checklists || []).map(c => ({ id: c.id, tabId: c.tabId, title: c.title, due: c.due || '', mode: c.mode || 'cycle', cells: c.cells || {} })),
     levels,
-    evals: (y.evals || []).map(e => ({ id: e.id, term: e.term || '2', type: e.type || '단원', subject: e.subject || '', date: e.date || '', title: e.title || '', mode: e.mode === 'record' ? 'record' : 'level', total: e.total || 100, students: e.students || {} })),
+    evals: (y.evals || []).map(e => ({ id: e.id, term: e.term || '2', type: e.type || '단원', subject: e.subject || '', date: e.date || '', title: e.title || '', mode: e.mode === 'record' ? 'record' : 'level', scale: e.scale || '', total: e.total || 100, levels: evalLevelsFor(e), criteria: e.criteria || null, students: e.students || {} })),
     counsel: (y.counsel || []).map(c => ({ id: c.id, studentId: c.studentId, date: c.date || '', kind: c.kind || '', summary: c.summary || '', body: c.body || '', next: c.next || '' })),
-    leave: { leave: y.leave || {}, subjects: y.leaveSubjects || {}, oldSubject: y.leaveSubject || {}, programs: y.afterPrograms || {} },
+    leave: { leave: y.leave || {}, subjects: y.leaveSubjects || {}, oldSubject: y.leaveSubject || {}, programs: y.afterPrograms || {}, days: y.leaveDays || {}, subjDays: y.leaveSubjectDays || {} },
     infos: (y.infos || []).map(i => ({ label: i.label || '', value: i.value || '', note: i.note || '' })),
   };
 }
@@ -329,22 +329,37 @@ export function buildYearbookHTML() {
     var list = D.evals.slice().sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); });
     list.forEach(function(e){
       var rec = e.mode === 'record';
+      var sco = e.scale === 'score';
+      var lvls = (e.levels && e.levels.length) ? e.levels : [];
+      var lvMap = {}; lvls.forEach(function(l){ lvMap[l.id] = l; });
+      var modeLabel = rec ? ' <span class="pill b">기록형</span>' : sco ? ' <span class="pill g">점수형</span>' : (e.scale === '3' ? ' <span class="pill g">3단계 상·중·하</span>' : ' <span class="pill g">'+lvls.length+'단계</span>');
       h += '<div class="card"><h3>'+esc(e.title)+' <span class="pill">'+esc(e.subject)+' · '+esc(e.type==='수행'?'수행평가':'단원평가')+' · '+esc(md(e.date))+' · '+(e.term)+'학기</span>'
-        + (rec?' <span class="pill b">기록형</span>':' <span class="pill g">단계형</span>')+'</h3>';
+        + modeLabel+'</h3>';
       if (rec) {
         var got = D.students.filter(function(s){ var v=e.students[s.id]||{}; return String(v.record||'').trim()!==''; });
         h += '<div class="small" style="margin-bottom:6px">기록 '+got.length+'/'+D.students.length+'명</div>'
           + '<div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th>기록</th></tr></thead><tbody>'
           + D.students.slice().sort(function(a,b){return a.num-b.num;}).map(function(s){ var v=e.students[s.id]||{}; return '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td style="white-space:pre-wrap">'+esc(v.record||'')+'</td></tr>'; }).join('')
           + '</tbody></table></div>';
+      } else if (sco) {
+        var sumS=0, nS=0;
+        D.students.forEach(function(s){ var v=e.students[s.id]||{}; if(v.score!=null&&v.score!==''){ sumS+=Number(v.score); nS++; } });
+        h += '<div class="chips" style="margin-bottom:6px">'+(nS?'<span class="pill">평균 '+Math.round(sumS/nS*10)/10+' / '+e.total+'</span>':'<span class="pill">점수 없음</span>')+'</div>'
+          + '<div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th class="c">점수</th></tr></thead><tbody>'
+          + D.students.slice().sort(function(a,b){return a.num-b.num;}).map(function(s){ var v=e.students[s.id]||{}; return '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td class="c">'+esc(v.score==null?'':v.score)+'</td></tr>'; }).join('')
+          + '</tbody></table></div>';
       } else {
-        var cnt = {}; D.levels.forEach(function(l){ cnt[l.id]=0; });
+        var cnt = {}; lvls.forEach(function(l){ cnt[l.id]=0; });
         var sum=0, n=0;
         D.students.forEach(function(s){ var v=e.students[s.id]||{}; if(v.level&&cnt[v.level]!=null) cnt[v.level]++; if(v.score!=null&&v.score!==''){ sum+=Number(v.score); n++; } });
-        h += '<div class="chips" style="margin-bottom:6px">'+D.levels.map(function(l){ return '<i class="evb '+l.id+'">'+esc(l.mark)+' '+cnt[l.id]+'</i>'; }).join('')
-          + (n?'<span class="pill">평균 '+Math.round(sum/n*10)/10+' / '+e.total+'</span>':'')+'</div>'
-          + '<div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th class="c">단계</th><th class="c">점수</th></tr></thead><tbody>'
-          + D.students.slice().sort(function(a,b){return a.num-b.num;}).map(function(s){ var v=e.students[s.id]||{}; return '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td class="c">'+(v.level?'<span class="evb '+v.level+'">'+esc(lvMark(v.level))+'</span>':'')+'</td><td class="c">'+esc(v.score==null?'':v.score)+'</td></tr>'; }).join('')
+        h += '<div class="chips" style="margin-bottom:6px">'+lvls.map(function(l){ return '<i class="evb '+l.id+'">'+esc(l.mark)+' '+cnt[l.id]+'</i>'; }).join('')
+          + (n?'<span class="pill">평균 '+Math.round(sum/n*10)/10+' / '+e.total+'</span>':'')+'</div>';
+        if (e.criteria) {
+          var cr = Object.keys(e.criteria).map(function(k){ return '<div class="small"><b>'+esc(k)+'</b> '+esc(e.criteria[k])+'</div>'; }).join('');
+          if (cr) h += '<div style="margin-bottom:6px">'+cr+'</div>';
+        }
+        h += '<div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th class="c">단계</th><th class="c">점수</th></tr></thead><tbody>'
+          + D.students.slice().sort(function(a,b){return a.num-b.num;}).map(function(s){ var v=e.students[s.id]||{}; return '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td class="c">'+(v.level&&lvMap[v.level]?'<span class="evb '+v.level+'">'+esc(lvMap[v.level].mark)+'</span>':'')+'</td><td class="c">'+esc(v.score==null?'':v.score)+'</td></tr>'; }).join('')
           + '</tbody></table></div>';
       }
       h += '</div>';
@@ -389,8 +404,28 @@ export function buildYearbookHTML() {
   function renderLeave(){
     var h = '<h2><span class="n">9</span>하교 · 방과후</h2>';
     var Q = [1,2,3,4], QN = {1:'1분기 (3–5월)',2:'2분기 (6–8월)',3:'3분기 (9–11월)',4:'4분기 (12–2월)'};
+    var WD = ['월','화','수','목','금'];
+    var TAG = {care:'돌봄교실',neul:'늘봄교실',after:'방과후교실',gate:'정문'};
     var any = false;
     Q.forEach(function(q){
+      var dd = (D.leave.days||{})[String(q)] || null;       // v1.7.9 — 요일별
+      var sd = (D.leave.subjDays||{})[String(q)] || null;
+      if (dd) {
+        WD.forEach(function(w){
+          var map = dd[w] || {};
+          var subj = (sd && sd[w]) || {};
+          var rows = D.students.filter(function(s){ return (map[s.id]||[]).length || (subj[s.id]||[]).length; });
+          if (!rows.length) return;
+          any = true;
+          h += '<div class="card"><h3>'+QN[q]+' · '+w+'요일</h3><div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th>하교</th><th>방과후 과목</th></tr></thead><tbody>';
+          rows.sort(function(a,b){return a.num-b.num;}).forEach(function(s){
+            var lab = (map[s.id]||[]).length ? (map[s.id]||[]).map(function(p){ return TAG[p]||p; }).join(' + ') : '정문';
+            h += '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td>'+esc(lab)+'</td><td>'+esc((subj[s.id]||[]).join(', '))+'</td></tr>';
+          });
+          h += '</tbody></table></div></div>';
+        });
+        return;
+      }
       var map = (D.leave.leave||{})[String(q)] || {};
       var subj = (D.leave.subjects||{})[String(q)] || {};
       var old = (D.leave.oldSubject||{})[String(q)] || {};
@@ -400,7 +435,7 @@ export function buildYearbookHTML() {
       h += '<div class="card"><h3>'+QN[q]+'</h3><div class="tblwrap"><table><thead><tr><th class="c">번호</th><th>이름</th><th>하교</th><th>방과후 과목</th></tr></thead><tbody>';
       rows.sort(function(a,b){return a.num-b.num;}).forEach(function(s){
         var dest = map[s.id] || 'gate';
-        var dko = {gate:'정문',care:'돌봄교실',neul:'늘봄교실',after:'방과후교실'}[dest] || dest;
+        var dko = TAG[dest] || dest;
         var subs = (subj[s.id]||[]).concat(old[s.id]?[old[s.id]]:[]);
         h += '<tr><td class="c">'+s.num+'</td><td>'+esc(s.name)+'</td><td>'+esc(dko)+'</td><td>'+esc(subs.join(', '))+'</td></tr>';
       });

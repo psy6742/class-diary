@@ -7,7 +7,7 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow, ALLERGENS,
-  leaveOf, quarterOf, LEAVE_DESTS, normalizeStudent
+  leaveOf, leavePlacesOf, leaveCountDest, wdKoOf, quarterOf, LEAVE_DESTS, normalizeStudent
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
@@ -151,7 +151,11 @@ function profileCard(id) {
   if (!s) return `<section class="card"><div class="card-bd"><div class="empty">학생을 선택하면 상세가 보입니다</div></div></section>`;
   const counsel = (Y().counsel || []).filter(c => c.studentId === s.id).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const q = quarterOf(todayISO());
-  const dest = LEAVE_DESTS.find(d => d.id === leaveOf(s.id, q)) || LEAVE_DESTS[0];
+  const wd = wdKoOf(todayISO()) || '월';
+  const places = leavePlacesOf(s.id, q, wd);
+  const dest = LEAVE_DESTS.find(d => d.id === leaveCountDest(places)) || LEAVE_DESTS[0];
+  const destLabel = places.length ? places.map(p => (LEAVE_DESTS.find(d => d.id === p) || {}).ko || '').filter(Boolean).join(' · ') : '정문';
+  const destIcons = places.length ? places.map(p => (LEAVE_DESTS.find(d => d.id === p) || {}).icon || '').filter(Boolean).join(' ') : '🚪';
   return `<section class="card">
     <div class="profile-hd">
       <div class="big">${esc(String(s.name || '?').slice(0, 1))}</div>
@@ -166,7 +170,7 @@ function profileCard(id) {
         <button class="btn sm danger" data-del="${s.id}" style="margin-left:auto">삭제</button>
       </div>
       <div class="kv">
-        <div class="box"><div class="k">${q}분기 하교</div><div class="v">${esc(dest.ko)}</div></div>
+        <div class="box"><div class="k">${q}분기 ${esc(wd)}요일 하교</div><div class="v">${esc(destLabel)}</div></div>
         <div class="box"><div class="k">우유 급식</div><div class="v">${s.milk ? '신청' : '미신청'}</div></div>
       </div>
       <div class="k" style="font-size:10px;font-weight:700;color:var(--t-tx4);margin-top:10px">알레르기 · 건강</div>
@@ -174,8 +178,8 @@ function profileCard(id) {
 
       ${contactSectionHTML(s)}
 
-      ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
-      <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>`}
+      ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 요일별로</span></div>
+      <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 ${esc(wd)} · ${destIcons} ${esc(destLabel)} — 하교 페이지에서 바꾸기 →</button>`}
 
       <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
         <span style="margin-left:auto;font-weight:600" id="stuPadSaved"></span>
@@ -273,7 +277,7 @@ function wire(root) {
     const ok = await confirmDlg('지금 학생정보를 모두 지우고 새로 넣을까요?<br><span style="color:var(--t-coral-tx)">학생별 상담·체크·평가 기록도 함께 정리됩니다.</span>', { title: '학생정보 교체', ok: '교체하기', danger: true });
     if (ok) openPaste(true);
   });
-  onClick(root, '[data-goleave]', () => { app.leaveQ = quarterOf(todayISO()); app.go('leave'); });
+  onClick(root, '[data-goleave]', () => { app.leaveQ = quarterOf(todayISO()); app.leaveWd = wdKoOf(todayISO()) || '월'; app.go('leave'); });
   onClick(root, '[data-del]', async (e, b) => {
     const s = studentById(b.dataset.del);
     if (!s) return;

@@ -10,6 +10,7 @@ import {
   attStatus, attReason, attKind, attDetail, setAttDetail, setAttendance, docSubmitted, toggleDoc, touch,
   isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
   isSchoolDay, infos, ATT, reorderInfos,
+  birthdaysOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
 } from './store.js';
 import {
   esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO,
@@ -219,12 +220,32 @@ function screenTT() {
   /* v1.7.4 — 다른 날의 '그 날 시간표' 상자와 '2/1 시간표 · 기본 시간표 · 6교시' 줄은
      날짜 띠·교시 수와 겹쳐 자리만 차지하므로 넣지 않는다 (수업일 화면을 한 화면에 다 담는다) */
 
+  /* v1.7.9 — 그 날짜 요일에 맞는 하교 배정 (돌봄 > 늘봄 > 방과후 우선 카운트) */
+  const lq = quarterOf(date);
+  const lwd = wdKoOf(date) || '월';
+  const lc = leaveCounts(lq, lwd);
+  const leaveRow = (ps.length && S.settings.leaveEnabled !== false)
+    ? `<button class="leave2" data-act="leave" title="${lq}분기 ${esc(lwd)}요일 하교 배정 — 눌러서 학생 목록 보기">
+        <span class="lic">🚸</span>
+        <span class="lmain"><span class="ll1"><b>하교</b> <i>${lq}분기 ${esc(lwd)}요일</i></span>
+          <span class="lsm">돌봄 ${lc.care} · 늘봄 ${lc.neul} · 방과후 ${lc.after} · 정문 ${lc.gate}</span></span>
+        <span class="lgo">${lc.total}명 ›</span>
+      </button>`
+    : '';
+
+  /* v1.7.9 — 그 날이 생일인 학생 (🎉 + 인원) · › 버튼과 오늘 버튼 사이 */
+  const bds = birthdaysOn(date);
+  const bdChip = bds.length
+    ? `<button class="pbd" data-act="bday" title="${esc(bds.map(s => s.name).join(', '))} 생일 — 눌러서 보기" aria-label="${esc(bds.map(s => s.name).join(', '))} 생일 ${bds.length}명 — 눌러서 보기">🎉 ${bds.length}</button>`
+    : '';
+
   return `<div class="screen scroll ttscreen" data-screen="tt">
     <div class="datebar">
       <div class="pgtit">📚 수업</div>
       <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
       <div class="dt">${dateLabel(date)}</div>
       <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
+      ${bdChip}
       <span class="push"></span>
       <button class="today" data-act="daytoday">오늘</button>
     </div>
@@ -234,6 +255,7 @@ function screenTT() {
     <section class="card ttv2">
       ${ps.length ? `<div class="trows">${rows.join('')}</div>` : `<div class="hintbar" style="margin:4px 2px 10px">이 날은 시간표가 없습니다</div>`}
     </section>
+    ${leaveRow}
     <!-- v1.7.5 — 아래 '교시를 누르면~' 안내 바는 삭제 (수업 탭을 한 화면에 고정) -->
   </div>`;
 }
@@ -804,6 +826,49 @@ function sheetHTML() {
       </div>
     </div>`;
   }
+  if (sh.type === 'birthday') {
+    const date = sh.date || P.date;
+    const bds = birthdaysOn(date);
+    const mo = Number(date.slice(5, 7)), da = Number(date.slice(8, 10));
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet bdsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">🎉</div>
+          <div class="tt"><h2>🎉 ${mo}월 ${da}일 생일</h2><div class="sub">${esc(wdName(date))}요일 · ${esc(bds.map(s => s.name).join(' · ') || '생일 학생 없음')}</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="bdlist">${bds.length ? bds.map(s => `<div class="bdrow"><span class="no">${s.num}</span><b>${esc(s.name)}</b><span class="bdm">${esc(s.birth || '')}</span></div>`).join('') : '<div class="small">생일 학생이 없습니다</div>'}</div>
+        <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
+      </div>
+    </div>`;
+  }
+  if (sh.type === 'leave') {
+    const date = P.date;
+    const q = quarterOf(date);
+    const wd = wdKoOf(date) || '월';
+    const rowsL = allStudents().map(s => {
+      const places = leavePlacesOf(s.id, q, wd);
+      return { s, places, dest: leaveCountDest(places) };
+    });
+    const sec = (id, ko, ic) => {
+      const arr = rowsL.filter(x => x.dest === id);
+      return `<div class="lvsheetsec ${id}"><div class="lvs-h"><span>${ic} ${ko}</span><b>${arr.length}명</b></div>
+        <div class="lvs-n">${arr.length ? arr.map(x => `<span class="lvs-chip">${x.s.num}. ${esc(x.s.name)}${x.places.length > 1 ? `<em>${x.places.length > 1 ? '+' + x.places.filter(p => p !== id).map(p => (LEAVE_DESTS.find(d => d.id === p) || {}).ko || p).join('·') : ''}</em>` : ''}</span>`).join('') : '<span class="small">없음</span>'}</div></div>`;
+    };
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet lvsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">🚸</div>
+          <div class="tt"><h2>${esc(shortMD0(date))} (${esc(wd)}) 하교 · ${q}분기</h2><div class="sub">요일마다 따로 저장 · 여러 곳에 참여한 학생은 돌봄 → 늘봄 → 방과후 순 한 곳에만 셉니다</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="lvsheetcroll">${sec('care', '돌봄교실', '🏫')}${sec('neul', '늘봄교실', '🌤')}${sec('after', '방과후교실', '🎒')}${sec('gate', '정문', '🚪')}</div>
+        <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
+      </div>
+    </div>`;
+  }
   if (sh.type === 'sync') {
     const c = gdriveCfg();
     const on = gdriveConfigured();
@@ -821,9 +886,9 @@ function sheetHTML() {
         <input class="edin" id="syCode" type="text" value="${esc(c.code || '')}" placeholder="백업 코드" autocomplete="off" autocapitalize="off" spellcheck="false">
         <div class="systat ${on ? 'on' : ''}" id="syStatus">${esc(gdriveStatusText())}</div>
         <div class="sheet-actions">
-          <button class="btn soft big" data-act="syncsave">저장</button>
-          <button class="btn soft big grow" data-act="syncpull">지금 불러오기</button>
-          <button class="btn primary big grow" data-act="syncpush">지금 저장</button>
+          <button class="btn soft big" data-act="syncsave">설정 저장</button>
+          <button class="btn soft big grow" data-act="syncpull">⬇️ 불러오기</button>
+          <button class="btn primary big grow" data-act="syncpush">⬆️ 올리기</button>
         </div>
         <div class="sheet-foot">설정은 이 기기에만 저장돼요 · 불러오기 전에 이 기기 기록을 사본으로 먼저 남깁니다</div>
       </div>
@@ -846,7 +911,10 @@ function shellHTML() {
           </div>
         </div>
       </div>
-      <button type="button" class="syncchip off" id="pSyncChip" data-act="syncopen" title="구글 드라이브 연동 설정"><i></i><span id="pSyncLabel">연동 설정</span></button>
+      <div class="psyncwrap">
+        <button type="button" class="syncchip off" id="pSyncChip" data-act="syncopen" title="구글 드라이브 연동 설정"><i></i><span id="pSyncLabel">연동 설정</span></button>
+        <button type="button" class="pcloud" id="pCloudBtn" data-act="cloudpush" title="구글 드라이브에 올리기" aria-label="구글 드라이브에 올리기 (1탭)">☁️</button>
+      </div>
     </header>
     <main id="pView"></main>
     <nav id="pTabbar" aria-label="폰 컴팩트 메뉴"></nav>
@@ -1043,6 +1111,22 @@ async function onShellClick(e) {
     return;
   }
   if (act === 'lunch') { openLunchSheet(); return; }
+  if (act === 'bday') { P.sheet = { type: 'birthday', date: P.date }; renderPhone(); return; }
+  if (act === 'leave') { P.sheet = { type: 'leave' }; renderPhone(); return; }
+  /* v1.7.9 — 머리말 ☁️ 1탭 올리기 (연동 설정 시트 안 들어가고 바로 올림, 결과는 토스트) */
+  if (act === 'cloudpush') {
+    if (!gdriveConfigured()) { toast('연동 설정에서 웹 앱 URL·백업 코드를 먼저 넣어 주세요'); return; }
+    const btn = document.getElementById('pCloudBtn');
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+    try {
+      const r = await gdriveSaveNow({ manual: true });
+      if (r && r.ok !== false) toast('☁️ 드라이브에 올렸어요');
+      else if (r && r.conflict) toast('최신 백업이 있어 덮어쓰기를 막았어요');
+      else toast('드라이브에 올리지 못했어요');
+    } catch (e) { toast(e.message || '드라이브에 올리지 못했어요'); }
+    finally { const b2 = document.getElementById('pCloudBtn'); if (b2) { b2.disabled = false; b2.classList.remove('busy'); } }
+    return;
+  }
 
   /* ── 할 일 ── */
   if (act === 'tdone') {
@@ -1212,24 +1296,24 @@ async function onShellClick(e) {
       return;
     }
     if (act === 'syncpush') {
-      setStat('드라이브에 저장하는 중…');
+      setStat('드라이브에 올리는 중…');
       try {
         const r = await gdriveSaveNow({ manual: true });
         setStat(gdriveStatusText());
-        toast(r && r.ok !== false ? '드라이브에 지금 저장했어요' : '드라이브에 저장하지 못했어요');
-      } catch (e) { setStat(gdriveStatusText()); toast(e.message || '드라이브에 저장하지 못했어요'); }
+        toast(r && r.ok !== false ? '☁️ 드라이브에 올렸어요' : '드라이브에 올리지 못했어요');
+      } catch (e) { setStat(gdriveStatusText()); toast(e.message || '드라이브에 올리지 못했어요'); }
       return;
     }
     if (act === 'syncpull') {
-      setStat('드라이브에서 받는 중…');
+      setStat('드라이브에서 불러오는 중…');
       try {
         await gdrivePullLatest({ withSafety: true });
         paintSyncChip();
         renderPhone();
         const el = document.getElementById('syStatus');
         if (el) el.textContent = gdriveStatusText();
-        toast('드라이브 최신 기록을 받아왔어요');
-      } catch (e) { setStat('드라이브에서 받지 못했어요 — ' + (e.message || e)); toast(e.message || '드라이브에서 받지 못했어요'); }
+        toast('☁️ 드라이브에서 불러왔어요');
+      } catch (e) { setStat('드라이브에서 불러오지 못했어요 — ' + (e.message || e)); toast(e.message || '드라이브에서 불러오지 못했어요'); }
       return;
     }
   }

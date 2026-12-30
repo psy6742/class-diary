@@ -186,33 +186,72 @@ function cellTextOf(tc) {
   return ps.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-/** .hwpx 바이트 → { tables: string[][][], paragraphs: string[] } */
+/* v1.7.9 — 한글 표의 병합 셀을 2D 격자로 완전히 펼친다.
+   <hp:cellAddr rowAddr colAddr> · <hp:cellSpan rowSpan colSpan> 을 읽어
+   병합된 칸이 차지하는 모든 자리에 같은 글자를 채운다 → 윗줄·옆줄이 밀리지 않는다. */
+function hwpxTableGrid(tbl) {
+  const trs = kidsByLocal(tbl, 'tr');
+  const grid = [];
+  const put = (r, c, text) => {
+    while (grid.length <= r) grid.push([]);
+    const row = grid[r];
+    while (row.length <= c) row.push('');
+    row[c] = text;
+  };
+  trs.forEach((tr, ri) => {
+    let seq = 0;
+    kidsByLocal(tr, 'tc').forEach(tc => {
+      const addr = allByLocal(tc, 'cellAddr')[0];
+      const span = allByLocal(tc, 'cellSpan')[0];
+      let r = addr ? parseInt(addr.getAttribute('rowAddr'), 10) : ri;
+      let c = addr ? parseInt(addr.getAttribute('colAddr'), 10) : seq;
+      if (!Number.isFinite(r) || r < 0) r = ri;
+      if (!Number.isFinite(c) || c < 0) c = seq;
+      let rs = span ? parseInt(span.getAttribute('rowSpan'), 10) : 1;
+      let cs = span ? parseInt(span.getAttribute('colSpan'), 10) : 1;
+      if (!Number.isFinite(rs) || rs < 1) rs = 1;
+      if (!Number.isFinite(cs) || cs < 1) cs = 1;
+      const text = cellTextOf(tc);
+      for (let dr = 0; dr < rs; dr++) for (let dc = 0; dc < cs; dc++) put(r + dr, c + dc, text);
+      seq = c + cs;
+    });
+  });
+  const cols = grid.reduce((m, r) => Math.max(m, r.length), 0);
+  return grid.map(r => {
+    const out = r.slice();
+    while (out.length < cols) out.push('');
+    return out;
+  });
+}
+
+/** .hwpx 바이트 → { tables: string[][][], paragraphs: string[], lines: string[] }
+ *  · tables — 병합(rowSpan·colSpan)을 펏친 2D 격자 (표마다)
+ *  · paragraphs — 표 밖 문단 글
+ *  · lines — 문서 안 모든 문단(표 속 포함) 한 줄씩 — 제목·학기·과목 찾기용 */
 export async function readHwpx(buffer) {
   const zip = await readZip(buffer);
   const secNames = zip.names.filter(n => /^Contents\/section\d+\.xml$/i.test(n)).sort();
   if (!secNames.length) throw new Error('한글(hwpx) 문서가 아닙니다');
   const tables = [];
   const paragraphs = [];
+  const lines = [];
   for (const sn of secNames) {
     const xml = await zip.text(sn);
     const doc = parseXml(xml);
-    /* 표 — <hp:tbl> 의 <hp:tr> 행 / <hp:tc> 셀 */
+    /* 표 — <hp:tbl> 의 <hp:tr> 행 / <hp:tc> 셀 (병합 복원) */
     allByLocal(doc, 'tbl').forEach(tbl => {
-      const rows = [];
-      kidsByLocal(tbl, 'tr').forEach(tr => {
-        const cells = kidsByLocal(tr, 'tc').map(cellTextOf);
-        rows.push(cells);
-      });
-      if (rows.some(r => r.some(c => c))) tables.push(rows);
+      const g = hwpxTableGrid(tbl);
+      if (g.some(r => r.some(c => c))) tables.push(g);
     });
     /* 표 밖 문단 — 글자 줄만 모은다 */
     allByLocal(doc, 'p').forEach(p => {
+      const t = allByLocal(p, 't').map(x => x.textContent || '').join('').replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      lines.push(t);
       let inTbl = false;
       for (let q = p.parentElement; q; q = q.parentElement) { if (q.localName === 'tbl') { inTbl = true; break; } }
-      if (inTbl) return;
-      const t = allByLocal(p, 't').map(x => x.textContent || '').join('').trim();
-      if (t) paragraphs.push(t);
+      if (!inTbl) paragraphs.push(t);
     });
   }
-  return { tables, paragraphs };
+  return { tables, paragraphs, lines };
 }

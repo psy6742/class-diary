@@ -583,12 +583,13 @@ function etcSection() {
           <div class="gdstate" id="gdMsg">${esc(gdrive.statusText())}</div></div>
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn sm soft" id="gdCfgSave" title="웹 앱 URL·백업 코드·자동 백업 주기를 이 기기에만 저장">설정 저장</button>
         <button class="btn sm soft" id="gdHealth">연결 확인</button>
-        <button class="btn sm primary" id="gdSave">지금 드라이브 백업</button>
+        <button class="btn sm primary" id="gdSave">⬆️ 올리기</button>
         <button class="btn sm soft" id="gdRestore">☁️ 드라이브 백업 골라서 복원</button>
         <span class="small" id="gdResult"></span>
       </div>
-      <div class="hint" style="margin-top:7px">드라이브 <b>피클_앱_백업/학급일지</b> 폴더에 <code>class-diary-backup-YYYY-MM-DD.json</code> 으로 날짜별로 쌓입니다. 다른 기기에 더 새 백업이 있으면 이 기기 기록으로 덮어쓰지 않고 멈춥니다.</div>
+      <div class="hint" style="margin-top:7px">드라이브 <b>피클_앱_백업/학급일지</b> 폴더에 <code>class-diary-backup-YYYY-MM-DD.json</code> 으로 날짜별로 쌓입니다. 불러오기 전에 이 기기 기록은 드라이브에 <b>복원 전 사본</b>으로 먼저 남기고, 그 사본은 <b>최근 3개</b>만 유지합니다. 다른 기기에 더 새 백업이 있으면 이 기기 기록으로 덮어쓰지 않고 멈춥니다.</div>
     </div>
 
     <div class="setblock">
@@ -894,6 +895,17 @@ function wireSettings(el, close) {
   });
   const gdMsg = () => el.querySelector('#gdMsg');
   const gdRes = () => el.querySelector('#gdResult');
+  /* v1.7.9 — 설정 저장 버튼: 웹 앱 URL·백업 코드·자동 백업 주기를 이 기기에만 저장 (드라이브 업로드 X) */
+  const gdCfgSave = el.querySelector('#gdCfgSave');
+  if (gdCfgSave) gdCfgSave.onclick = () => {
+    el.querySelectorAll('[data-gd]').forEach(inp => {
+      const k = inp.dataset.gd;
+      gdrive.setCfg({ [k]: k === 'interval' ? Number(inp.value) : inp.value.trim() });
+    });
+    gdrive.startAuto();
+    if (gdMsg()) gdMsg().textContent = gdrive.statusText();
+    toast('구글 드라이브 연동 설정을 저장했어요', 'ok');
+  };
   const gdHealth = el.querySelector('#gdHealth');
   if (gdHealth) gdHealth.onclick = async () => {
     const res = gdRes();
@@ -927,10 +939,10 @@ function wireSettings(el, close) {
     try {
       const r = await gdrive.saveNow({ kind: 'daily', manual: true });
       if (res) {
-        if (r && r.ok) { res.textContent = `백업 완료 · ${r.fileName || ''}${r.rev ? ' · rev ' + r.rev : ''}`; res.style.color = 'var(--t-mint-tx)'; }
+        if (r && r.ok) { res.textContent = `올림 완료 · ${r.fileName || ''}${r.rev ? ' · rev ' + r.rev : ''}`; res.style.color = 'var(--t-mint-tx)'; }
         else if (r && r.conflict) { res.textContent = '덮어쓰기를 막았습니다 — 드라이브 최신본을 받아오세요'; res.style.color = 'var(--t-coral-tx)'; }
       }
-      if (r && r.ok) toast('구글 드라이브에 백업했습니다', 'ok');
+      if (r && r.ok) toast('☁️ 드라이브에 올렸어요', 'ok');
     } catch (e) {
       if (res) { res.textContent = e.message; res.style.color = 'var(--t-coral-tx)'; }
       toast(e.message, 'err');

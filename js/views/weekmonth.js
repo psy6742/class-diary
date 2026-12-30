@@ -8,7 +8,7 @@ import {
   S, Y, students, periodsFor, eventsOn, dayOf, isSchoolDay, addEvent,
   holidayOn, isVacation, vacationsFor, monthAttendance, strokeCount, lifeNotesOf,
   dayMemoOf, setDayMemoText, setDayMemoStrokes, dayMemoHas, remainingHours,
-  semesterEndOf, applyWeekPlan, addScheduleItems, touch, leaveCounts, quarterOf,
+  semesterEndOf, applyWeekPlan, addScheduleItems, touch, leaveCounts, quarterOf, birthdaysOn,
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
@@ -174,11 +174,16 @@ function mdayHTML(d, out) {
   const today = todayISO();
   const sel = (app.wmDate === d);
   const badge = h ? `<span class="badge hol">${esc(h.name || '휴')}</span>` : vac ? '<span class="badge vac">방학</span>' : '';
+  const bds = out ? [] : birthdaysOn(d);           // v1.7.9 — 그 날 생일인 학생
+  const bday = bds.length
+    ? `<div class="mbd" title="${esc(bds.map(s => `${s.num}번 ${s.name} (${s.birth || ''})`).join(' · '))} 생일">🎉 ${esc(bds.map(s => s.name).join(' · '))}</div>`
+    : '';
   const show = evs.slice(0, 3);       // v1.4-2 — 달성이 커져 일정을 한 칸 더
   const more = evs.length - show.length;
   return `<div class="mday ${out ? 'out' : ''} ${wd ? (new Date(d + 'T00:00:00').getDay() === 0 ? 'sun' : 'sat') : ''} ${d === today ? 'today' : ''} ${sel ? 'sel' : ''}" data-day="${d}">
     <div class="dn">${Number(d.slice(8, 10))}${d === today ? '<span class="pill mint" style="font-size:8px;padding:0 4px">오늘</span>' : ''}</div>
     ${badge}
+    ${bday}
     <div class="evs" data-evs="${d}">
       ${show.map(e => `<div class="mev ${e.kind}">${esc(e.title)}</div>`).join('')}
       ${more > 0 ? `<div class="more">+${more}개</div>` : ''}
@@ -192,10 +197,12 @@ function dayMemoCardHTML(d, mode) {
   const off = h || vac;
   const m = dayMemoOf(d);
   const has = dayMemoHas(d);
+  const bds = birthdaysOn(d);
   return `<section class="card daycard daymemo" id="dayMemoCard">
     <div class="card-hd daymemo-hd">
       <h2>${esc(korDate(d, false))} <span class="wd14">${wdName(d)}요일</span></h2>
       ${d === todayISO() ? '<span class="pill mint">오늘</span>' : ''}
+      ${bds.length ? `<span class="pill bdaypill" title="${esc(bds.map(s => `${s.num}번 ${s.name} (${s.birth || ''})`).join(' · '))}">🎉 ${esc(bds.map(s => s.name).join(' · '))}</span>` : ''}
       ${h ? `<span class="pill coral">${esc(h.name || '공휴일')}</span>` : vac ? '<span class="pill blue">방학</span>' : ''}
       <div class="push"></div>
       <button class="btn sm dark" data-openjournal="1">이 날 일지 열기 →</button>

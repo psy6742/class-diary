@@ -1,0 +1,96 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v179-phone.css — v1.7.9 📱 폰 컴팩트 모드 (≤768px)
+   1) 머리말 — • 연동됨 알약 오른쪽 작은 ☁️ 1탭 올리기 버튼 · 연동 시트 버튼 이름 통일
+   2) 수업 — 날짜 띠 › 와 오늘 사이 🎉 생일 숫자 칩 + 생일 시트
+   3) 수업 — 그 날 요일의 하교 요약 줄 + 하교 학생 목록 시트
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 머리말 ☁️ 버튼 · 연동 시트 ───────── */
+#phoneApp .psyncwrap { margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+#phoneApp .psyncwrap .syncchip { margin-left: 0; }
+#phoneApp .pcloud {
+  flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--t-blue-line); background: var(--blue-soft);
+  font-size: 15px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#phoneApp .pcloud:active { transform: scale(.94); }
+#phoneApp .pcloud.busy { opacity: .55; }
+#phoneApp .pcloud:disabled { opacity: .55; }
+#phoneApp .syncsheet .sheet-actions { gap: 6px; }
+#phoneApp .syncsheet .sheet-actions .btn.big { font-size: 13px; padding: 0 8px; white-space: nowrap; letter-spacing: -0.03em; }
+
+/* ───────── 2. 🎉 생일 칩 + 시트 ───────── */
+#phoneApp .datebar .pbd {
+  flex: 0 0 auto; height: 27px; padding: 0 8px; border-radius: 999px;
+  border: 1px solid var(--t-coral-line); background: var(--t-coral-soft); color: var(--t-coral-tx);
+  font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; line-height: 1;
+  display: inline-flex; align-items: center; gap: 2px; cursor: pointer;
+}
+#phoneApp .datebar .pbd:active { transform: scale(.95); }
+#phoneApp .bdsheet .sheet-hd .ic { background: var(--t-coral-soft); border-color: var(--t-coral-line); }
+#phoneApp .bdlist { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; max-height: 44vh; overflow: auto; }
+#phoneApp .bdrow {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 11px;
+  background: var(--t-sf1); border: 1px solid var(--t-ln2);
+}
+#phoneApp .bdrow .no {
+  flex: 0 0 auto; min-width: 26px; height: 24px; padding: 0 6px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--t-sf3); font-size: 11.5px; font-weight: 800; color: var(--t-tx3);
+}
+#phoneApp .bdrow b { font-size: 15px; font-weight: 800; color: var(--t-tx0); letter-spacing: -0.02em; }
+#phoneApp .bdrow .bdm { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--t-tx4); }
+
+/* ───────── 3. 수업 — 하교 요약 줄 + 하교 시트 ───────── */
+#phoneApp .leave2 {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  margin: 0; padding: 6px 9px; border-radius: 12px;
+  background: var(--t-sf1); border: 1px solid var(--t-ln2); flex: 0 0 auto;
+}
+#phoneApp .leave2 .lic {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 10px; background: var(--t-mint-soft);
+  border: 1px solid var(--t-mint-line); display: flex; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1;
+}
+#phoneApp .leave2 .lmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+#phoneApp .leave2 .ll1 { display: flex; align-items: baseline; gap: 5px; line-height: 1.2; }
+#phoneApp .leave2 .ll1 b { font-size: 13.5px; font-weight: 800; color: var(--t-mint-tx); letter-spacing: -0.02em; white-space: nowrap; }
+#phoneApp .leave2 .ll1 i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--t-tx4); white-space: nowrap; }
+#phoneApp .leave2 .lsm {
+  font-size: 11.5px; font-weight: 700; color: var(--t-tx2); letter-spacing: -0.02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+}
+#phoneApp .leave2 .lgo {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: var(--t-tx2); background: var(--t-sf0);
+  border: 1px solid var(--t-ln2); border-radius: 8px; padding: 4px 7px; white-space: nowrap; line-height: 1.25;
+}
+#phoneApp .lvsheet .sheet-hd .ic { background: var(--t-mint-soft); border-color: var(--t-mint-line); }
+#phoneApp .lvsheetcroll { margin-top: 9px; display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow: auto; }
+#phoneApp .lvsheetsec { border: 1px solid var(--t-ln2); border-radius: 11px; background: var(--t-sf1); padding: 7px 9px; }
+#phoneApp .lvsheetsec .lvs-h { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 800; color: var(--t-tx2); }
+#phoneApp .lvsheetsec .lvs-h b { font-size: 13px; color: var(--t-tx0); }
+#phoneApp .lvsheetsec.care { border-color: var(--t-mint-line); background: var(--t-sf2); }
+#phoneApp .lvsheetsec.neul { border-color: var(--t-blue-line); }
+#phoneApp .lvsheetsec.after { border-color: var(--t-amber-line); }
+#phoneApp .lvsheetsec .lvs-n { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+#phoneApp .lvsheetsec .lvs-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 8px; border-radius: 8px;
+  background: var(--t-sf0); border: 1px solid var(--t-ln2); font-size: 12.5px; font-weight: 700; color: var(--t-tx1); white-space: nowrap;
+}
+#phoneApp .lvsheetsec .lvs-chip em { font-style: normal; font-size: 9.5px; font-weight: 700; color: var(--t-tx4); }
+
+/* 좁은 폰(360px)에서도 날짜 띠 한 줄 유지 */
+@media (max-width: 380px) {
+  #phoneApp .datebar { gap: 3px; }
+  #phoneApp .datebar .navbtn { width: 27px; height: 28px; }
+  #phoneApp .datebar .dt { font-size: 15.5px; }
+  #phoneApp .datebar .today { height: 27px; padding: 0 8px; font-size: 11.5px; }
+  #phoneApp .datebar .pbd { height: 25px; padding: 0 6px; font-size: 11.5px; }
+  #phoneApp .pcloud { width: 30px; height: 30px; font-size: 14px; }
+}
+/* 낮은 화면에서 수업 화면 한 화면 유지 — 하교 줄·교시 줄을 조금 조인다 */
+@media (max-height: 820px) {
+  #phoneApp .leave2 { padding: 5px 9px; }
+  #phoneApp .leave2 .lic { width: 28px; height: 28px; font-size: 14px; }
+}

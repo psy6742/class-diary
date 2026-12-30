@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.7.8';
+export const APP_VERSION = '1.7.9';
 
 export const app = {
   tab: 'today',
@@ -42,6 +42,7 @@ export const app = {
   seatYM: null,              // v1.4.2 자리배치도에서 보고 있는 달 (YYYY-MM)
   attMissingOnly: false,     // v1.4.2 출결: 서류 미제출자만 모아보기
   leaveQ: null,              // 하교에서 보고 있는 분기 (null = 이번 분기)
+  leaveWd: null,             // v1.7.9 — 하교에서 보고 있는 요일 ('월'~'금', null = 오늘 요일)
   evalTerm: '2',             // 평가: '1' | '2'
   evalFilter: 'all',         // 평가: all | 단원 | 수행
   evalSubject: 'all',

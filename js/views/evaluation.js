@@ -9,12 +9,17 @@
 import {
   Y, S, students, touch, EVAL_SUBJECTS, EVAL_LEVELS,
   evals, evalOf, evalLevelOf, evalScoreOf, setEvalLevel, setEvalScore, evalStats,
-  evalLevelsOf, evalModeOf, evalRecordOf, setEvalRecord,
+  evalLevelsOf, evalLevelsFor, evalKindOf, evalCriteriaOf, setEvalScale, EVAL_SCALE3, EVAL_SCALE4,
+  evalModeOf, evalRecordOf, setEvalRecord,
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, todayISO, shortMD, korDate } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, promptDlg } from '../ui.js';
 import { readXlsx, readHwpx } from '../sheet-reader.js';
+import {
+  detectDocInfo, parseAnyPlan, inferSubject, normalizeSubject, monthToISO, normTermText,
+  subjectFromStdCode, subjectFromText,
+} from '../eval-plan.js';
 
 /** v1.7.8 — 과목탭(평가 과목)은 실제 학급에서 미리 채우지 않는다.
  *  · 예시 학급(settings.sample)만 예시 과목 유지
@@ -39,6 +44,7 @@ function ensureSel() {
   return list;
 }
 const TYPE_KO = { 단원: '단원평가', 수행: '수행평가' };
+const lvName = l => (l && l.mark === l.ko ? l.mark : `${l ? l.mark : ''} ${l ? l.ko : ''}`);
 
 export function renderEvaluation(root) {
   const subs = subjects();
@@ -119,22 +125,35 @@ function evItemHTML(e, on) {
 /* ───────── 오른쪽 상세 ───────── */
 function evDetailHTML(e) {
   const st = evalStats(e);
-  const levels = evalLevelsOf();
+  const kind = evalKindOf(e);
+  const levels = evalLevelsFor(e);
+  const record = kind === 'record';
+  const scoreOnly = kind === 'score';
+  const crit = evalCriteriaOf(e);
   const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
   const pctOf = n => st.marked ? Math.round(n / st.marked * 1000) / 10 : 0;
   const recPct = st.total ? Math.round(st.recorded / st.total * 1000) / 10 : 0;
+  const scPct = st.total ? Math.round(st.scored / st.total * 1000) / 10 : 0;
   const topMark = levels[0] ? levels[0].mark : '◎';
+  const modePill = record ? '<span class="pill blue">기록형</span>'
+    : scoreOnly ? '<span class="pill">점수형</span>'
+      : kind === 'level3' ? '<span class="pill">3단계 상·중·하</span>'
+        : `<span class="pill">단계형 ${levels.length}단계</span>`;
+  const critRows = (!record && !scoreOnly)
+    ? levels.filter(l => crit[l.ko]).map(l => `<div class="ecrow"><span class="ecmark ${l.id}">${esc(l.mark)}</span><span class="ectext">${esc(crit[l.ko])}</span></div>`).join('')
+    : '';
   return `<div class="card-hd evdhd">
       <h2>${esc(e.title)}</h2>
       <span class="pill mint">${esc(e.subject)} · ${TYPE_KO[e.type] || e.type} · ${esc(shortMD(e.date))}</span>
-      ${st.record ? '<span class="pill blue">기록형</span>' : `<span class="pill">단계형 ${levels.length}단계</span>`}
+      ${modePill}
       <div class="push"></div>
+      <button class="btn sm soft" data-editeval="${e.id}">✏️ 수정</button>
       <button class="btn sm soft" data-deleval="${e.id}">삭제</button>
     </div>
     <div class="card-bd">
-      <div class="evscore${st.record ? ' rec' : ''}">
+      <div class="evscore${record ? ' rec' : ''}${scoreOnly ? ' sco' : ''}">
         <div class="evbig">
-          ${st.record
+          ${record
       ? `<div class="big"><b>${st.recorded}</b><span>/${st.total}</span></div>
              <div class="bar blue"><i style="width:${recPct}%"></i></div>
              <div class="lb">기록 <b>${st.recorded}/${st.total}명</b> · ${recPct}%</div>`
@@ -143,23 +162,29 @@ function evDetailHTML(e) {
              <div class="lb">채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b></div>`}
         </div>
         <div class="evstats">
-          ${st.record
+          ${record
       ? `<span class="lvpill very"><i>✎</i>기록 있음 <b>${st.recorded}</b> <em>${recPct}%</em></span>
              <span class="lvpill none"><i>·</i>기록 없음 <b>${st.total - st.recorded}</b> <em>${st.total ? Math.round((st.total - st.recorded) / st.total * 1000) / 10 : 0}%</em></span>`
-      : levels.map(l => `<span class="lvpill ${l.id}" title="${esc(l.ko)}"><i>${l.mark}</i>${esc(l.ko)} <b>${st.cnt[l.id]}</b> <em>${pctOf(st.cnt[l.id])}%</em></span>`).join('')}
+      : scoreOnly
+        ? `<span class="lvpill very"><i>✎</i>점수 있음 <b>${st.scored}</b> <em>${scPct}%</em></span>
+             <span class="lvpill none"><i>·</i>점수 없음 <b>${st.total - st.scored}</b> <em>${st.total ? Math.round((st.total - st.scored) / st.total * 1000) / 10 : 0}%</em></span>`
+        : levels.map(l => `<span class="lvpill ${l.id}" title="${esc(l.ko)}${crit[l.ko] ? ' — ' + esc(crit[l.ko]) : ''}"><i>${l.mark}</i>${esc(l.ko)} <b>${st.cnt[l.id]}</b> <em>${pctOf(st.cnt[l.id])}%</em></span>`).join('')}
         </div>
       </div>
+      ${critRows ? `<div class="evcrit" id="evCrit">${critRows}</div>` : ''}
       <div class="evacts">
-        ${st.record
+        ${record
       ? `<button class="btn sm soft" data-fillall="1">✎ 기록 칸 비우기</button>`
-      : `<button class="btn sm soft" data-fillall="1">전체 ${topMark} 채우기</button>`}
+      : scoreOnly ? ''
+        : `<button class="btn sm soft" data-fillall="1">전체 ${topMark} 채우기</button>`}
         <button class="btn sm soft" data-nice="1">📥 나이스 엑셀 받기</button>
         <span class="push"></span>
-        <span class="evhint">${st.record
+        <span class="evhint">${record
       ? '학생마다 한 줄(서술) 기록을 적으면 그 자리에서 저장됩니다'
-      : `학생 이름 옆 ${levels.map(l => l.mark).join(' ')} 를 누르고, 점수 칸에 숫자를 넣으세요`}</span>
+      : scoreOnly ? '학생 이름 옆 점수 칸에 숫자를 넣으세요'
+        : `학생 이름 옆 ${levels.map(l => l.mark).join(' ')} 를 누르고, 점수 칸에 숫자를 넣으세요`}</span>
       </div>
-      <div class="evroster${st.record ? ' rec' : ''}" id="evRoster"></div>
+      <div class="evroster${record ? ' rec' : ''}${scoreOnly ? ' sco' : ''}" id="evRoster"></div>
     </div>`;
 }
 
@@ -167,8 +192,11 @@ function mountRoster(root, e) {
   const box = root.querySelector('#evRoster');
   if (!box) return;
   const list = students();
-  const levels = evalLevelsOf();
-  const record = evalModeOf(e) === 'record';
+  const kind = evalKindOf(e);
+  const levels = evalLevelsFor(e);
+  const record = kind === 'record';
+  const scoreOnly = kind === 'score';
+  const legendText = levels.map(l => lvName(l)).join(' · ');
 
   /* 기록형 — 학생마다 한 줄/서술 메모. 두 칸으로 나누지 않고 전폭 한 줄씩 (글이 길어지기 때문) */
   if (record) {
@@ -197,8 +225,30 @@ function mountRoster(root, e) {
   }
 
   const half = Math.ceil(list.length / 2);
+  /* 점수형 — 단계 버튼 없이 점수 칸만 */
+  if (scoreOnly) {
+    box.innerHTML = `
+      <div class="evrhead sco"><span>번호 · 이름</span><span class="lvlegend">점수 직접 입력 · 0~${e.total}</span><span>점수</span></div>
+      <div class="evrcols">
+        ${[list.slice(0, half), list.slice(half)].map(col => `<div class="evrcol">
+          ${col.map(s => `<div class="evrow sco" data-row="${s.id}">
+            <span class="no">${s.num}</span>
+            <span class="nm">${esc(s.name)}</span>
+            <span class="lvseg"></span>
+            <input class="scin" type="number" min="0" max="${e.total}" value="${esc(evalScoreOf(e, s.id))}" data-evsc="${s.id}" aria-label="${esc(s.name)} 점수">
+          </div>`).join('')}
+        </div>`).join('')}
+      </div>`;
+    box.querySelectorAll('[data-evsc]').forEach(inp => inp.addEventListener('input', () => {
+      setEvalScore(e, inp.dataset.evsc, inp.value.trim());
+      touch({ silent: true });
+      refreshStats(root, e);
+    }));
+    return;
+  }
+
   box.innerHTML = `
-    <div class="evrhead"><span>번호 · 이름</span><span class="lvlegend">${levels.map(l => `${esc(l.mark)} ${esc(l.ko)}`).join(' · ')}</span><span>점수</span></div>
+    <div class="evrhead"><span>번호 · 이름</span><span class="lvlegend">${esc(legendText)}</span><span>점수</span></div>
     <div class="evrcols">
       ${[list.slice(0, half), list.slice(half)].map(col => `<div class="evrcol">
         ${col.map(s => {
@@ -243,6 +293,7 @@ function refreshStats(root, e) {
     const big = card.querySelector('.evbig b');
     const bar = card.querySelector('.evbig .bar i');
     const lb = card.querySelector('.evbig .lb');
+    const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
     if (st.record) {
       const recPct = st.total ? Math.round(st.recorded / st.total * 1000) / 10 : 0;
       if (big) big.textContent = String(st.recorded);
@@ -252,17 +303,23 @@ function refreshStats(root, e) {
       if (pills[0]) { const b = pills[0].querySelector('b'), em = pills[0].querySelector('em'); if (b) b.textContent = st.recorded; if (em) em.textContent = recPct + '%'; }
       if (pills[1]) { const b = pills[1].querySelector('b'), em = pills[1].querySelector('em'); if (b) b.textContent = st.total - st.recorded; if (em) em.textContent = (st.total ? Math.round((st.total - st.recorded) / st.total * 1000) / 10 : 0) + '%'; }
     } else {
-      const ach = e.total ? Math.min(100, Math.round(st.avg / e.total * 1000) / 10) : 0;
       if (big) big.textContent = st.avg || '—';
       if (bar) bar.style.width = ach + '%';
-      if (lb) lb.innerHTML = `채점 ${st.scored}/${st.total}명 · 평균 달성률 <b>${ach}%</b>`;
-      card.querySelectorAll('.lvpill').forEach(p => {
-        const lv = st.levels.find(l => p.classList.contains(l.id));
-        if (!lv) return;
-        const b = p.querySelector('b'), em = p.querySelector('em');
-        if (b) b.textContent = st.cnt[lv.id];
-        if (em) em.textContent = pctOf(st.cnt[lv.id]) + '%';
-      });
+      if (lb) lb.innerHTML = `채점 <b>${st.scored}/${st.total}명</b> · 평균 달성률 <b>${ach}%</b>`;
+      if (st.kind === 'score') {
+        const scPct = st.total ? Math.round(st.scored / st.total * 1000) / 10 : 0;
+        const pills = card.querySelectorAll('.lvpill');
+        if (pills[0]) { const b = pills[0].querySelector('b'), em = pills[0].querySelector('em'); if (b) b.textContent = st.scored; if (em) em.textContent = scPct + '%'; }
+        if (pills[1]) { const b = pills[1].querySelector('b'), em = pills[1].querySelector('em'); if (b) b.textContent = st.total - st.scored; if (em) em.textContent = (st.total ? Math.round((st.total - st.scored) / st.total * 1000) / 10 : 0) + '%'; }
+      } else {
+        card.querySelectorAll('.lvpill').forEach(p => {
+          const lv = st.levels.find(l => p.classList.contains(l.id));
+          if (!lv) return;
+          const b = p.querySelector('b'), em = p.querySelector('em');
+          if (b) b.textContent = st.cnt[lv.id];
+          if (em) em.textContent = pctOf(st.cnt[lv.id]) + '%';
+        });
+      }
     }
   }
   const item = root.querySelector(`.evitem[data-ev="${e.id}"]`);
@@ -324,7 +381,8 @@ function wire(root) {
   onClick(root, '[data-fillall]', async () => {
     const e = evalOf(app.evalId);
     if (!e) return;
-    if (evalModeOf(e) === 'record') {
+    const kind = evalKindOf(e);
+    if (kind === 'record') {
       if (!(await confirmDlg('이 평가의 <b>기록 칸을 모두 비울까요?</b><br><span class="small">학생별로 적어 둔 기록이 지워집니다.</span>', { ok: '모두 비우기', danger: true }))) return;
       e.students = {};
       touch();
@@ -332,15 +390,17 @@ function wire(root) {
       toast('기록 칸을 비웠습니다');
       return;
     }
-    const levels = evalLevelsOf();
+    if (kind === 'score') return;
+    const levels = evalLevelsFor(e);
     const top = levels[0] || { mark: '◎', ko: '매우잘함' };
-    if (!(await confirmDlg(`학생 <b>${students().length}명 모두</b>를 <b>${esc(top.mark)} ${esc(top.ko)}</b>으로 채울까요?<br><span class="small">이미 골라 둔 표시도 ${esc(top.mark)}로 바뀝니다. 점수 칸은 그대로 둡니다.</span>`, { ok: '전체 채우기', danger: false }))) return;
+    if (!(await confirmDlg(`학생 <b>${students().length}명 모두</b>를 <b>${esc(lvName(top))}</b>으로 채울까요?<br><span class="small">이미 골라 둔 표시도 ${esc(top.mark)}로 바뀝니다. 점수 칸은 그대로 둡니다.</span>`, { ok: '전체 채우기', danger: false }))) return;
     students().forEach(s => setEvalLevel(e, s.id, levels[0].id));
     touch();
     app.render();
-    toast(`${students().length}명을 ${top.mark} ${top.ko}으로 채웠습니다`, 'ok');
+    toast(`${students().length}명을 ${lvName(top)}으로 채웠습니다`, 'ok');
   });
   onClick(root, '[data-nice]', () => downloadNice());
+  onClick(root, '[data-editeval]', (e, b) => openEvalEdit(b.dataset.editeval));
   onClick(root, '[data-deleval]', async () => {
     const e = evalOf(app.evalId);
     if (!e) return;
@@ -357,8 +417,8 @@ function wire(root) {
 function downloadNice() {
   const e = evalOf(app.evalId);
   if (!e) return;
-  const levels = evalLevelsOf();
-  const record = evalModeOf(e) === 'record';
+  const levels = evalLevelsFor(e);
+  const record = evalKindOf(e) === 'record';
   const rows = [['번호', '이름', '학기', '평가종류', '과목', '평가명', record ? '기록' : '점수', '배점', '수준']];
   students().forEach(s => {
     const lv = levels.find(l => l.id === evalLevelOf(e, s.id));
@@ -429,6 +489,139 @@ function openEvalForm() {
         app.evalTerm = e.term; app.evalFilter = 'all'; app.evalSubject = 'all'; app.evalId = e.id;
         touch(); close(); app.render();
         toast('평가를 등록했습니다', 'ok');
+      };
+    }
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.7.9 ✏️ 평가 수정 — 과목(새 과목탭 자동 생성) · 학기 · 제목 · 구분 · 날짜 ·
+   평가 방식(3단계 상·중·하 / 4단계 / 점수형 / 기록형) · 단계별 평가 기준 문구
+   ══════════════════════════════════════════════════════════════ */
+const EVAL_SCHEMES = [
+  { v: '3', ko: '3단계 (상·중·하)' },
+  { v: '4', ko: '4단계 (매우잘함~노력요함)' },
+  { v: 'score', ko: '점수형 (점수만)' },
+  { v: 'record', ko: '기록형 (한 줄 기록)' },
+];
+function schemeValueOf(e) {
+  const kind = evalKindOf(e);
+  if (kind === 'record') return 'record';
+  if (kind === 'score') return 'score';
+  if (e && e.scale === '3') return '3';
+  if (e && e.scale === '4') return '4';
+  return 'default';
+}
+function levelsOfScheme(v) {
+  if (v === '3') return EVAL_SCALE3;
+  if (v === '4') return EVAL_SCALE4;
+  if (v === 'score' || v === 'record') return [];
+  return evalLevelsOf();
+}
+
+function openEvalEdit(id) {
+  const e = evalOf(id);
+  if (!e) return;
+  const subs = subjects();
+  let scheme = schemeValueOf(e);
+  const lv0 = levelsOfScheme(scheme);
+  const c0 = evalCriteriaOf(e);
+  let draft = lv0.map(l => c0[l.ko] || '');
+  const unit0 = e.unit || '';
+  const std0 = e.standard || '';
+
+  openModal({
+    key: 'evalEdit', size: 'wide',
+    title: '✏️ 평가 수정',
+    sub: '과목 · 학기 · 제목 · 구분 · 시기 · 평가 방식 · 단계별 평가 기준을 고칩니다',
+    body: `<div class="evform">
+        <div class="field"><label>평가 이름 (제목)</label><input type="text" id="ed-title" value="${esc(e.title || '')}" placeholder="예: 5단원 평면도형의 넓이"></div>
+        <div class="frow three">
+          <div class="field"><label>과목</label>
+            <select id="ed-subject">
+              ${subs.map(s => `<option value="${esc(s)}" ${s === e.subject ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              ${subs.includes(e.subject) ? '' : `<option value="${esc(e.subject || '기타')}" selected>${esc(e.subject || '기타')} (지금)</option>`}
+              <option value="__new">＋ 새 과목…</option>
+            </select>
+            <input type="text" id="ed-newsubj" class="hidden" placeholder="새 과목 이름 (예: 국어)" style="margin-top:6px" autocomplete="off">
+            <div class="hint">새 과목을 적으면 과목탭이 자동으로 생깁니다</div></div>
+          <div class="field"><label>학기</label><select id="ed-term"><option value="1" ${(e.term || '2') === '1' ? 'selected' : ''}>1학기</option><option value="2" ${(e.term || '2') === '2' ? 'selected' : ''}>2학기</option></select></div>
+          <div class="field"><label>구분</label><select id="ed-type"><option value="단원" ${e.type === '단원' ? 'selected' : ''}>단원평가</option><option value="수행" ${e.type === '수행' ? 'selected' : ''}>수행평가</option></select></div>
+        </div>
+        <div class="frow three">
+          <div class="field"><label>시기 / 날짜</label><input type="date" id="ed-date" value="${esc(String(e.date || '').slice(0, 10))}"></div>
+          <div class="field"><label>단원 (선택)</label><input type="text" id="ed-unit" value="${esc(unit0)}" placeholder="단원명"></div>
+          <div class="field"><label>배점</label><input type="number" id="ed-total" value="${Number(e.total) || 100}" min="1"></div>
+        </div>
+        ${std0 ? `<div class="field"><label>성취 기준 (선택)</label><textarea id="ed-standard" rows="2">${esc(std0)}</textarea></div>` : ''}
+        <div class="field"><label>평가 방식</label>
+          <select id="ed-scheme">
+            ${scheme === 'default' ? `<option value="default" selected>학년도 설정 그대로 (${evalLevelsOf().map(l => esc(l.mark + ' ' + l.ko)).join(' · ')})</option>` : ''}
+            ${EVAL_SCHEMES.map(o => `<option value="${o.v}" ${o.v === scheme ? 'selected' : ''}>${esc(o.ko)}</option>`).join('')}
+          </select>
+          <div class="hint">단계를 바꿔도 이미 고른 학생 기록은 지워지지 않고, 새 단계에 없는 기록은 숨겨 보관됩니다.</div>
+        </div>
+        <div id="ed-critBox"></div>
+      </div>`,
+    footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">저장</button></div>`,
+    onMount: ({ el, close }) => {
+      const sel = el.querySelector('#ed-subject');
+      const newInp = el.querySelector('#ed-newsubj');
+      sel.onchange = () => { newInp.classList.toggle('hidden', sel.value !== '__new'); if (sel.value === '__new') newInp.focus(); };
+      const schSel = el.querySelector('#ed-scheme');
+      const critBox = el.querySelector('#ed-critBox');
+      const collect = () => {
+        critBox.querySelectorAll('[data-crit]').forEach((ta, i) => { draft[i] = ta.value; });
+      };
+      const drawCriteria = () => {
+        const lv = levelsOfScheme(schSel.value);
+        if (!lv.length) {
+          critBox.innerHTML = `<div class="hint">${schSel.value === 'record' ? '기록형은 학생마다 한 줄 서술 기록을 적습니다 — 단계별 기준 문구는 없습니다.' : schSel.value === 'score' ? '점수형은 단계 없이 점수(숫자)만 적습니다.' : '학년도 설정 단계를 그대로 씁니다.'}</div>`;
+          return;
+        }
+        const cur = evalCriteriaOf(e);
+        critBox.innerHTML = `<div class="critedit"><div class="ce-hd">단계별 평가 기준 문구 <span class="small">— 평가 화면 상세에 함께 보입니다 (비우면 저장 안 함)</span></div>
+          ${lv.map((l, i) => `<label class="ce-row"><span class="ecmark ${l.id}">${esc(l.mark)}${l.mark === l.ko ? '' : `<em>${esc(l.ko)}</em>`}</span><textarea data-crit="${i}" rows="2" placeholder="${esc(l.ko)} 기준 — 학생이 무엇을 하면 ${esc(l.ko)}인지 적어 주세요">${esc(draft[i] != null && draft[i] !== '' ? draft[i] : (cur[l.ko] || ''))}</textarea></label>`).join('')}
+          </div>`;
+      };
+      schSel.onchange = () => { collect(); draft = levelsOfScheme(schSel.value).map((l, i) => draft[i] || ''); drawCriteria(); };
+      drawCriteria();
+
+      el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelector('[data-a=save]').onclick = () => {
+        const title = el.querySelector('#ed-title').value.trim();
+        if (!title) { toast('평가 이름을 적어 주세요', 'err'); return; }
+        let subject = sel.value;
+        if (subject === '__new') {
+          const ns = normalizeSubject(newInp.value.trim() || newInp.value.trim());
+          if (!ns) { toast('새 과목 이름을 적어 주세요', 'err'); newInp.focus(); return; }
+          if (!subs.includes(ns)) subs.push(ns);
+          subject = ns;
+        }
+        const date = el.querySelector('#ed-date').value || e.date;
+        const v = schSel.value;
+        e.term = el.querySelector('#ed-term').value;
+        e.type = el.querySelector('#ed-type').value;
+        e.subject = subject;
+        e.date = date;
+        e.title = title;
+        e.unit = el.querySelector('#ed-unit').value.trim();
+        e.total = Number(el.querySelector('#ed-total').value) || 100;
+        const stdEl = el.querySelector('#ed-standard');
+        if (stdEl) e.standard = stdEl.value.trim();
+        setEvalScale(e, v === 'default' ? '' : v);
+        if (v === '3' || v === '4') {
+          collect();
+          const lv = levelsOfScheme(v);
+          const crit = {};
+          lv.forEach((l, i) => { const t = String(draft[i] || '').trim(); if (t) crit[l.ko] = t; });
+          if (Object.keys(crit).length) e.criteria = crit; else delete e.criteria;
+        } else if (v === 'score' || v === 'record') {
+          delete e.criteria;
+        }
+        app.evalTerm = e.term; app.evalSubject = 'all'; app.evalFilter = 'all'; app.evalId = e.id;
+        touch(); close(); app.render();
+        toast('평가를 수정했습니다', 'ok');
       };
     }
   });
@@ -618,21 +811,23 @@ function decodeTextBuffer(buf) {
 
 function openEvalImport() {
   const term0 = app.evalTerm || '2';
+  const baseYear = Number(S.year) || new Date().getFullYear();
   let mode = 'none';
   let rows = [];
   let checked = [];
   let errMsg = '';
+  let docInfo = null;                      // 파일에서 읽은 제목·과목·학기 (v1.7.9)
 
   const isDup = r => evals().some(e => String(e.date).slice(0, 10) === r.date && e.subject === r.subject && e.title === r.title);
 
   openModal({
     title: '📄 평가계획 파일로 평가 목록 만들기',
-    sub: '평가일 · 학기 · 과목 · 평가명 · 종류 · 배점이 적힌 표를 올리면 평가 목록에 한꺼번에 세팅됩니다',
+    sub: '평가일 · 학기 · 과목 · 평가명 · 종류 · 배점이 적힌 표, 또는 평가 기준 상·중·하가 있는 운영계획 표를 올리면 평가 목록에 한꺼번에 세팅됩니다',
     key: 'evalImport', size: 'wide',
     body: `<div class="flowbox">
         <div class="fb-step"><i>1</i><b>평가계획 파일</b><small>CSV · XLSX · HWPX</small></div>
         <div class="fb-arrow">→</div>
-        <div class="fb-step"><i>2</i><b>평가 줄 확인</b><small>평가일 · 과목 · 평가명 · 종류 · 배점</small></div>
+        <div class="fb-step"><i>2</i><b>평가 줄 확인</b><small>병합 표 복원 · 상·중·하 단계 자동</small></div>
         <div class="fb-arrow">→</div>
         <div class="fb-step"><i>3</i><b>평가 목록에 추가</b><small>점수는 평가 탭에서 기록</small></div>
       </div>
@@ -645,8 +840,8 @@ function openEvalImport() {
 
       <div class="imp-prev" id="imPrev"></div>
       <div class="imphint">
-        <b>표 머리글</b> · <code>평가일, 학기, 과목, 평가명, 종류, 배점</code>
-        <span class="small">— 머리글이 있으면 열 순서가 달라도 되고, 단원 · 영역 · 평가요소 · 성취기준 열도 찾아 읽습니다. 과목명은 과목탭으로 자동 생성됩니다.</span>
+        <b>표 머리글</b> · <code>평가일, 학기, 과목, 평가명, 종류, 배점</code> · <code>시기, 성취기준, 단원명, 평가 영역, 평가 요소, 평가 기준</code>
+        <span class="small">— 머리글이 있으면 열 순서가 달라도 되고, 병합된 칸(rowSpan·colSpan)은 2D 격자로 되살려 읽습니다. 성취기준 코드 <code>[2국02-01]</code>·제목 <code>국어과 교수학습 및 평가 운영계획</code>으로 과목과 학기, 상·중·하 3단계(또는 4단계)와 단계별 기준 문장을 자동으로 잡습니다.</span>
       </div>`,
     footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push"><button class="btn primary" data-a="apply" disabled>평가 목록에 추가 (0건)</button></div>`,
     onMount: ({ el, close }) => {
@@ -655,19 +850,23 @@ function openEvalImport() {
       const dropTitle = el.querySelector('#imDropTitle');
 
       const tableHTML = (list) => `
-        <div class="imtable">
+        <div class="imtable evplan">
           <div class="imt-scroll">
-            <div class="imt-hd"><span></span><span>평가일</span><span>학기</span><span>과목</span><span>평가명</span><span>종류</span><span>배점</span></div>
+            <div class="imt-hd"><span></span><span>평가일</span><span>학기</span><span>과목</span><span>평가명</span><span>종류</span><span>단계</span><span>배점</span></div>
             ${list.map((r, i) => {
         const isOn = checked[i];
         const dup = r._dup;
+        const lvTxt = r.scale === '3' ? '상·중·하' : r.scale === '4' ? '4단계' : '';
+        const critTxt = r.criteria ? Object.entries(r.criteria).map(([k, v]) => `${k}: ${v}`).join(' / ') : '';
+        const tip = [r.standard ? '성취기준: ' + r.standard : '', r.area ? '영역: ' + r.area : '', r.element ? '평가 요소: ' + r.element : '', r.unit ? '단원: ' + r.unit : '', critTxt].filter(Boolean).join(' · ');
         return `<label class="imt-row ${isOn ? '' : 'off'}">
                 <input class="ck" type="checkbox" data-i="${i}" ${isOn ? 'checked' : ''} ${dup ? 'title="이미 같은 평가가 목록에 있습니다"' : ''}>
                 <span class="d">${esc(r.date ? shortMD(r.date) : '날짜 없음')}</span>
                 <span class="tm">${esc(r.term ? r.term + '학기' : '')}</span>
                 <span class="sj">${esc(r.subject || '—')}</span>
-                <span class="t" title="${esc(r.title)}">${esc(r.title || '평가명 없음')}</span>
+                <span class="t" title="${esc(tip || r.title)}">${esc(r.title || '평가명 없음')}</span>
                 <span class="ty ${/수행/.test(r.type) ? 'perf' : 'unit'}">${esc(/수행/.test(r.type) ? '수행' : '단원')}</span>
+                <span class="lvtag ${r.scale === '3' ? 's3' : r.scale === '4' ? 's4' : ''}" title="${esc(critTxt)}">${esc(lvTxt || '—')}</span>
                 <span class="tot">${esc(r.total || '—')}${r.total ? '점' : ''}</span>
               </label>`;
       }).join('')}
@@ -710,9 +909,9 @@ function openEvalImport() {
         }
         const on = checked.filter(Boolean).length;
         prev.innerHTML = `<div class="imt-top"><span class="imtag plan">읽은 평가계획</span><b>${rows.length}건</b>
-            <span class="small">${rows.some(r => r._dup) ? '이미 있는 평가는 체크를 풀었습니다' : '평가 목록에 그대로 등록됩니다'}</span></div>
+            <span class="small">${rows.some(r => r._dup) ? '이미 있는 평가는 체크를 풀었습니다' : '평가 목록에 그대로 등록됩니다'}${rows.filter(r => r.criteria).length ? ` · 단계별 기준 ${rows.filter(r => r.criteria).length}건` : ''}</span></div>
           ${tableHTML(rows)}
-          <div class="imnote">${on}건을 넣으면 이 탭의 평가 목록에 빈 점수칸으로 생기고, 파일에 있는 과목명은 과목탭으로 자동 생성됩니다 · 점수·◎○△×는 평가를 골라 기록하세요.</div>`;
+          <div class="imnote">${on}건을 넣으면 이 탭의 평가 목록에 빈 점수칸으로 생기고, 파일에 있는 과목명은 과목탭으로 자동 생성됩니다 · 상·중·하가 있는 평가는 3단계로 자동 설정됩니다.</div>`;
         syncApply();
       };
 
@@ -751,7 +950,17 @@ function openEvalImport() {
           if (ext === 'xls') { fail(XLS_OLD_MSG); return; }
           if (ext === 'csv' || ext === 'txt') {
             const buf = await f.arrayBuffer();
-            const r = parsePlanTable(decodeTextBuffer(buf), term0);
+            const text = decodeTextBuffer(buf);
+            const matrix = textToMatrix(text);
+            const info = detectDocInfo(matrix.map(r => r.join(' ')), term0, baseYear);
+            docInfo = info;
+            const sp = parseAnyPlan(matrix, info);
+            if (sp.rows.length) {
+              sp.rows.forEach(r => { if (!r.term) r.term = info.term || term0; });
+              done('plan', sp.rows, sp.format === 'detailed' ? '세부 운영계획형 · 상·중·하 단계 자동' : '요약 안내형');
+              return;
+            }
+            const r = parsePlanTable(text, term0);
             if (r.mode === 'score') { done('score', r.rows, ''); return; }
             if (!r.rows.length) { fail(NO_ITEMS_MSG); return; }
             done('plan', r.rows, '');
@@ -760,32 +969,62 @@ function openEvalImport() {
           if (ext === 'xlsx') {
             const buf = await f.arrayBuffer();
             const res = await readXlsx(buf);
-            let best = null; let sheetName = '';
+            let best = null; let sheetName = ''; let note = '';
             for (const sh of (res.sheets || [])) {
+              const info = detectDocInfo(sh.rows.map(r => r.join(' ')), term0, baseYear);
+              const sp = parseAnyPlan(sh.rows, info);
+              if (sp.rows.length) {
+                sp.rows.forEach(r => { if (!r.term) r.term = info.term || term0; });
+                best = { mode: 'plan', rows: sp.rows }; sheetName = sh.name;
+                note = sp.format === 'detailed' ? '세부 운영계획형 · 상·중·하 단계 자동' : '요약 안내형';
+                docInfo = info;
+                break;
+              }
+              if (docInfo == null) docInfo = info;
               const r = parsePlanMatrix(sh.rows, term0);
               if (r.mode === 'score') { best = r; sheetName = sh.name; break; }
-              if (r.rows.length > ((best && best.rows.length) || 0)) { best = r; sheetName = sh.name; }
+              if (r.rows.length > ((best && best.rows.length) || 0)) { best = r; sheetName = sh.name; note = ''; }
             }
             if (!best || best.mode === 'none' || !best.rows.length) { fail(NO_ITEMS_MSG); return; }
-            done(best.mode, best.rows, sheetName ? `${sheetName} 시트` : '');
+            done(best.mode, best.rows, [sheetName ? `${sheetName} 시트` : '', note].filter(Boolean).join(' · '));
             return;
           }
           if (ext === 'hwpx') {
             const buf = await f.arrayBuffer();
             const res = await readHwpx(buf);
-            const paraTerm = ((res.paragraphs || []).join(' ').match(/([12])\s*학기/) || [])[1] || term0;
+            const lines = res.lines || res.paragraphs || [];
+            const info = detectDocInfo(lines, term0, baseYear);
+            docInfo = info;
             let best = null; let where = '';
+            let genericBest = null;
             for (const tbl of (res.tables || [])) {
-              const r = parsePlanMatrix(tbl, paraTerm);
-              if (r.rows.length > ((best && best.rows.length) || 0)) { best = r; where = '한글 표에서 읽음'; }
+              const sp = parseAnyPlan(tbl, info);
+              if (sp.rows.length > ((best && best.rows.length) || 0)) {
+                best = sp;
+                where = sp.format === 'detailed' ? '세부 운영계획형 · 상·중·하 단계 자동' : '요약 안내형 · 병합 표 복원';
+              }
+              const g = parsePlanMatrix(tbl, info.term || term0);
+              if (g.mode === 'plan' && g.rows.length > ((genericBest && genericBest.rows.length) || 0)) genericBest = g;
             }
             if (!best || !best.rows.length) {
-              /* 표가 없으면 문단 줄을 탭/두 칸 이상 공백으로 나눠 표처럼 */
-              const paraRows = (res.paragraphs || []).map(l => l.split(/\t|\s{2,}/).map(c => c.trim())).filter(r => r.some(Boolean));
-              const r = parsePlanMatrix(paraRows, paraTerm);
-              if (r.rows.length) { best = r; where = '한글 문단에서 읽음'; }
+              if (genericBest && genericBest.rows.length) {
+                best = { mode: 'plan', rows: genericBest.rows }; where = '한글 표에서 읽음';
+              } else {
+                /* 표를 못 읽으면 문단 줄을 탭/두 칸 이상 공백으로 나눠 표처럼 */
+                const paraRows = (res.paragraphs || []).map(l => l.split(/\t|\s{2,}/).map(c => c.trim())).filter(r => r.some(Boolean));
+                const sp = parseAnyPlan(paraRows, info);
+                if (sp.rows.length) { best = sp; where = '한글 문단에서 읽음'; }
+                else {
+                  const r = parsePlanMatrix(paraRows, info.term || term0);
+                  if (r.rows.length) { best = { mode: 'plan', rows: r.rows }; where = '한글 문단에서 읽음'; }
+                }
+              }
             }
             if (!best || !best.rows.length) { fail(NO_ITEMS_MSG); return; }
+            best.rows.forEach(r => {
+              if (!r.subject || r.subject === '기타') r.subject = inferSubject(r.subject, [r.standard || '', r.title || '', r.unit || '', r.area || ''].join(' '), info);
+              if (!r.term) r.term = info.term || term0;
+            });
             done('plan', best.rows, where);
             return;
           }
@@ -814,22 +1053,36 @@ function openEvalImport() {
         const picked = rows.filter((r, i) => checked[i] && r.title);
         if (!picked.length) { toast('등록할 평가를 하나 이상 체크해 주세요', 'err'); return; }
         const subjList = subjects();
-        let madeSubj = 0;
+        let madeSubj = 0, critN = 0;
         Y().evals = Y().evals || [];
         picked.forEach(r => {
-          const subject = String(r.subject || '').trim() || '기타';
-          if (!subjList.includes(subject)) { subjList.push(subject); madeSubj++; }   // v1.7.8 — 파일의 과목명으로 과목탭 자동 생성 (중복 없이)
-          Y().evals.push({
+          const rawSub = String(r.subject || '').trim();
+          let subject = rawSub ? normalizeSubject(rawSub) : '';
+          if (!subject || subject === '기타') {
+            subject = inferSubject('', [r.standard || '', r.title || '', r.unit || '', r.area || '', r.element || ''].join(' '), docInfo || {});
+          }
+          if (!subject) subject = '기타';
+          if (!subjList.includes(subject)) { subjList.push(subject); madeSubj++; }   // 파일의 과목명으로 과목탭 자동 생성 (중복 없이)
+          const ev = {
             id: uid('ev'), term: r.term || term0, type: /수행/.test(r.type) ? '수행' : '단원',
             subject, date: r.date || todayISO(),
             title: r.title, unit: r.unit || '', total: Number(r.total) || 100, students: {},
             createdAt: new Date().toISOString(),
-          });
+          };
+          if (r.standard) ev.standard = r.standard;
+          if (r.area) ev.area = r.area;
+          if (r.element) ev.element = r.element;
+          if (r.method) ev.method = r.method;
+          if (r.scale === '3' || r.scale === '4') {
+            ev.mode = 'level'; ev.scale = r.scale;
+            if (r.criteria) { ev.criteria = r.criteria; critN++; }
+          }
+          Y().evals.push(ev);
         });
         app.evalTerm = picked[0].term || term0;
         app.evalFilter = 'all'; app.evalSubject = 'all'; app.evalId = null;
         touch(); close(); app.render();
-        toast(`평가계획 ${picked.length}건을 평가 목록에 넣었습니다${madeSubj ? ` · 과목 ${madeSubj}개 자동 생성` : ''}`, 'ok');
+        toast(`평가계획 ${picked.length}건을 평가 목록에 넣었습니다${madeSubj ? ` · 과목 ${madeSubj}개 자동 생성` : ''}${critN ? ` · 단계 기준 ${critN}건` : ''}`, 'ok');
       };
       draw();
     }

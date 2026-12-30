@@ -9,7 +9,7 @@ import {
   attendanceStats, attStatus, attReason, setAttendance, addEvent, eventsOn, touch,
   ATT, isCustomTimetable, flushNow, holidayOn, isVacation,
   ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, removeLifeNote,
-  addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS,
+  addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS, wdKoOf, birthdaysOn,
   nextClassDay, prevClassDay, upcomingClassDay,
   isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
   isSpecialist, setSpecialist,
@@ -116,10 +116,14 @@ export function renderToday(root) {
   paintLunch(root, date);
 }
 
-/* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 ───────── */
+/* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 · v1.7.9 생일 배지 ───────── */
 function dayBarHTML(date) {
   const off = offDayOf(date);
   const badge = off ? `<span class="pill ${off.kind === 'vac' ? 'blue' : 'coral'}">${esc(off.ko)}</span>` : '';
+  const bds = birthdaysOn(date);
+  const bday = bds.length
+    ? `<span class="bday-badge" title="${esc(bds.map(s => `${s.num}번 ${s.name} (${s.birth || ''})`).join(' · '))}">🎉 ${esc(bds.map(s => s.name).join(' · '))}</span>`
+    : '';
   return `<div class="daybar">
     <div class="nav">
       <button data-nav="-1" title="이전 날 (←)">◀</button>
@@ -127,6 +131,7 @@ function dayBarHTML(date) {
     </div>
     <div class="datetitle">${korDate(date, false)} <span class="wd">${wdName(date)}요일</span> ${badge}</div>
     <button class="todaybtn" data-today="1">오늘</button>
+    ${bday}
     <div class="push"></div>
     ${airHTML()}
   </div>`;
@@ -758,15 +763,17 @@ function timetableCardHTML(date) {
   });
 
   // 하교 — 마지막 교시 아래 (점심과 같은 모양) · 설정에서 끄면 숨긴다 (v1.4.2)
+  // v1.7.9 — 그 날짜 요일에 맞는 하교 배정을 보여 준다 (분기 안 요일별)
   if (!off && ps.length && leaveEnabled()) {
-    const q = app.leaveQ || quarterOf(date);
-    const c = leaveCounts(q);
-    const afterSubs = afterSubjectCounts(q);
+    const q = quarterOf(date);
+    const wd = wdKoOf(date) || '월';
+    const c = leaveCounts(q, wd);
+    const afterSubs = afterSubjectCounts(q, wd);
     const afterTip = afterSubs.length ? ` · 방과후 ${afterSubs.map(([s, n]) => `${s} ${n}`).join(', ')}` : '';
-    rows.push(`<button class="period p14 leave14" data-leave="1" title="하교 배정 — 눌러서 하교 페이지 열기${esc(afterTip)}">
+    rows.push(`<button class="period p14 leave14" data-leave="1" title="${q}분기 ${wd}요일 하교 배정 — 눌러서 하교 페이지 열기${esc(afterTip)}">
       <div class="no">🚸</div>
       <div class="sj14"><span class="subj14">하교</span></div>
-      <div class="pg14">${q}분기</div>
+      <div class="pg14">${q}분기 ${wd}</div>
       <div class="pr14 leavecounts">
         ${LEAVE_DESTS.map(d => `<span class="lc ${d.cls}" title="${d.ko}${d.id === 'after' && afterSubs.length ? ' — ' + afterSubs.map(([s, n]) => `${s} ${n}명`).join(' · ') : ''}">${d.ko} <b>${c[d.id] || 0}</b>명</span>`).join('')}
       </div>
@@ -826,7 +833,7 @@ function wireTimetable(root, date) {
     if (e.target.closest('[data-lunch-go]')) return;
     openTodayLunch(date);
   });
-  onClick(card, '[data-leave]', () => { app.leaveQ = quarterOf(date); app.go('leave'); });
+  onClick(card, '[data-leave]', () => { app.leaveQ = quarterOf(date); app.leaveWd = wdKoOf(date) || '월'; app.go('leave'); });
 }
 
 /* ✏️ 시간표 수정 — 이 날만 과목·교시 고치기 (+ 운동장 사용 교시) */
