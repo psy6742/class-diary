@@ -9,10 +9,10 @@ import {
   S, Y, students, studentById, dayOf, ensureDay, periodsFor, attendanceOf, attendanceStats,
   attStatus, attReason, setAttendance, attKind, docSubmitted, toggleDoc, touch,
   isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
-  holidayOn, isVacation, isSchoolDay, infos, ATT,
+  isSchoolDay, infos, ATT, reorderInfos,
 } from './store.js';
 import {
-  esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO, isWeekend,
+  esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO,
 } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
@@ -20,6 +20,7 @@ import {
 } from './notice.js';
 import { loadMonth, allergyHits } from './meal.js';
 import { copyText } from './ui.js';
+import { attachInfoReorder, DRAG_ICON } from './info-reorder.js';
 import { PenPad } from './pen.js';
 import {
   cfg as gdriveCfg, isConfigured as gdriveConfigured, setCfg as gdriveSetCfg,
@@ -100,15 +101,7 @@ function subjCls(s) {
   return 'etc';
 }
 
-/** 그 날 수업이 없는 날(주말·공휴일·방학) 라벨 */
-function offLabel(date) {
-  const h = holidayOn(date);
-  if (h) return h.name || '공휴일';
-  if (isVacation(date)) return '방학';
-  if (isWeekend(date)) return '주말';
-  return '';
-}
-
+/** 그 날 수업이 없는 날(주말·공휴일·방학) 라벨 — v1.7.6: 출결 머리 줄 삭제로 쓰이지 않는다 */
 function dateLabel(date) {
   const d = parseISO(date);
   return `${d.getMonth() + 1}월 ${d.getDate()}일 <span class="wd">(${wdName(date)})</span>`;
@@ -228,6 +221,7 @@ function screenTT() {
 
   return `<div class="screen scroll ttscreen" data-screen="tt">
     <div class="datebar">
+      <div class="pgtit">📚 수업</div>
       <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
       <div class="dt">${dateLabel(date)}</div>
       <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
@@ -324,7 +318,6 @@ function fieldKindLabel(kind) {
 function screenAtt() {
   const c = attCounts();
   const date = P.date;
-  const off = offLabel(date);
   const stamp = phoneStamp();
   const rows = allStudents().map(s => {
     const a = attOf(s.id);
@@ -358,6 +351,7 @@ function screenAtt() {
 
   return `<div class="screen scroll attscreen" data-screen="att">
     <div class="datebar">
+      <div class="pgtit">🙋 출결</div>
       <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
       <div class="dt">${dateLabel(date)}</div>
       <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
@@ -365,11 +359,8 @@ function screenAtt() {
       <button class="today" data-act="daytoday">오늘</button>
     </div>
 
+    <!-- v1.7.6 — '2/1 출결 · 20명 · 수업일 · 모두 출석' 머리 줄 삭제: 5칸 숫자 박스로 바로 시작 -->
     <section class="card sumcard">
-      <div class="sumtop">
-        <h2>${date === todayISO() ? '오늘 출결' : esc(shortMD0(date)) + ' 출결'}</h2><span class="sub">${allStudents().length}명 · ${off ? esc(off) : '수업일'}</span>
-        <button class="btn sm soft" data-act="allpresent">모두 출석</button>
-      </div>
       <div class="stats">
         <div class="stat"><b>${c.present || 0}</b><span>출석</span></div>
         <div class="stat coral"><b>${c.absent || 0}</b><span>결석</span></div>
@@ -508,7 +499,8 @@ function screenPW() {
     const revealed = !!P.reveal[it.id];
     const plain = it.secret === false;
     const val = (plain || revealed) ? esc(it.value) : '••••••';
-    return `<div class="prow" data-pw="${esc(it.id)}">
+    return `<div class="prow" data-pw="${esc(it.id)}" data-sort-id="${esc(it.id)}">
+      <button type="button" class="ghostbtn pwdrag" data-draghandle="${esc(it.id)}" title="끌어서 순서 바꾸기" aria-label="${esc(it.label)} 순서 바꾸기 — 위아래로 끌거나 ↑↓ 키">${DRAG_ICON}</button>
       <div class="pwmain">
         <div class="pwlabel">${esc(it.label)}</div>
         <div class="pwval ${plain || revealed ? '' : 'masked'}">${val}</div>
@@ -522,7 +514,7 @@ function screenPW() {
   }).join('');
   return `<div class="screen scroll" data-screen="pw">
     <div class="scr-head"><h2>🔐 비번</h2><span class="sub">정보 탭 · 교실 비밀번호 · 학교 계정</span></div>
-    <section class="card pwcard">${rows || '<div class="empty" style="padding:16px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">정보 탭(아이패드)에서 교실 비밀번호·학교 계정을 추가해 두세요</div>'}</section>
+    <section class="card pwcard" data-sort-list="pw">${rows || '<div class="empty" style="padding:16px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">정보 탭(아이패드)에서 교실 비밀번호·학교 계정을 추가해 두세요</div>'}</section>
     <div class="hintbar">👁 로 잠깐 보고 📋 로 복사 · 값은 이 기기에만 저장돼요</div>
   </div>`;
 }
@@ -733,13 +725,17 @@ function sheetHTML() {
         <span class="alpairs">${pairs}</span>
       </div>`;
     }).join('');
-    const abHTML = hits.length
+    const abHTML = !ok ? '' : (hits.length
       ? `<div class="lallergy" id="pLunchAllergy">
           <div class="la-hd"><span>⚠️ 오늘 알레르기 주의</span><b class="la-n">${hits.length}명</b></div>
           <div class="la-list">${abRows}</div>
           <div class="la-note">학생정보 알레르기 · 오늘 급식 메뉴 기준 · 단독 우유는 빼고 우유가 든 요리는 표시</div>
         </div>`
-      : '';
+      : `<div class="lallergy none" id="pLunchAllergy">
+          <div class="la-hd"><span>✅ 오늘 알레르기 주의</span><b class="la-n">없음</b></div>
+          <div class="la-none">알레르기 해당 학생이 없어요</div>
+          <div class="la-note">학생정보 알레르기 · 오늘 급식 메뉴 기준 · 단독 우유는 빼고 우유가 든 요리는 표시</div>
+        </div>`);
     return `<div class="sheet-bg" data-act="close">
       <div class="sheet lunchsheet" data-stop="1">
         <div class="grab"></div>
@@ -928,18 +924,38 @@ async function paintLunch() {
   const el = document.getElementById('pLunchMenu');
   if (!el) return;
   if (P.lunchMenu && P.lunchMenu.date === date) { el.textContent = P.lunchMenu.dishes.map(d => d.name).join(' · '); return; }
-  let month = null;
-  try { month = await loadMonth(date.slice(0, 7), { background: false }); } catch (e) { month = null; }
+  const m = await ensureLunch(date);
+  if (P.date !== date) return;
   const el2 = document.getElementById('pLunchMenu');
   if (!el2) return;
+  el2.textContent = m ? m.dishes.map(d => d.name).join(' · ') : '식단 정보 없음';
+}
+
+/** v1.7.6 — 그 날 급식(메뉴 + 알레르기 해당 학생). 이미 불러 둔 날이면 그대로 돌려준다 */
+async function ensureLunch(date) {
+  if (P.lunchMenu && P.lunchMenu.date === date) return P.lunchMenu;
+  let month = null;
+  try { month = await loadMonth(date.slice(0, 7), { background: false }); } catch (e) { month = null; }
   const day = month && month.days ? month.days[date] : null;
   if (!day || !Array.isArray(day.dishes) || !day.dishes.length) {
-    P.lunchMenu = null;
-    el2.textContent = '식단 정보 없음';
-    return;
+    if (P.date === date) P.lunchMenu = null;
+    return null;
   }
-  P.lunchMenu = { date, dishes: day.dishes, cal: day.cal || day.calInfo || '', hits: allergyHits(day) };
-  el2.textContent = day.dishes.map(d => d.name).join(' · ');
+  const m = { date, dishes: day.dishes, cal: day.cal || day.calInfo || '', hits: allergyHits(day) };
+  if (P.date === date) P.lunchMenu = m;
+  return m;
+}
+
+/** v1.7.6 — 점심 칸을 누르면(행 어디를 눌러도) 알레르기 시트를 연다.
+    메뉴를 아직 못 불러왔으면 받은 뒤 시트를 다시 그려 알레르기 학생이 빠지지 않게 한다 */
+async function openLunchSheet() {
+  const date = P.date;
+  const ready = !!(P.lunchMenu && P.lunchMenu.date === date);
+  P.sheet = { type: 'lunch' };
+  renderPhone();
+  if (ready) return;
+  await ensureLunch(date);
+  if (P.date === date && P.sheet && P.sheet.type === 'lunch') renderPhone();
 }
 
 /* ══════════════════ 동작 ══════════════════ */
@@ -1015,7 +1031,7 @@ async function onShellClick(e) {
     toast(`${ed.no}교시 기록을 저장했어요 · 아이패드에 반영`);
     return;
   }
-  if (act === 'lunch') { P.sheet = { type: 'lunch' }; renderPhone(); return; }
+  if (act === 'lunch') { openLunchSheet(); return; }
 
   /* ── 할 일 ── */
   if (act === 'tdone') {
@@ -1300,6 +1316,16 @@ export function initPhone() {
   shell.addEventListener('click', onShellClick);
   shell.addEventListener('input', onShellInput);
   shell.addEventListener('change', onShellInput);
+  /* v1.7.6 — 비번(정보) 탭 ≡ 손잡이로 항목 순서 바꾸기 (infos 배열에 저장 → 아이패드에도 반영) */
+  const pv = document.getElementById('pView');
+  if (pv) attachInfoReorder(pv, {
+    onReorder: (ids) => {
+      reorderInfos(ids);
+      touch({ silent: true });
+      renderPhone();
+      toast('순서를 바꿨어요 · 아이패드에도 반영');
+    },
+  });
   shell.addEventListener('keydown', e => {
     if (e.target && e.target.id === 'todoAdd' && e.key === 'Enter') { e.preventDefault(); const b = shell.querySelector('[data-act="tadd"]'); if (b) b.click(); }
   });

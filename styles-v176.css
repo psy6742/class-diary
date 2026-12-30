@@ -1,0 +1,30 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v176.css — v1.7.6 (데스크탑·아이패드)
+   1) 정보 탭(교실 · 학교 계정) — 각 항목 왼쪽 ≡(선 세 개) 손잡이로 순서 바꾸기
+      · 손잡이에서 시작한 터치만 touch-action:none → 목록 스크롤과 충돌 없음
+      · 끌고 있는 동안(.sort-row-drag)은 떠 보이게, 나머지 항목은 미리보기로 밀려남
+   2) 안내 문구 4↔5번 순서 바꿈(법정감염병 4번 · 학교안전공제회 5번) — JS(notice.js)만
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 정보 탭 — ≡ 손잡이 ───────── */
+html body.v14 .ifdrag {
+  flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; background: transparent; color: var(--t-tx4);
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+html body.v14 .ifdrag:hover { background: var(--t-sf3); border-color: var(--t-ln2); color: var(--t-tx2); }
+html body.v14 .ifdrag:active { cursor: grabbing; background: var(--t-sf3); border-color: var(--t-ln3); }
+html body.v14 .ifdrag svg { display: block; width: 15px; height: 15px; pointer-events: none; }
+html body.v14 .ifdrag:focus-visible { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+/* ───────── 끌기 공통 (데스크탑·폰) ───────── */
+[data-draghandle] { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.sort-dragging { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.sort-row-drag {
+  position: relative; z-index: 6;
+  box-shadow: 0 10px 22px -12px rgba(34, 48, 74, .55);
+  border-color: var(--mint-line) !important;
+  background: var(--t-sf0) !important;
+}

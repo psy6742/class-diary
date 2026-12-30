@@ -7,10 +7,11 @@
      · 안내 문구: 왼쪽 목록(5종 + 추가 문구) · 오른쪽 본문 카드(✎·🗑 · 안내 문구 복사)
        위에 슬림 한 줄 — [ 학생 고르기 ▾ ] + [ 이름 직접 입력 ] (명단에서 고르면 성을 떼고 넣는다)
    ══════════════════════════════════════════════════════════════ */
-import { Y, infos, addInfo, removeInfo, touch, students, studentById } from '../store.js';
+import { Y, infos, addInfo, removeInfo, reorderInfoGroup, touch, students, studentById } from '../store.js';
 import { app } from '../runtime.js';
 import { esc } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
+import { attachInfoReorder, DRAG_ICON } from '../info-reorder.js';
 import { seatingHTML, wireSeating } from './seating.js';
 import {
   NOTICE_META, allNoticeTemplates, templateBody, templateTitle, saveNoticeTemplate,
@@ -244,10 +245,11 @@ function infoCard(group, list, masked) {
     <div class="card-hd"><h2>${group === '교실' ? '🏫' : '🔑'} ${esc(group)}</h2><span class="sub">${list.length}개</span>
       <button class="btn sm soft" data-newinfo="${esc(group)}" style="margin-left:auto">+ 추가</button></div>
     <div class="card-bd tight">
-      ${list.length ? `<div class="infolist">
+      ${list.length ? `<div class="infolist" data-sort-list="info" data-group="${esc(group)}">
         ${list.map(it => {
     const revealed = !!app.infoReveal[it.id];
-    return `<div class="inforow" data-info="${it.id}">
+    return `<div class="inforow" data-info="${it.id}" data-sort-id="${esc(it.id)}">
+        <button type="button" class="ifdrag" data-draghandle="${esc(it.id)}" title="끌어서 순서 바꾸기" aria-label="${esc(it.label)} 순서 바꾸기 — 위아래로 끌거나 ↑↓ 키">${DRAG_ICON}</button>
         <div class="ifmain">
           <div class="iflabel">${esc(it.label)}</div>
           <div class="ifval">${it.secret === false ? esc(it.value) : revealed ? `<span class="plain">${esc(it.value)}</span>` : `<span class="masked">${masked(it)}</span>`}</div>
@@ -267,6 +269,15 @@ function infoCard(group, list, masked) {
 }
 
 function wire(root) {
+  /* v1.7.6 — ≡ 손잡이로 교실 · 학교 계정 그룹 안 항목 순서 바꾸기 (infos 배열에 저장) */
+  attachInfoReorder(root, {
+    onReorder: (ids, listEl) => {
+      const group = (listEl && listEl.dataset && listEl.dataset.group) || '교실';
+      reorderInfoGroup(group, ids);
+      touch();
+      toast('순서를 바꿨어요 · 폰에도 반영');
+    },
+  });
   onClick(root, '[data-newinfo]', (e, b) => openInfoForm(null, b.dataset.newinfo));
   onClick(root, '[data-editinfo]', (e, b) => openInfoForm(infos().find(x => x.id === b.dataset.editinfo)));
   onClick(root, '[data-reveal]', (e, b) => {

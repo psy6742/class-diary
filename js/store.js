@@ -1028,6 +1028,33 @@ export function addInfo(data) {
 export function removeInfo(id) {
   Y().infos = (Y().infos || []).filter(x => x.id !== id);
 }
+/** v1.7.6 — 정보 항목 순서 바꾸기: 화면에 놓인 ids 순서대로 infos 배열을 다시 채운다 (모르는 항목은 뒤에 그대로) */
+export function reorderInfos(orderedIds) {
+  const list = Y().infos || (Y().infos = []);
+  const byId = new Map(list.map(x => [x.id, x]));
+  const next = [];
+  const seen = new Set();
+  (orderedIds || []).forEach(id => {
+    const it = byId.get(id);
+    if (it && !seen.has(it.id)) { seen.add(it.id); next.push(it); }
+  });
+  list.forEach(it => { if (!seen.has(it.id)) next.push(it); });
+  Y().infos = next;
+  return next;
+}
+/** v1.7.6 — 한 그룹(교실 · 학교 계정) 안에서만 순서 바꾸기: 그 그룹이 차지하던 배열 자리에 새 순서를 채워 넣는다 */
+export function reorderInfoGroup(group, orderedIds) {
+  const list = Y().infos || (Y().infos = []);
+  const g = group || '교실';
+  const slots = [];
+  list.forEach((x, i) => { if ((x.group || '교실') === g) slots.push(i); });
+  const byId = new Map(list.map(x => [x.id, x]));
+  slots.forEach((slotIdx, k) => {
+    const it = byId.get((orderedIds || [])[k]);
+    if (it) list[slotIdx] = it;
+  });
+  return list;
+}
 
 /* ══════════════════════════════════════════════════════════════
    v1.4 — 하교 배정 (분기별)

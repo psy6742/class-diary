@@ -1,7 +1,7 @@
 /* ══════════════════════════════════════════════════════════════
    notice.js — v1.7.1 📋 학부모 안내 문구 5종 + 한국어 조사(받침) 도우미
    · 1 학교장허가 교외체험학습 (주말·공휴일·방학 제외 실제 수업일로 셈)
-   · 2 경조사(결혼) · 3 경조사(사망·상) · 4 학교안전공제회 · 5 법정감염병
+   · 2 경조사(결혼) · 3 경조사(사망·상) · 4 법정감염병 · 5 학교안전공제회 (v1.7.6 — 4·5번 순서 맞바꿈)
    · 받침이 있으면 이름 뒤에 '이'를 붙인다: 하윤 → 하윤이는·하윤이가·하윤이를·하윤이의
      받침이 없으면 그대로: 민서 → 민서는·민서가·민서를·민서의
    · 명단에서 고른 이름은 성(첫 글자)을 떼고 넣는다: 강하윤 → 하윤
@@ -79,15 +79,15 @@ OO의 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 �
 ○○의 빠른 쾌유를 바랍니다.`,
 };
 
-/* 안내 문구 탭에 보이는 순서 — 5번째가 법정감염병 */
-export const NOTICE_ORDER = ['field', 'wedding', 'funeral', 'safety', 'legal'];
+/* 안내 문구 탭에 보이는 순서 — v1.7.6: 4번째가 법정감염병 · 5번째가 학교안전공제회 */
+export const NOTICE_ORDER = ['field', 'wedding', 'funeral', 'legal', 'safety'];
 
 export const NOTICE_META = {
   field: { key: 'field', no: '1', kind: '체험학습', title: '<학교장허가 교외체험학습>', short: '체험학습', label: '체험학습', badge: '체험학습', sub: '기간·목적지·누적 사용 기간', cls: '' },
   wedding: { key: 'wedding', no: '2', kind: '경조사-결혼', title: '<경조사 출석인정결석 안내>', short: '경조사 결혼', label: '경조사(결혼)', badge: '결혼', sub: '1일간 · 청첩장 등', cls: 'c' },
   funeral: { key: 'funeral', no: '3', kind: '경조사-상', title: '<경조사 출석인정결석 안내>', short: '경조사 사망·상', label: '경조사(사망·상)', badge: '사망·상', sub: '5일 / 3일 · 사망진단서 등', cls: 'a' },
-  safety: { key: 'safety', no: '4', kind: 'safety', title: '학교안전공제회 보상 청구 안내', short: '학교안전공제회', label: '학교안전공제회', badge: '학교안전공제회', sub: '보상 청구 · 서류 제출', cls: 'p' },
-  legal: { key: 'legal', no: '5', kind: '법정감염병', title: '<법정감염병 출석인정결석 안내>', short: '법정감염병', label: '법정감염병', badge: '법정감염병', sub: '완치 혹은 등교 가능 진단 · 격리기간 증빙서류', cls: 'l' },
+  safety: { key: 'safety', no: '5', kind: 'safety', title: '학교안전공제회 보상 청구 안내', short: '학교안전공제회', label: '학교안전공제회', badge: '학교안전공제회', sub: '보상 청구 · 서류 제출', cls: 'p' },
+  legal: { key: 'legal', no: '4', kind: '법정감염병', title: '<법정감염병 출석인정결석 안내>', short: '법정감염병', label: '법정감염병', badge: '법정감염병', sub: '완치 혹은 등교 가능 진단 · 격리기간 증빙서류', cls: 'l' },
 };
 
 /** 출결 사유 종류 → 안내 문구 key */

@@ -1,0 +1,44 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v176-phone.css — v1.7.6 📱 폰 컴팩트 모드 (≤768px)
+   1) 수업 · 출결 탭 — 날짜 줄 맨 왼쪽(< 버튼 앞)에 📚 수업 / 🙋 출결 제목 고정
+      · 제목 폭 고정(62px) → 날짜가 바뀌어도, 수업↔출결을 오가도 제목·< 위치가 그대로
+      · `오늘` 버튼까지 390×844 · 360×800 모두 한 줄
+   2) 출결 탭 — '2/1 출결 · 20명 · 수업일 · 모두 출석' 머리 줄 삭제 → 5칸 숫자 박스부터
+   3) 수업 탭 점심 칸 — 행 어디를 눌러도 알레르기 시트가 열린다(자식은 탭을 통과)
+      · 알레르기 해당 학생이 없는 날은 '알레르기 해당 학생이 없어요' 안내 상자
+   4) 비번(정보) 탭 — 각 항목 왼쪽 ≡ 손잡이로 순서 바꾸기(아이패드와 같은 순서)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 · 출결 — < 앞 제목 ───────── */
+#phoneApp .datebar .pgtit {
+  flex: 0 0 62px; width: 62px; min-width: 62px;
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 15px; font-weight: 800; line-height: 1; letter-spacing: -0.035em;
+  color: var(--t-tx0); white-space: nowrap;
+}
+
+/* ───────── 2. 출결 — 머리 줄 삭제 뒤 5칸 박스가 카드 맨 위에서 시작 ───────── */
+#phoneApp .sumcard .stats { margin-top: 0; }
+
+/* ───────── 3. 점심 칸 — 어디를 눌러도 시트가 열리게 ───────── */
+#phoneApp .lunch2 { cursor: pointer; }
+#phoneApp .lunch2:active { filter: brightness(.985); }
+#phoneApp .lunch2 > * { pointer-events: none; }
+
+/* 알레르기 해당 학생이 없는 날 — 차분한 민트 상자 */
+#phoneApp .lallergy.none { background: var(--t-mint-soft); border-color: var(--t-mint-line); }
+#phoneApp .lallergy.none .la-hd { color: var(--t-mint-tx); }
+#phoneApp .lallergy.none .la-n { background: var(--t-mint-fill); }
+#phoneApp .lallergy.none .la-none {
+  margin-top: 4px; font-size: 14.5px; font-weight: 800; color: var(--t-mint-tx); letter-spacing: -0.02em;
+}
+#phoneApp .lallergy.none .la-note { color: var(--t-mint-tx); }
+
+/* ───────── 4. 비번(정보) 탭 — ≡ 손잡이 ───────── */
+#phoneApp .pwdrag {
+  flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border-radius: 9px;
+  cursor: grab; color: var(--t-tx4);
+}
+#phoneApp .pwdrag:active { cursor: grabbing; }
+#phoneApp .pwdrag svg { display: block; width: 15px; height: 15px; pointer-events: none; }
+#phoneApp .prow.sort-row-drag { border-radius: 10px; padding-left: 3px; padding-right: 3px; }
