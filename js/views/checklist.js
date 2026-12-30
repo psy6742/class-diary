@@ -6,8 +6,9 @@
    ══════════════════════════════════════════════════════════════ */
 import { Y, students, touch, checkTabs, itemsOfTab, addCheckTab, renameCheckTab, deleteCheckTab } from '../store.js';
 import { app } from '../runtime.js';
-import { esc, uid, todayISO, shortMD, korDate, addDaysISO } from '../util.js';
-import { openModal, toast, onClick, copyText, confirmDlg, promptDlg, openDatePicker } from '../ui.js';
+import { esc, uid, todayISO, shortMD, korDate } from '../util.js';
+import { openModal, toast, onClick, confirmDlg, promptDlg } from '../ui.js';
+import { openSendNoticePopup } from '../notice-ui.js';
 
 const CYCLE = { none: 'done', done: 'na', na: 'none' };   // 미완료 → 완료 → 해당없음 → 미완료
 const LABEL = { none: '미완료', done: '✓ 완료', na: '해당없음' };
@@ -63,6 +64,8 @@ export function renderChecklist(root) {
         <label class="checkline" style="margin:0;font-size:12px">
           <input type="checkbox" id="missOnly" ${app.checkMissingOnly ? 'checked' : ''}> 미제출자만 보기
         </label>
+        <!-- v1.7.7 — 건마다 버튼 대신 화면 상단에 안내 문구 복사 버튼 1개 -->
+        <button class="btn soft sendbtn" data-copynote="1">📋 안내 문구 복사</button>
         <button class="btn primary" data-newitem="1">+ 새 항목 추가</button>
       </div>
       <div class="grid-check">
@@ -83,7 +86,6 @@ export function renderChecklist(root) {
         </section>
         <div class="col miss-col">
           ${missingCard(list, tab.name)}
-          ${teacherTodoCard()}
         </div>
       </div>
     </div>`;
@@ -111,7 +113,13 @@ function tableHTML(listStudents, list) {
     const dueLabel = c.due ? shortMD(c.due) + ' 마감' : '';
     const stat = k.record ? `${k.done}/${k.total} 기록` : `${k.done}/${k.effective} 완료`;
     return `<th class="item" data-item="${c.id}" style="width:${itemW}px">
-        <div class="ttl">${esc(c.title)}</div>
+        <div class="ith-top">
+          <div class="ttl" title="${esc(c.title)}">${esc(c.title)}</div>
+          <div class="ithmove">
+            <button type="button" class="imv" data-move="-1" data-id="${c.id}" title="왼쪽으로" aria-label="${esc(c.title)} 왼쪽으로">◀</button>
+            <button type="button" class="imv" data-move="1" data-id="${c.id}" title="오른쪽으로" aria-label="${esc(c.title)} 오른쪽으로">▶</button>
+          </div>
+        </div>
         <div class="due">${stat} · ${k.pct}%${dueLabel ? ' · ' + dueLabel : ''}</div>
         <div class="progress ${k.pct === 100 ? 'full' : ''}"><i style="width:${k.pct}%"></i></div>
       </th>`;
@@ -195,55 +203,40 @@ function missingCard(list, tabName) {
       </article>`;
   }).join('')}
         </div>
-        ${rows.length ? '<button class="btn primary block" data-copynote="1">📋 알림장 문구 복사</button>' : ''}
       ` : '<div class="empty">미완료자가 없습니다 🎉</div>'}
     </div>
   </section>`;
 }
 
-function teacherTodoCard() {
-  const todos = Y().todos || [];
-  const done = todos.filter(t => t.done).length;
-  return `<section class="card" id="teacherTodo">
-    <div class="card-hd"><h2>✔️ 할 일</h2><span class="sub"><span class="pill navy">${done} / ${todos.length}</span></span></div>
-    <div class="card-bd">
-      <div class="todos scroll">
-        ${todos.map(t => `<div class="todo ${t.done ? 'on' : ''}">
-          <button class="box" data-ytoggle="${t.id}">${t.done ? '✓' : ''}</button>
-          <span class="lb" title="${esc(t.text)}">${esc(t.text)}</span>
-          <button class="when ${t.due ? 'on' : ''}" data-ydue="${t.id}" title="언제까지 — 눌러서 날짜 고르기">${esc(t.due ? todoDueText(t.due) : '언제')}</button>
-          <button class="del" data-ydel="${t.id}">✕</button>
-        </div>`).join('') || '<div class="empty">이번 주 할 일을 적어 두세요</div>'}
-      </div>
-      <div class="inline-add">
-        <input type="text" id="ytInput" placeholder="할 일을 입력하고 Enter">
-        <button type="button" class="duebtn" id="ytDue" style="flex:0 0 auto" title="언제까지 할 일인지 날짜 고르기">언제</button>
-        <button id="ytAdd">추가</button>
-      </div>
-    </div>
-  </section>`;
-}
+/* v1.7.7 — 우측 하단 ✔️ 할 일 박스 삭제 (수업 탭과 중복) → 미완료 안내 카드가 오른쪽 칸을 모두 쓴다 */
 
-/** '언제' 표시 — 날짜면 ~12/05, 예전에 글자로 적은 값은 그대로 */
-function todoDueText(due) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(due || ''))) return String(due || '');
-  const t = todayISO();
-  if (due === t) return '오늘까지';
-  if (due === addDaysISO(t, 1)) return '내일까지';
-  return '~' + shortMD(due);
-}
-
-function announceText(list) {
-  const lines = [];
-  list.forEach(c => {
-    if (c.mode === 'text' || c.mode === 'score') return;
-    const miss = students().filter(s => cellOf(c, s.id) === '' || cellOf(c, s.id) === undefined);
-    if (!miss.length) return;
-    const due = c.due ? ` ${korDate(c.due, false)}까지` : '';
-    lines.push(`[${c.title}] 아직 보내지 않으셨어요.${due ? due + ' 제출 부탁드립니다.' : ''}\n- ${miss.map(s => s.name).join(', ')}`);
+/** v1.7.7 — 📋 안내 문구 복사 팝업에 넣을 학생·항목 — 미완료(제출물)가 있는 학생만 */
+function sendEntries() {
+  const list = items().filter(c => c.mode !== 'text' && c.mode !== 'score');
+  const out = [];
+  students().forEach(s => {
+    const its = list
+      .filter(c => { const v = cellOf(c, s.id); return v === '' || v === undefined; })
+      .map(c => ({ id: c.id, label: c.title, due: /^\d{4}-\d{2}-\d{2}$/.test(String(c.due || '')) ? c.due : '' }));
+    if (its.length) out.push({ studentId: s.id, name: s.name, items: its });
   });
-  if (!lines.length) return '';
-  return `안녕하세요, 학부모님. 아래 항목이 아직 제출되지 않아 알려드립니다.\n\n${lines.join('\n\n')}\n\n감사합니다.`;
+  return out;
+}
+
+/** 같은 탭 안에서 항목 순서 바꾸기 — order 값을 맞바꿔 저장한다 */
+function moveItem(itemId, dir) {
+  const list = items();
+  const i = list.findIndex(x => x.id === itemId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return false;
+  const a = list[i], b = list[j];
+  const oa = Number(a.order), ob = Number(b.order);
+  a.order = ob; b.order = oa;
+  if (Number(a.order) === Number(b.order)) {
+    list.forEach((x, k) => { x.order = k; });
+    const t = list[i].order; list[i].order = list[j].order; list[j].order = t;
+  }
+  return true;
 }
 
 function wire(root) {
@@ -316,72 +309,18 @@ function wire(root) {
 
   onClick(root, '[data-newitem]', () => openItemForm(null));
   onClick(root, '[data-item]', (e, th) => {
-    if (e.target.closest('[data-cell]')) return;
+    if (e.target.closest('[data-cell]') || e.target.closest('[data-move]')) return;
     openItemForm(items().find(x => x.id === th.dataset.item));
   });
-  onClick(root, '[data-copynote]', async () => {
-    const text = announceText(items());
-    if (!text) { toast('미완료자가 없습니다', 'err'); return; }
-    const ok = await copyText(text);
-    toast(ok ? '알림장 문구를 복사했습니다 — 붙여넣기 하세요' : '복사가 막혀 있습니다 — 아래 문구를 직접 선택해 복사하세요', ok ? 'ok' : 'err');
-    openModal({
-      key: 'announce', title: '알림장 문구', sub: '필요하면 고쳐서 쓰세요',
-      body: `<textarea rows="9" style="width:100%;border:1px solid var(--t-tx6);border-radius:10px;padding:10px;font-size:12.5px;line-height:1.55">${esc(text)}</textarea>`,
-      footer: `<div class="push"><button class="btn primary" data-a="close">닫기</button></div>`,
-      onMount: ({ el, close }) => {
-        el.querySelector('[data-a=close]').onclick = close;
-        const ta = el.querySelector('textarea');
-        setTimeout(() => { ta.focus(); ta.select(); }, 60);
-      }
-    });
+  onClick(root, '[data-move]', (e, b) => {
+    e.stopPropagation();
+    if (moveItem(b.dataset.id, Number(b.dataset.move))) { touch(); toast(Number(b.dataset.move) < 0 ? '왼쪽으로 옮겼어요' : '오른쪽으로 옮겼어요'); }
   });
-
-  // 할 일 (연간) — '언제'는 날짜 달력으로 고른다 (v1.4)
-  let addYDue = '';
-  const yDueBtn = root.querySelector('#ytDue');
-  const paintYDue = () => {
-    if (!yDueBtn) return;
-    yDueBtn.textContent = addYDue ? todoDueText(addYDue) : '언제';
-    yDueBtn.classList.toggle('on', !!addYDue);
-  };
-  root.querySelectorAll('[data-ytoggle]').forEach(b => b.onclick = () => {
-    const t = (Y().todos || []).find(x => x.id === b.dataset.ytoggle);
-    if (t) { t.done = !t.done; touch(); }
+  onClick(root, '[data-copynote]', () => {
+    const entries = sendEntries();
+    if (!entries.length) { toast('미완료인 학생이 없습니다', 'err'); return; }
+    openSendNoticePopup({ entries, hint: '항목 마감일을 기본으로 채웠어요 · 직접 고치거나 지울 수 있어요' });
   });
-  root.querySelectorAll('[data-ydel]').forEach(b => b.onclick = () => {
-    Y().todos = (Y().todos || []).filter(x => x.id !== b.dataset.ydel);
-    touch();
-  });
-  root.querySelectorAll('[data-ydue]').forEach(b => b.onclick = () => {
-    const t = (Y().todos || []).find(x => x.id === b.dataset.ydue);
-    if (!t) return;
-    openDatePicker({
-      value: /^\d{4}-\d{2}-\d{2}$/.test(String(t.due || '')) ? t.due : '',
-      title: '언제까지 할까요?',
-      hint: '이 날짜까지는 체크해도 할 일 목록에 그대로 보입니다',
-      onPick: v => { t.due = v; touch(); },
-      onClear: () => { t.due = ''; touch(); },
-    });
-  });
-  if (yDueBtn) yDueBtn.onclick = () => openDatePicker({
-    value: addYDue,
-    title: '이 할 일, 언제까지 할까요?',
-    hint: '고른 날짜까지는 체크해도 할 일 목록에 남습니다',
-    onPick: v => { addYDue = v; paintYDue(); },
-    onClear: () => { addYDue = ''; paintYDue(); },
-  });
-  const addY = root.querySelector('#ytAdd');
-  if (addY) addY.onclick = () => {
-    const inp = root.querySelector('#ytInput');
-    const text = inp.value.trim();
-    if (!text) return;
-    Y().todos = Y().todos || [];
-    Y().todos.push({ id: uid('td'), text, due: addYDue || '', done: false });
-    addYDue = '';
-    touch();
-  };
-  const yi = root.querySelector('#ytInput');
-  if (yi) yi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addY.click(); } });
 }
 
 /** 항목 열의 완료/퍼센트를 그 자리에서 다시 쓴다 */
@@ -414,6 +353,7 @@ function paintMissing(root) {
 export function openItemForm(item, opts = {}) {
   const isNew = !item;
   const c = item || { title: opts.title || '', due: '', mode: 'cycle' };
+  const origTab = item ? (item.tabId || activeTabId()) : null;
   let pickTab = opts.tabId || activeTabId();
   const tabChips = () => tabs().map(t => `<button type="button" class="tabpick ${t.id === pickTab ? 'on' : ''}" data-tabpick="${t.id}">${esc(t.name)}</button>`).join('');
   const from = opts.fromPeriod;
@@ -425,7 +365,15 @@ export function openItemForm(item, opts = {}) {
       : `${counts(c).done}/${counts(c).total} 기록`,
     body: `<div class="field"><label>항목 이름</label><input type="text" id="i-title" value="${esc(c.title)}" placeholder="예: 12월 급식 신청서"></div>
       <div class="field"><label>넣을 탭</label>
-        <div class="tabpicks" id="i-tabs">${tabChips()}</div>
+        <div class="tabpickrow">
+          <div class="tabpicks" id="i-tabs">${tabChips()}</div>
+          <button type="button" class="tabpick add" id="i-addtab" title="그 자리에서 새 탭을 만들고 바로 고릅니다">＋ 새 탭 추가</button>
+        </div>
+        <div class="newtabrow" id="i-newtabrow" hidden>
+          <input type="text" id="i-newtabname" placeholder="새 탭 이름 (예: 준비물)" autocomplete="off">
+          <button type="button" class="btn sm primary" id="i-newtabok">만들기</button>
+          <button type="button" class="btn sm soft" id="i-newtabcancel">취소</button>
+        </div>
       </div>
       <div class="field"><label>마감일</label><input type="date" id="i-due" value="${esc(c.due || '')}"></div>
       <div class="field"><label>기록 방식</label>
@@ -440,10 +388,35 @@ export function openItemForm(item, opts = {}) {
       <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=cancel]').onclick = close;
-      el.querySelectorAll('[data-tabpick]').forEach(b => b.onclick = () => {
-        pickTab = b.dataset.tabpick;
-        el.querySelectorAll('[data-tabpick]').forEach(x => x.classList.toggle('on', x === b));
-      });
+      const tabsBox = el.querySelector('#i-tabs');
+      const bindTabPicks = () => {
+        el.querySelectorAll('[data-tabpick]').forEach(b => b.onclick = () => {
+          pickTab = b.dataset.tabpick;
+          el.querySelectorAll('[data-tabpick]').forEach(x => x.classList.toggle('on', x === b));
+        });
+      };
+      bindTabPicks();
+      /* v1.7.7 — 넣을 탭 줄 옆 [＋ 새 탭 추가]: 그 자리에서 이름을 넣어 바로 만들고 그 새 탭을 고른다 */
+      const addBtn = el.querySelector('#i-addtab');
+      const ntRow = el.querySelector('#i-newtabrow');
+      const ntInp = el.querySelector('#i-newtabname');
+      const openNewTab = () => { ntRow.hidden = false; addBtn.classList.add('on'); ntInp.value = ''; setTimeout(() => ntInp.focus(), 30); };
+      const closeNewTab = () => { ntRow.hidden = true; addBtn.classList.remove('on'); ntInp.value = ''; };
+      const makeTab = () => {
+        const name = ntInp.value.trim();
+        if (!name) { toast('새 탭 이름을 적어 주세요', 'err'); ntInp.focus(); return; }
+        const t = addCheckTab(name);
+        pickTab = t.id;
+        tabsBox.innerHTML = tabChips();
+        bindTabPicks();
+        closeNewTab();
+        touch({ silent: true });
+        toast(`'${t.name}' 탭을 만들었어요 · 바로 골랐습니다`, 'ok');
+      };
+      addBtn.onclick = () => { if (ntRow.hidden) openNewTab(); else closeNewTab(); };
+      el.querySelector('#i-newtabok').onclick = makeTab;
+      el.querySelector('#i-newtabcancel').onclick = closeNewTab;
+      ntInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); makeTab(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNewTab(); } });
       el.querySelectorAll('input[name=i-mode]').forEach(r => r.onchange = () => {
         el.querySelectorAll('.radio').forEach(x => x.classList.toggle('on', x.contains(r) && r.checked));
       });
@@ -458,16 +431,23 @@ export function openItemForm(item, opts = {}) {
         if (!title) { toast('항목 이름을 적어 주세요', 'err'); return; }
         const due = el.querySelector('#i-due').value;
         const mode = (el.querySelector('input[name=i-mode]:checked') || {}).value || 'cycle';
+        const moved = !isNew && pickTab !== origTab;
         if (isNew) {
-          Y().checklists.push({ id: uid('ck'), tabId: pickTab, title, due, mode, cells: {}, fromPeriod: from ? { date: app.date, subject: from.subject, no: from.no } : null, createdAt: new Date().toISOString() });
+          const cur = itemsOfTab(pickTab);
+          const minOrder = cur.reduce((m, x) => Math.min(m, Number(x.order)), 0);
+          Y().checklists.push({ id: uid('ck'), tabId: pickTab, title, due, mode, cells: {}, order: cur.length ? minOrder - 1 : 0, fromPeriod: from ? { date: app.date, subject: from.subject, no: from.no } : null, createdAt: new Date().toISOString() });
           app.checkTabId = pickTab;
         } else {
+          const prevMode = c.mode;
           c.title = title; c.due = due; c.mode = mode; c.tabId = pickTab;
-          if (mode !== 'text' && mode !== 'score') {
+          /* v1.7.7 — 탭만 옮기면(같은 기록 방식) 학생별 cells(완료/미완료/해당없음/글자/점수)를 그대로 둔다 */
+          if (mode !== 'text' && mode !== 'score' && (prevMode === 'text' || prevMode === 'score')) {
             Object.keys(c.cells || {}).forEach(sid => { if (!['done', 'na'].includes(c.cells[sid])) delete c.cells[sid]; });
           }
         }
-        touch(); close(); toast(isNew ? `${(tabs().find(t => t.id === pickTab) || {}).name || ''} 탭에 넣었습니다` : '저장했습니다', 'ok');
+        touch(); close();
+        const newTabName = (tabs().find(t => t.id === pickTab) || {}).name || '';
+        toast(isNew ? `${newTabName} 탭에 넣었습니다` : (moved ? `${newTabName} 탭으로 옮겼습니다 · 체크 기록 그대로` : '저장했습니다'), 'ok');
       };
     }
   });

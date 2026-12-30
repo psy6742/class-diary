@@ -9,15 +9,25 @@
 import { S, isSchoolDay } from './store.js';
 import { addDaysISO, wdName, uid } from './util.js';
 
+/* v1.7.7 — 5종 모두 첫인사 통일: `안녕하세요, 학부모님. ○학년 ○반 담임입니다.` (○학년 ○반 ← 설정 className)
+   · 1번 체험학습은 서연 님 원문 그대로(`금회 포함 누적 사용 기간 : ○일`, 결과 보고서 안내)
+   · 5번 학교안전공제회는 첫 두 줄을 한 줄 인사로 교체 */
+const GREET = '안녕하세요, 학부모님. ○학년 ○반 담임입니다.';
+const GREET_ATT = `${GREET} 출결과 관련하여 안내드립니다.`;
+
 export const NOTICE_TPL = {
-  field: `<학교장허가 교외체험학습>
+  field: `${GREET_ATT}
+
+<학교장허가 교외체험학습>
 기간 : ○/○(○) ~ ○/○(○) (주말 및 공휴일 제외 ○일간)
 목적지 : 
 
-* 금회까지 누적 사용 기간 : O일
+* 금회 포함 누적 사용 기간 : ○일
 * 체험학습 종료 후 일주일 이내에 결과 보고서를 반드시 제출해 주셔야 합니다. 제출하지 않으신 경우 미인정결석으로 변경 처리됩니다.`,
 
-  wedding: `<경조사 출석인정결석 안내>
+  wedding: `${GREET_ATT}
+
+<경조사 출석인정결석 안내>
 기간 : ○/○(○) (1일간)
 사유 : 
 
@@ -33,7 +43,9 @@ export const NOTICE_TPL = {
 
 가족의 경사를 축하합니다.`,
 
-  funeral: `<경조사 출석인정결석 안내>
+  funeral: `${GREET_ATT}
+
+<경조사 출석인정결석 안내>
 기간 : ○/○(○) ~ ○/○(○) (○일간)
 사유 : 
 
@@ -50,8 +62,7 @@ export const NOTICE_TPL = {
 
 삼가 고인의 명복을 빕니다.`,
 
-  safety: `안녕하세요?
-학교안전공제회 보상 청구 및 서류 제출과 관련하여 안내드립니다.
+  safety: `${GREET} 학교안전공제회 보상 청구 및 서류 제출과 관련하여 안내드립니다.
 
 [자료 업로드 방법]
 1. 학교안전공제회 홈페이지(https://www.schoolsafe.or.kr/school/login.do) 접속 → '학부모 로그인' 후 해당 내용 입력
@@ -64,7 +75,9 @@ export const NOTICE_TPL = {
 
 OO의 빠른 쾌유를 바라며, 진행 중 궁금하신 점이 있으시면 언제든 편하게 연락 주세요. 감사합니다.`,
 
-  legal: `<법정감염병 출석인정결석 안내>
+  legal: `${GREET_ATT}
+
+<법정감염병 출석인정결석 안내>
 기간 : ○/○(○) ~ (완치 혹은 등교 가능 진단이 있을 때까지)
 병명 : 
 
@@ -110,6 +123,12 @@ export const NOTICE_SUB = {
   legal: '법정감염병(출석인정)',
 };
 
+/** ○학년 ○반 → 설정의 className (예: 3학년 2반). 비면 ○학년 ○반 그대로 */
+export function withClass(text) {
+  const cls = String((S.settings && S.settings.className) || '').trim() || '○학년 ○반';
+  return String(text == null ? '' : text).replace(/○학년 ○반/g, cls);
+}
+
 /* ───────── 사용자가 고친 문구·추가한 문구 (설정에 저장) ───────── */
 function storeShape() {
   const s = (S.settings && S.settings.notices) || null;
@@ -132,12 +151,12 @@ function ensureStore() {
 /** 원문(사용자가 고친 것이 있으면 그것) */
 export function templateBody(key) {
   const st = storeShape();
-  if (st.edits[key] && typeof st.edits[key].body === 'string' && st.edits[key].body) return st.edits[key].body;
+  if (st.edits[key] && typeof st.edits[key].body === 'string' && st.edits[key].body) return withClass(st.edits[key].body);
   if (String(key).startsWith('custom:')) {
     const c = st.custom.find(x => 'custom:' + x.id === key);
     return c ? String(c.body || '') : '';
   }
-  return NOTICE_TPL[key] || '';
+  return withClass(NOTICE_TPL[key] || '');
 }
 export function templateTitle(key) {
   const m = NOTICE_META[key];
@@ -314,16 +333,16 @@ export function fieldNotice(v = {}) {
   const days = v.days || (okD ? `${schoolDaysBetween(v.from, v.to)}일간` : '○일간');
   const dest = v.dest || '';
   const accum = v.accum || '○일';
-  return replaceLine(tpl, '기간', `${period} (주말 및 공휴일 제외 ${days})`)
-    .replace('목적지 : ', `목적지 : ${dest}`)
-    .replace('누적 사용 기간 : O일', `누적 사용 기간 : ${accum}`);
+  return withClass(replaceLine(tpl, '기간', `${period} (주말 및 공휴일 제외 ${days})`)
+    .replace('목적지 : ', () => `목적지 : ${dest}`)
+    .replace(/누적 사용 기간\s*:\s*[O○]일/, () => `누적 사용 기간 : ${accum}`));
 }
 
 /** 경조사(결혼) — 날짜·사유를 채운다. 사유는 입력값만(예시 문구 없음) */
 export function weddingNotice(v = {}) {
   const tpl = v.tpl || templateBody('wedding');
   const dateTxt = isISO(v.date) ? mdWd(v.date) : '○/○(○)';
-  return replaceLine(tpl.replace('기간 : ○/○(○) (1일간)', `기간 : ${dateTxt} (1일간)`), '사유', v.reason || '');
+  return withClass(replaceLine(tpl.replace('기간 : ○/○(○) (1일간)', `기간 : ${dateTxt} (1일간)`), '사유', v.reason || ''));
 }
 
 /** 경조사(사망·상) — 시작·끝 날짜와 사유. 일간은 실제 수업일 수 */
@@ -333,7 +352,7 @@ export function funeralNotice(v = {}) {
   const fromTxt = ok ? mdWd(v.from) : '○/○(○)';
   const toTxt = ok ? mdWd(v.to) : '○/○(○)';
   const days = ok ? `${schoolDaysBetween(v.from, v.to)}일간` : '○일간';
-  return replaceLine(tpl.replace('기간 : ○/○(○) ~ ○/○(○) (○일간)', `기간 : ${fromTxt} ~ ${toTxt} (${days})`), '사유', v.reason || '');
+  return withClass(replaceLine(tpl.replace('기간 : ○/○(○) ~ ○/○(○) (○일간)', `기간 : ${fromTxt} ~ ${toTxt} (${days})`), '사유', v.reason || ''));
 }
 
 /** 법정감염병 — 시작일·병명·이름(성 뗀 이름+의/이의). 비면 OO의 그대로
@@ -346,7 +365,34 @@ export function legalNotice(v = {}) {
   t = replaceLine(t, '병명', v.illness || '');
   const g = String(v.name || '').trim();
   t = t.replace(/○○의|OO의/g, g ? g + josa(g, 'ui') : 'OO의');
-  return t;
+  return withClass(t);
+}
+
+/** 출석인정 종류 + 입력한 상세값 → 사유 칸에 보여 줄 한 줄 (v1.7.7)
+ *  [체험학습] 제주도 · [경조사] 외조모상 · [법정감염병] 독감 */
+export function fieldDetailText(kind, detail) {
+  const d = String(detail == null ? '' : detail).trim();
+  if (!d) return '';
+  const k = keyOfKind(kind);
+  const tag = k === 'field' ? '체험학습' : (k === 'wedding' || k === 'funeral') ? '경조사' : k === 'legal' ? '법정감염병' : '출석인정';
+  return `[${tag}] ${d}`;
+}
+
+/** 안내 문구 복사 팝업(체크 · 출결 서류 미제출)의 복사 문구 — 학생 이름 0건 (v1.7.7)
+ *  날짜 있음: 안녕하세요, 학부모님. ○학년 ○반 담임입니다. [ 항목 ] ○월 ○일 ○요일까지 제출 바랍니다. 감사합니다.
+ *  날짜 비움: ... [ 항목 ] 제출 바랍니다. 감사합니다. */
+export function sendDueText(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
+  const d = new Date(iso + 'T00:00:00');
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${wdName(iso)}요일까지`;
+}
+export function sendNoticeText(v = {}) {
+  const names = (Array.isArray(v.names) ? v.names : []).map(x => String(x || '').trim()).filter(Boolean);
+  const cls = String((S.settings && S.settings.className) || '').trim() || '○학년 ○반';
+  const head = `안녕하세요, 학부모님. ${cls} 담임입니다.`;
+  const item = `[ ${names.join(', ')} ]`;
+  const due = sendDueText(v.date);
+  return `${head} ${item} ${due ? due + ' ' : ''}제출 바랍니다. 감사합니다.`;
 }
 
 /** key → 안내 문구 (v: {name, date, from, to, dest, accum, reason, illness}) */
@@ -356,7 +402,7 @@ export function noticeBody(key, v = {}) {
     case 'wedding': return weddingNotice(v);
     case 'funeral': return funeralNotice(v);
     case 'legal': return legalNotice(v);
-    case 'safety': return withName(templateBody('safety'), v.name || '');
+    case 'safety': return withClass(withName(templateBody('safety'), v.name || ''));
     default: {
       if (String(key).startsWith('custom:')) return templateBody(key);
       return '';

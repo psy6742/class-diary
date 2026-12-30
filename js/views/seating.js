@@ -182,7 +182,6 @@ export function seatingHTML() {
 
 function seatBar(ym, month, placed, n) {
   return `<div class="daybar seatbar">
-    <div class="datetitle">🪑 자리배치도</div>
     <div class="seg" id="infoSeg">
       <button data-iv="info">🔐 비밀번호·계정</button>
       <button data-iv="notice">📋 안내 문구</button>

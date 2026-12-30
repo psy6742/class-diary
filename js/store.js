@@ -431,8 +431,24 @@ export function setAttendance(date, studentId, status, reason, extra) {
     // v1.7.0 — 출석인정 사유 종류(kind: '체험학습' | '경조사-결혼' | '경조사-상') · 이전 기록의 종류는 유지
     const kind = (extra && extra.kind !== undefined) ? extra.kind : (status === 'field' ? prev.kind : undefined);
     if (kind) rec.kind = kind;
+    // v1.7.7 — 안내 문구 팝업에서 입력한 상세값(목적지 · 사유 · 병명)을 사유 칸 뒤에 보여 준다
+    const detail = (extra && extra.detail !== undefined) ? extra.detail : (status === 'field' ? prev.detail : undefined);
+    if (detail) rec.detail = detail;
     d.attendance[studentId] = rec;
   }
+  d.updatedAt = new Date().toISOString();
+}
+/** v1.7.7 — 출석인정 기록에 남긴 상세값 (체험학습 목적지 · 경조사 사유 · 법정감염병 병명) */
+export function attDetail(date, studentId) {
+  const a = attendanceOf(date);
+  return (a[studentId] && a[studentId].detail) || '';
+}
+export function setAttDetail(date, studentId, detail) {
+  const d = ensureDay(date);
+  const rec = d.attendance && d.attendance[studentId];
+  if (!rec) return;
+  const v = String(detail == null ? '' : detail).trim();
+  if (v) rec.detail = v; else delete rec.detail;
   d.updatedAt = new Date().toISOString();
 }
 /** v1.7.0 — 출석인정 사유 종류 (체험학습 · 경조사-결혼 · 경조사-상). 옛 기록은 없을 수 있다 */
@@ -556,6 +572,57 @@ export function isSchoolDay(date) {
   if (holidayOn(date)) return false;
   if (isVacation(date)) return false;
   return true;
+}
+
+/* ───────── v1.7.7 — 출결 서류 제출 기본 마감일 ─────────
+   1) 연속된 해당 출결(결석·출석인정)이 끝난 다음 등교일(복귀일) + 7일
+      (예: 12/23 수요일까지 결석 → 12/24 목요일 복귀 → 12/31)
+   2) 주말 · 공휴일(자율휴업일 포함)과 겹치면 → 그 다음 등교일
+   3) 방학 기간과 겹치면 → 방학식(방학 전 마지막 등교일)의 직전 등교일로 당김 */
+function nextSchoolDayAfter(date, limit = 90) {
+  let d = date;
+  for (let i = 0; i < limit; i++) { d = addDaysISO(d, 1); if (isSchoolDay(d)) return d; }
+  return '';
+}
+function schoolDayOnOrBefore(date, limit = 120) {
+  let d = date;
+  for (let i = 0; i < limit; i++) { if (isSchoolDay(d)) return d; d = addDaysISO(d, -1); }
+  return '';
+}
+/** 그 날짜가 들어 있는 방학 구간 (해·학년도 경계를 넘어도 찾는다) */
+function vacationOf(date) {
+  const ys = [Number(String(date).slice(0, 4)), Number(String(date).slice(0, 4)) - 1, Number(String(date).slice(0, 4)) + 1];
+  for (const y of ys) {
+    const hit = vacationsFor(y).find(v => v && v.from && v.to && date >= v.from && date <= v.to);
+    if (hit) return hit;
+  }
+  return null;
+}
+export function docDeadline(date, studentId) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return '';
+  if (!isSchoolDay(date)) return '';
+  const isAway = d => { const s = attStatus(d, studentId); return s === 'absent' || s === 'field'; };
+  if (!isAway(date)) return '';
+  let end = date;
+  for (let i = 0; i < 60; i++) {
+    const nx = nextSchoolDayAfter(end);
+    if (!nx || !isAway(nx)) break;
+    end = nx;
+  }
+  const ret = nextSchoolDayAfter(end);            // 등교 복귀일
+  if (!ret) return '';
+  let d = addDaysISO(ret, 7);
+  const vac = vacationOf(d);
+  if (vac) {                                      // 방학 기간과 겹치면 → 방학식 전날
+    const banghak = schoolDayOnOrBefore(addDaysISO(vac.from, -1));   // 방학 전 마지막 등교일 = 방학식
+    const before = banghak ? schoolDayOnOrBefore(addDaysISO(banghak, -1)) : '';
+    return before || d;
+  }
+  if (!isSchoolDay(d)) {                          // 주말 · 공휴일 · 휴업일이면 그 다음 등교일로
+    const nx = nextSchoolDayAfter(d);
+    if (nx) d = nx;
+  }
+  return d;
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -825,11 +892,19 @@ export function deleteCheckTab(id) {
   if (!y.checkTabs.length) y.checkTabs = DEFAULT_CHECK_TABS.map(x => ({ ...x }));
   return y.checkTabs;
 }
-/** 탭에 속한 항목 — 예전(v1.2) 항목은 첫 탭으로 */
+/** 탭에 속한 항목 — 예전(v1.2) 항목은 첫 탭으로
+ *  v1.7.7 — order 오름차순(작을수록 왼쪽). order 가 없는 옛 항목은 만든 시각 최신순(최신이 왼쪽)으로 매긴다 */
 export function itemsOfTab(tabId) {
   const tabs = checkTabs();
   const first = tabs[0] ? tabs[0].id : null;
-  return (Y().checklists || []).filter(c => (c.tabId || first) === tabId);
+  const list = (Y().checklists || []).filter(c => (c.tabId || first) === tabId);
+  if (list.some(c => !Number.isFinite(Number(c.order)) || c.order === null || c.order === '')) {
+    const has = list.filter(c => c.order !== null && c.order !== '' && Number.isFinite(Number(c.order))).sort((a, b) => Number(a.order) - Number(b.order));
+    const no = list.filter(c => !(c.order !== null && c.order !== '' && Number.isFinite(Number(c.order))))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    [...has, ...no].forEach((c, i) => { c.order = i; });
+  }
+  return list.slice().sort((a, b) => Number(a.order) - Number(b.order));
 }
 
 /* ══════════════════════════════════════════════════════════

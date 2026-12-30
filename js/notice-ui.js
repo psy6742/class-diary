@@ -11,7 +11,7 @@ import { openModal, toast, copyText } from './ui.js';
 import { esc, todayISO, addDaysISO } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
-  mdWd, fieldTotalDays, templateBody, stripSurname,
+  mdWd, fieldTotalDays, templateBody, stripSurname, sendNoticeText,
 } from './notice.js';
 
 /** 출석인정 사유 → 출결 사유 기본값 */
@@ -52,16 +52,18 @@ export function openNoticePopup(opts = {}) {
   const key = keyOfKind(kind) || 'field';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(opts.date || '')) ? opts.date : todayISO();
   const studentId = opts.studentId || opts.sid || null;
+  const onDetail = typeof opts.onDetail === 'function' ? opts.onDetail : null;   // v1.7.7 — 입력한 목적지·사유·병명을 출결 줄에 바로 남긴다
+  const initDetail = String(opts.detail || '').trim();
 
   /* 입력값 */
   const v = {
     from: opts.from || date,
     to: opts.to || addDaysISO(opts.from || date, key === 'field' ? 1 : 0),
     date: opts.date || date,
-    dest: opts.dest || '',
+    dest: opts.dest != null ? opts.dest : (key === 'field' ? initDetail : ''),
     accum: '',
-    reason: '',
-    illness: '',
+    reason: opts.reason != null ? opts.reason : ((key === 'wedding' || key === 'funeral') ? initDetail : ''),
+    illness: opts.illness != null ? opts.illness : (key === 'legal' ? initDetail : ''),
   };
   let accumAuto = true;
   if (key === 'field') {
@@ -138,7 +140,7 @@ export function openNoticePopup(opts = {}) {
         const syncAccum = () => { if (accumAuto) { v.accum = accumText(studentId, v.from, v.to); const a = el.querySelector('#ntAccum'); if (a) a.value = v.accum; } };
         bind('#ntFrom', val => { v.from = val; syncAccum(); });
         bind('#ntTo', val => { v.to = val; syncAccum(); });
-        bind('#ntDest', val => { v.dest = val; });
+        bind('#ntDest', val => { v.dest = val; if (onDetail) onDetail(val); });
         bind('#ntAccum', val => {
           v.accum = val;
           const auto = accumText(studentId, v.from, v.to);
@@ -146,14 +148,14 @@ export function openNoticePopup(opts = {}) {
         });
       } else if (key === 'wedding') {
         bind('#ntWedDate', val => { v.date = val; });
-        bind('#ntReason', val => { v.reason = val; });
+        bind('#ntReason', val => { v.reason = val; if (onDetail) onDetail(val); });
       } else if (key === 'funeral') {
         bind('#ntFrom', val => { v.from = val; });
         bind('#ntTo', val => { v.to = val; });
-        bind('#ntReason', val => { v.reason = val; });
+        bind('#ntReason', val => { v.reason = val; if (onDetail) onDetail(val); });
       } else if (key === 'legal') {
         bind('#ntFrom', val => { v.from = val; });
-        bind('#ntIllness', val => { v.illness = val; });
+        bind('#ntIllness', val => { v.illness = val; if (onDetail) onDetail(val); });
       }
       el.querySelector('[data-a=close]').onclick = close;
       el.querySelector('[data-a=copy]').onclick = async () => {
@@ -176,4 +178,102 @@ function accumText(studentId, from, to) {
   if (!studentId) return '';
   if (!isISO(from) || !isISO(to) || to < from) return '';
   return `${fieldTotalDays(studentId, from, to)}일`;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.7.7 — 📋 안내 문구 복사 팝업 (체크 탭 · 출결 서류 미제출자만 보기 공통)
+   · entries: [{ studentId, name, items: [{ id, label, due }] }] — 미제출·미완료 있는 학생만
+   · 학생 고르기(안내 문구 탭과 같은 슬림 스타일) · 항목 체크박스(기본 전체 체크 · 쉼표로 한 문장)
+   · 마감일 날짜 선택칸(직접 수정 · 지우면 문구에서 ○월 ○일 ○요일까지 자동 제외)
+   · 복사 문구에는 학생 이름 0건
+   ══════════════════════════════════════════════════════════════ */
+export function openSendNoticePopup(opts = {}) {
+  const entries = (Array.isArray(opts.entries) ? opts.entries : []).filter(e => e && Array.isArray(e.items) && e.items.length);
+  if (!entries.length) { toast('미제출·미완료인 학생이 없습니다', 'err'); return; }
+  const isISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  const itemDue = it => (isISO(it.due) ? it.due : '');
+  const mdOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return m ? `${Number(m[2])}/${Number(m[3])}` : ''; };
+
+  let stuIdx = entries.findIndex(e => e.studentId === opts.studentId);
+  if (stuIdx < 0) stuIdx = 0;
+  let checked = new Set();
+  let due = '';
+  let dueManual = false;
+  const cur = () => entries[stuIdx];
+  const autoDue = () => {
+    const dues = cur().items.filter(it => checked.has(it.id)).map(itemDue).filter(Boolean).sort();
+    return dues[0] || '';
+  };
+  const resetStudent = idx => {
+    stuIdx = Math.max(0, Math.min(entries.length - 1, idx));
+    checked = new Set(cur().items.map(it => it.id));
+    dueManual = false;
+    due = autoDue();
+  };
+  resetStudent(stuIdx);
+
+  const itemsHTML = () => cur().items.map(it => `<label class="senditem">
+      <input type="checkbox" data-senditem="${esc(it.id)}" ${checked.has(it.id) ? 'checked' : ''}>
+      <span class="senditem-t">${esc(it.label)}</span>
+      ${itemDue(it) ? `<i class="senditem-d">${esc(mdOf(itemDue(it)))} 마감</i>` : ''}
+    </label>`).join('');
+  const namesSel = () => cur().items.filter(it => checked.has(it.id)).map(it => it.label);
+
+  openModal({
+    key: 'sendNotice', size: 'default', closable: true,
+    title: '📋 안내 문구 복사',
+    sub: '학생을 고르고 항목·마감일을 확인한 뒤 복사하세요 — 학생 이름은 문구에 들어가지 않아요',
+    body: `<div class="sendpop">
+      <div class="ntc-slim send-slim">
+        <span class="ntc-lb">👤 학생 고르기</span>
+        <select id="sendStudent" class="ntc-sel" aria-label="학생 고르기">
+          ${entries.map((e, i) => `<option value="${i}" ${i === stuIdx ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+        </select>
+        <span class="ntc-hint">${esc(opts.studentHint || '미제출·미완료 있는 학생만')}</span>
+      </div>
+      <div class="send-lb">항목 <span>여러 건은 쉼표(, )로 한 문장에 묶여요 · 체크를 풀면 그 건만 빠져요</span></div>
+      <div class="send-items" id="sendItems">${itemsHTML()}</div>
+      <div class="send-row">
+        <label class="send-due"><span>마감일</span><input type="date" id="sendDue" value="${esc(due)}" aria-label="마감일"></label>
+        <button type="button" class="btn sm soft" id="sendDueClear" title="날짜를 비우면 문구에서 날짜 부분이 빠집니다">날짜 지우기</button>
+      </div>
+      <pre class="ntbox" id="sendBox"></pre>
+      <div class="send-hint">${esc(opts.hint || '마감일을 직접 고치거나 지울 수 있어요')}</div>
+    </div>`,
+    footer: `<button class="btn soft" data-a="close">닫기</button><div class="push"><button class="btn primary" data-a="copy">📋 복사</button></div>`,
+    onMount: ({ el, close }) => {
+      const box = el.querySelector('#sendBox');
+      const dueInp = el.querySelector('#sendDue');
+      const paint = () => {
+        const names = namesSel();
+        box.textContent = names.length ? sendNoticeText({ names, date: due }) : '항목을 하나 이상 체크해 주세요.';
+        if (dueInp.value !== due) dueInp.value = due;
+      };
+      const syncAuto = () => { if (!dueManual) due = autoDue(); };
+      el.querySelector('#sendStudent').onchange = e => {
+        resetStudent(Number(e.target.value) || 0);
+        el.querySelector('#sendItems').innerHTML = itemsHTML();
+        paint();
+      };
+      el.querySelector('#sendItems').addEventListener('change', e => {
+        const cb = e.target.closest('[data-senditem]');
+        if (!cb) return;
+        if (cb.checked) checked.add(cb.dataset.senditem); else checked.delete(cb.dataset.senditem);
+        syncAuto();
+        paint();
+      });
+      const onDue = () => { due = isISO(dueInp.value) ? dueInp.value : ''; dueManual = true; paint(); };
+      dueInp.addEventListener('input', onDue);
+      dueInp.addEventListener('change', onDue);
+      el.querySelector('#sendDueClear').onclick = () => { due = ''; dueManual = true; paint(); };
+      paint();
+      el.querySelector('[data-a=close]').onclick = close;
+      el.querySelector('[data-a=copy]').onclick = async () => {
+        const names = namesSel();
+        if (!names.length) { toast('항목을 먼저 체크해 주세요', 'err'); return; }
+        const ok = await copyText(sendNoticeText({ names, date: due }));
+        toast(ok ? '안내 문구를 복사했습니다 — 붙여넣기 하세요' : '복사하지 못했습니다', ok ? 'ok' : 'err');
+      };
+    }
+  });
 }

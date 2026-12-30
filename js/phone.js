@@ -7,7 +7,7 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, studentById, dayOf, ensureDay, periodsFor, attendanceOf, attendanceStats,
-  attStatus, attReason, setAttendance, attKind, docSubmitted, toggleDoc, touch,
+  attStatus, attReason, attKind, attDetail, setAttDetail, setAttendance, docSubmitted, toggleDoc, touch,
   isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
   isSchoolDay, infos, ATT, reorderInfos,
 } from './store.js';
@@ -16,9 +16,9 @@ import {
 } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
-  fieldTotalDays, templateBody, allNoticeTemplates, stripSurname,
+  fieldTotalDays, templateBody, allNoticeTemplates, stripSurname, fieldDetailText,
 } from './notice.js';
-import { loadMonth, allergyHits } from './meal.js';
+import { loadMonth, allergyHits, dishHits } from './meal.js';
 import { copyText } from './ui.js';
 import { attachInfoReorder, DRAG_ICON } from './info-reorder.js';
 import { PenPad } from './pen.js';
@@ -331,7 +331,9 @@ function screenAtt() {
     let extra = '';
     if (st === 'field') {
       const kind = a.kind || '';
-      extra = `<span class="tagchip blue noticechip" data-act="notice" data-sid="${esc(s.id)}" role="button" title="눌러서 안내 문구 다시 보기" aria-label="${esc(s.name)} ${fieldKindLabel(kind)} — 안내 문구 보기">${fieldKindLabel(kind)}</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(a.reason || '사유 없음')}</span>`;
+      /* v1.7.7 — 팝업에서 입력한 목적지·사유·병명을 사유 칸 알약 바로 뒤에 [체험학습] 제주도 처럼 자동 표시 */
+      const det = fieldDetailText(kind, a.detail || '');
+      extra = `<span class="tagchip blue noticechip" data-act="notice" data-sid="${esc(s.id)}" role="button" title="눌러서 안내 문구 다시 보기" aria-label="${esc(s.name)} ${fieldKindLabel(kind)} — 안내 문구 보기">${fieldKindLabel(kind)}</span><span class="reason ${det ? 'fdetail' : ''}" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(det || a.reason || '사유 없음')}</span>`;
     } else if (st === 'absent') {
       const submitted = docSubmitted(date, s.id);
       extra = `<button class="docchip ${submitted ? 'on' : ''}" data-act="doc" data-sid="${esc(s.id)}">${submitted ? '📄 서류 제출' : '📄 서류 미제출'}</button><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 적기">${esc(a.reason || '사유 적기')}</span>`;
@@ -547,6 +549,13 @@ function noticeValsFor(sid, kind) {
       dest: '', accum: '', accumAuto: true, reason: '', illness: '',
     };
     if (key === 'field') v.accum = phoneAccumFor(sid, v.from, v.to);
+    /* v1.7.7 — 출석인정 종류가 같으면 팝업에서 입력해 둔 상세값(목적지·사유·병명)을 다시 채운다 */
+    const rec = attendanceOf(date)[sid] || {};
+    if (rec.status === 'field' && (rec.kind || '') === kind && rec.detail) {
+      if (key === 'field') v.dest = rec.detail;
+      else if (key === 'legal') v.illness = rec.detail;
+      else v.reason = rec.detail;
+    }
     P.notice = v;
   }
   return P.notice;
@@ -717,25 +726,26 @@ function sheetHTML() {
     const ok = !!(m && m.date === P.date && m.dishes);
     const dishes = ok ? m.dishes : null;
     const hits = ok && Array.isArray(m.hits) ? m.hits : [];
-    /* v1.7.2 — 오늘 알레르기 해당 학생 + 원인 음식(메뉴)을 크게 보여 준다 */
-    const abRows = hits.map(h => {
-      const pairs = (h.pairs || []).map(p => `<span class="alpair"><b class="aldish">${esc(p.dish)}</b><i class="alnm">${esc(p.allergen)}</i></span>`).join('');
-      return `<div class="alrow">
-        <span class="alwho"><span class="alno">${h.student.num}</span>${esc(h.student.name)}</span>
-        <span class="alpairs">${pairs}</span>
+    /* v1.7.7 — 위 빨간 '오늘 알레르기 주의' 박스를 없애고 식단 메뉴 목록에 '음식별' 하나로 통합
+       · 알레르기 없는 반찬: 깔끔한 1줄
+       · 1~2명: 음식 오른쪽에 한 줄 (어묵국   장민서(밀))
+       · 3명 이상: 음식 줄에 ⚠️ N명 + 그 메뉴 바로 아래 줄에 flex-wrap 이름·재료 칩 */
+    const byDish = new Map();
+    if (ok && Array.isArray(m.byDish)) m.byDish.forEach(([dish, list]) => byDish.set(dish, list));
+    const whoOf = list => list.map(x => `${x.student.name}(${(x.allergens || []).join('·')})`).join(' ');
+    const dishRows = dishes ? dishes.map(d => {
+      const list = byDish.get(d.name) || [];
+      const n = list.length;
+      if (!n) return `<div class="dishrow"><div class="dish">${esc(d.name)}</div></div>`;
+      if (n <= 2) return `<div class="dishrow few"><div class="dish">${esc(d.name)}</div><span class="ldinline">${esc(whoOf(list))}</span></div>`;
+      const chips = list.map(x => `<span class="alchip"><b>${esc(x.student.name)}</b><i>${esc((x.allergens || []).join('·'))}</i></span>`).join('');
+      return `<div class="dishrow many">
+        <div class="dish"><span class="dnm">${esc(d.name)}</span><span class="lwarn">⚠️ ${n}명</span></div>
+        <div class="lchips">${chips}</div>
       </div>`;
-    }).join('');
-    const abHTML = !ok ? '' : (hits.length
-      ? `<div class="lallergy" id="pLunchAllergy">
-          <div class="la-hd"><span>⚠️ 오늘 알레르기 주의</span><b class="la-n">${hits.length}명</b></div>
-          <div class="la-list">${abRows}</div>
-          <div class="la-note">학생정보 알레르기 · 오늘 급식 메뉴 기준 · 단독 우유는 빼고 우유가 든 요리는 표시</div>
-        </div>`
-      : `<div class="lallergy none" id="pLunchAllergy">
-          <div class="la-hd"><span>✅ 오늘 알레르기 주의</span><b class="la-n">없음</b></div>
-          <div class="la-none">알레르기 해당 학생이 없어요</div>
-          <div class="la-note">학생정보 알레르기 · 오늘 급식 메뉴 기준 · 단독 우유는 빼고 우유가 든 요리는 표시</div>
-        </div>`);
+    }).join('') + (m.cal ? `<div class="lmeta">${esc(m.cal)}</div>` : '') : '<div class="dish">식단 정보가 없습니다</div><div class="lmeta">아이패드 설정에서 학교를 등록하면 급식 식단을 불러옵니다</div>';
+    const noAllergy = ok && hits.length === 0
+      ? `<div class="lnoallergy" id="pLunchAllergy">🌿 알레르기 해당 학생이 없어요</div>` : '';
     return `<div class="sheet-bg" data-act="close">
       <div class="sheet lunchsheet" data-stop="1">
         <div class="grab"></div>
@@ -744,9 +754,10 @@ function sheetHTML() {
           <div class="tt"><h2>${esc(shortMD0(P.date))} (${wdName(P.date)}) 점심</h2><div class="sub">오늘 급식 · 아이패드 급식 탭과 같은 식단</div></div>
           <button class="xbtn" data-act="close">✕</button>
         </div>
-        ${abHTML}
-        <div class="lunchmenu">
-          ${dishes ? dishes.map(d => `<div class="dish">${esc(d.name)}</div>`).join('') + (m.cal ? `<div class="lmeta">${esc(m.cal)}</div>` : '') : '<div class="dish">식단 정보가 없습니다</div><div class="lmeta">아이패드 설정에서 학교를 등록하면 급식 식단을 불러옵니다</div>'}
+        ${noAllergy}
+        <div class="lunchmenu bydish">
+          ${ok ? `<div class="lm-hd"><b>🍚 오늘의 식단</b><span>음식별 알레르기</span></div>` : ''}
+          ${dishRows}
         </div>
         <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
       </div>
@@ -941,7 +952,7 @@ async function ensureLunch(date) {
     if (P.date === date) P.lunchMenu = null;
     return null;
   }
-  const m = { date, dishes: day.dishes, cal: day.cal || day.calInfo || '', hits: allergyHits(day) };
+  const m = { date, dishes: day.dishes, cal: day.cal || day.calInfo || '', hits: allergyHits(day), byDish: [...dishHits(day).entries()] };
   if (P.date === date) P.lunchMenu = m;
   return m;
 }
@@ -1098,7 +1109,8 @@ async function onShellClick(e) {
     if (!sid) return;
     const prev = attendanceOf(P.date)[sid] || {};
     const reason = (prev.reason && prev.kind === kind) ? prev.reason : defaultReasonForPhone(kind);
-    setAttendance(P.date, sid, 'field', reason, { kind });
+    const keepDetail = (prev.status === 'field' && prev.kind === kind) ? (prev.detail || '') : '';
+    setAttendance(P.date, sid, 'field', reason, { kind, detail: keepDetail });
     P.notice = null;
     noticeValsFor(sid, kind);
     P.sheet = { type: 'notice', sid, kind };
@@ -1247,7 +1259,7 @@ function onShellInput(e) {
   if (t.id === 'edPage' && P.ed) { P.ed.page = t.value; return; }
   if (t.id === 'edProg' && P.ed) { P.ed.progress = t.value; return; }
   const nv = P.notice;
-  if (t.id === 'ntDest' && nv) { nv.dest = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntDest' && nv) { nv.dest = t.value; setAttDetail(P.date, nv.sid, t.value); touch({ silent: true }); paintNoticeBox(); return; }
   if (t.id === 'ntAccum' && nv) {
     nv.accum = t.value;
     const auto = phoneAccumFor(nv.sid, nv.from, nv.to);
@@ -1257,8 +1269,8 @@ function onShellInput(e) {
   }
   if (t.id === 'rsnInput' && P.sheet && P.sheet.type === 'reason') { P.sheet.value = t.value; return; }
   if (t.id === 'ntDate' && nv) { nv.date = t.value; paintNoticeBox(); return; }
-  if (t.id === 'ntReason' && nv) { nv.reason = t.value; paintNoticeBox(); return; }
-  if (t.id === 'ntIllness' && nv) { nv.illness = t.value; paintNoticeBox(); return; }
+  if (t.id === 'ntReason' && nv) { nv.reason = t.value; setAttDetail(P.date, nv.sid, t.value); touch({ silent: true }); paintNoticeBox(); return; }
+  if (t.id === 'ntIllness' && nv) { nv.illness = t.value; setAttDetail(P.date, nv.sid, t.value); touch({ silent: true }); paintNoticeBox(); return; }
   if (t.id === 'ntFrom' && nv) {
     nv.from = t.value;
     if (nv.key === 'field') syncPhoneAccum();

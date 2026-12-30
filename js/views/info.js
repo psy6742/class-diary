@@ -89,7 +89,6 @@ function renderNotice(root) {
   root.innerHTML = `
     <div class="view v13info noticeview">
       <div class="daybar">
-        <div class="datetitle">📋 안내 문구</div>
         <div class="seg" id="infoSeg">
           <button data-iv="info">🔐 비밀번호·계정</button>
           <button data-iv="notice" class="on">📋 안내 문구</button>

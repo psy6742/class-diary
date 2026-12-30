@@ -1,0 +1,145 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v177.css — v1.7.7 (데스크탑·아이패드)
+   1) 체크 탭 — 최신순(새 항목이 맨 왼쪽) · 항목 헤더 ◀ ▶ 순서 바꾸기 · ✔️ 할 일 박스 삭제
+      · 넣을 탭 옆 [＋ 새 탭 추가] · 안내 문구 복사 팝업(공통)
+   2) 출결 탭 — 모두 출석 · 이전 수업일 그대로 · 수업일 알약 삭제(JS)
+      · 출석인정 종류 알약 + 상세값([체험학습] 제주도)
+      · 서류 미제출자만 보기 — 내용 글씨 확대 + 상단 안내 문구 복사 버튼
+   3) 정보 탭 — 3개 화면 서브탭 앞 제목 삭제(JS) + 서브탭·자리배치도 월 버튼 크기 확대
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 체크 탭 — 할 일 박스 삭제 뒤 오른쪽 칸 ───────── */
+html[data-layout="portrait"] body.v14 .grid-check > .col.miss-col {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 항목 헤더 — 제목 + ◀ ▶ 순서 바꾸기 버튼 */
+body.v14 .grid-check .check-table th.item .ith-top {
+  display: flex; align-items: flex-start; gap: 4px;
+}
+body.v14 .grid-check .check-table th.item .ith-top .ttl { flex: 1 1 auto; min-width: 0; }
+body.v14 .grid-check .check-table th.item .ithmove { flex: 0 0 auto; display: inline-flex; gap: 2px; }
+body.v14 .grid-check .check-table th.item .imv {
+  width: 20px; height: 20px; padding: 0; border-radius: 6px;
+  border: 1px solid var(--t-ln2); background: var(--t-sf0); color: var(--t-tx3);
+  font-family: inherit; font-size: 9px; font-weight: 800; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+body.v14 .grid-check .check-table th.item .imv:hover {
+  background: var(--mint-soft); border-color: var(--mint-line); color: var(--t-mint-tx);
+}
+
+/* 체크 탭 상단 [📋 안내 문구 복사] 버튼 */
+body.v14 .daybar .sendbtn { flex: 0 0 auto; }
+
+/* 넣을 탭 옆 [＋ 새 탭 추가] · 그 자리 입력 줄 */
+body.v14 .modal .tabpickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+body.v14 .modal .tabpick.add {
+  border-style: dashed; border-color: var(--mint-line); background: var(--mint-soft); color: var(--t-mint-tx);
+}
+body.v14 .modal .tabpick.add.on { border-style: solid; box-shadow: 0 0 0 2px var(--mint-soft); }
+body.v14 .modal .newtabrow { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+body.v14 .modal .newtabrow[hidden] { display: none; }
+body.v14 .modal .newtabrow input {
+  flex: 1 1 auto; min-width: 0; height: 32px; border-radius: 8px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1); padding: 0 9px;
+  font-size: 12.5px; font-weight: 700; color: var(--t-tx0);
+}
+body.v14 .modal .newtabrow input:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+/* ───────── 공통 — 📋 안내 문구 복사 팝업 ───────── */
+body.v14 .sendpop .send-slim {
+  padding: 0 0 10px; border-bottom: 1px solid var(--t-ln2); margin-bottom: 10px;
+}
+body.v14 .sendpop .send-lb {
+  display: flex; align-items: baseline; gap: 7px; margin: 2px 0 6px;
+  font-size: 12.5px; font-weight: 800; color: var(--t-tx2);
+}
+body.v14 .sendpop .send-lb span { font-size: 11px; font-weight: 600; color: var(--t-tx4); }
+body.v14 .sendpop .send-items { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow-y: auto; }
+body.v14 .sendpop .senditem {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--t-ln2); border-radius: 10px; background: var(--t-sf1); cursor: pointer;
+}
+body.v14 .sendpop .senditem input { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; accent-color: var(--mint-fill); }
+body.v14 .sendpop .senditem-t { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: var(--t-tx0); }
+body.v14 .sendpop .senditem-d { flex: 0 0 auto; font-style: normal; font-size: 11px; font-weight: 700; color: var(--t-tx3); white-space: nowrap; }
+body.v14 .sendpop .send-row { display: flex; align-items: flex-end; gap: 7px; margin-top: 10px; }
+body.v14 .sendpop .send-due { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+body.v14 .sendpop .send-due span { font-size: 11px; font-weight: 800; color: var(--t-tx4); padding-left: 2px; }
+body.v14 .sendpop .send-due input {
+  height: 34px; border-radius: 8px; border: 1px solid var(--t-ln2); background: var(--t-sf1);
+  padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--t-tx0); min-width: 0;
+}
+body.v14 .sendpop .send-due input:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+body.v14 .sendpop .ntbox {
+  margin: 10px 0 0; font-family: inherit; font-size: 13.5px; line-height: 1.6; color: var(--t-tx1);
+  white-space: pre-wrap; overflow-wrap: anywhere; background: var(--t-sf2);
+  border: 1px solid var(--t-ln2); border-radius: 11px; padding: 11px 12px; letter-spacing: -0.01em;
+}
+body.v14 .sendpop .send-hint { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--t-tx4); }
+
+/* ───────── 2. 출결 탭 — 출석인정 종류 알약 + 상세값 ───────── */
+html[data-layout] body.v14 .grid-att13 #attEditor .arow.isfield:hover { background: var(--t-sf1); }
+html[data-layout] body.v14 .grid-att13 #attEditor .fchip {
+  flex: 0 0 auto; height: 25px; padding: 0 8px; border-radius: 7px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 1px solid var(--t-blue-line); background: var(--t-blue-soft); color: var(--t-blue-tx);
+  font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.02em;
+  white-space: nowrap; line-height: 1;
+}
+html[data-layout] body.v14 .grid-att13 #attEditor .fchip:hover { filter: brightness(.97); }
+html[data-layout] body.v14 .grid-att13 #attEditor .fdetail {
+  flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--t-tx1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 0 2px;
+  letter-spacing: -0.01em;
+}
+html[data-layout] body.v14 .grid-att13 #attEditor .fdetail.plain { font-weight: 600; color: var(--t-tx3); }
+
+@media (max-width: 1099px) {
+  html[data-layout] body.v14 .grid-att13 #attEditor .fchip { height: 23px; padding: 0 5px; font-size: 10px; }
+  html[data-layout] body.v14 .grid-att13 #attEditor .fdetail { font-size: 11px; }
+}
+
+/* 서류 미제출자만 보기 — 내용 글씨 확대 + 상단 안내 문구 복사 버튼 */
+#missCard .missbar { flex-wrap: wrap; row-gap: 6px; }
+#missCard .missbar > span { flex: 1 1 100%; font-size: 12.5px; line-height: 1.35; }
+#missCard .missbar .sendbtn { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 9px; }
+#missCard .missbar [data-missbtn] { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 9px; }
+#missCard .missgroup { padding: 7px 9px 8px; border-radius: 12px; }
+#missCard .msgh { padding: 1px 1px 5px; gap: 7px; }
+#missCard .msgh b { font-size: 14px; font-weight: 800; color: var(--t-tx0); }
+#missCard .msgh span { font-size: 11.5px; font-weight: 800; color: var(--t-tx4); }
+#missCard .missrow {
+  grid-template-columns: 20px minmax(0, 1fr) 46px minmax(0, 1.15fr) auto;
+  gap: 5px; padding: 5px 1px;
+}
+#missCard .missrow .mno { font-size: 12px; font-weight: 800; color: var(--t-tx4); text-align: right; }
+#missCard .missrow .mnm { font-size: 14.5px; font-weight: 800; color: var(--t-tx0); }
+#missCard .missrow .mst { font-size: 11px; padding: 2px 0; border-radius: 6px; }
+#missCard .missrow .mr { font-size: 12.5px; font-weight: 600; color: var(--t-tx2); }
+#missCard .missrow .docbtn { height: 29px; padding: 0 8px; border-radius: 8px; font-size: 12px; }
+#missCard .docsum { font-size: 12.5px; }
+#missCard .docsum b { font-size: 13px; }
+
+/* ───────── 3. 정보 탭 — 서브탭·월 버튼 확대 (앞 제목 삭제로 비워진 자리) ───────── */
+body.v14 .v13info .daybar #infoSeg,
+body.v14 .v13info .seatbar #infoSeg {
+  padding: 4px; border-radius: 14px; gap: 3px; flex: 0 0 auto;
+}
+body.v14 .v13info .daybar #infoSeg button,
+body.v14 .v13info .seatbar #infoSeg button {
+  height: 36px; padding: 0 12px; border-radius: 10px;
+  font-size: 15px; font-weight: 800; letter-spacing: -0.02em;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+body.v14 .v13info .daybar #infoSeg button.on {
+  box-shadow: 0 3px 8px -4px rgba(var(--t-shadow-rgb), .45);
+}
+body.v14 .seatbar .seatmonths {
+  height: 38px; align-items: center; padding: 3px 3px; gap: 1px; border-radius: 11px; flex: 0 0 auto;
+}
+body.v14 .seatbar .seatmonths button {
+  height: 30px; padding: 0 7px; border-radius: 8px; font-size: 12.5px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}

@@ -1,0 +1,76 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v177-phone.css — v1.7.7 📱 폰 컴팩트 모드 (≤768px)
+   1) 수업 · 출결 타이틀(📚 수업 / 🙋 출결) — 상담·안내·비번 타이틀과 같은 17px · 굵기 700 · 이모지 크기
+      (고정 폭 62px 유지 → 날짜가 바뀌어도 < 위치 그대로 · 한 줄)
+   2) 점심 시트 — 위 빨간 알레르기 박스 삭제, 식단 '음식별' 하나로 통합
+      · 1~2명: 음식 오른쪽 한 줄 · 3명 이상: 음식 줄 ⚠️ N명 + 바로 아래 flex-wrap 칩
+   3) 출결 — 출석인정 상세값([체험학습] 제주도)을 사유 칸 알약 바로 뒤에
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 · 출결 타이틀 크기 통일 ───────── */
+#phoneApp .datebar .pgtit {
+  flex: 0 0 62px; width: 62px; min-width: 62px;
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 17px; font-weight: 700; line-height: 1.05; letter-spacing: -0.02em;
+  color: var(--t-tx0); white-space: nowrap;
+}
+
+/* ───────── 2. 점심 시트 — 식단 음식별 알레르기 통합 ───────── */
+#phoneApp .lunchmenu.bydish { padding: 3px 10px 8px; }
+#phoneApp .lunchmenu .lm-hd {
+  display: flex; align-items: baseline; gap: 6px; padding: 5px 2px 5px;
+  border-bottom: 1px solid var(--t-ln2);
+}
+#phoneApp .lunchmenu .lm-hd b { font-size: 13.5px; font-weight: 800; color: var(--t-tx2); letter-spacing: -0.02em; }
+#phoneApp .lunchmenu .lm-hd span { font-size: 11px; font-weight: 700; color: var(--t-tx4); }
+
+#phoneApp .dishrow { padding: 7px 2px; border-bottom: 1px solid var(--t-ln1); }
+#phoneApp .dishrow:last-of-type { border-bottom: none; }
+#phoneApp .dishrow .dish {
+  padding: 0; border-bottom: none;
+  font-size: 15px; font-weight: 700; color: var(--t-tx1); line-height: 1.35;
+}
+
+/* 1~2명 — 음식 오른쪽에 한 줄 (어묵국   장민서(밀)) */
+#phoneApp .dishrow.few { display: flex; align-items: center; gap: 8px; }
+#phoneApp .dishrow.few .dish { flex: 0 0 auto; }
+#phoneApp .dishrow .ldinline {
+  margin-left: auto; flex: 0 1 auto; min-width: 0;
+  font-size: 12.5px; font-weight: 800; color: var(--t-coral-tx); letter-spacing: -0.02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right;
+}
+
+/* 3명 이상 — 음식 줄에 ⚠️ N명 + 아래 줄에 이름·재료 칩 (자연 줄바꿈) */
+#phoneApp .dishrow.many .dish { display: flex; align-items: center; gap: 6px; }
+#phoneApp .dishrow.many .dnm { flex: 1 1 auto; min-width: 0; }
+#phoneApp .dishrow .lwarn {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  font-size: 12px; font-weight: 800; color: #fff; background: var(--t-coral-fill);
+  border-radius: 999px; padding: 2px 9px; line-height: 1.35; white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+#phoneApp .dishrow .lchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+#phoneApp .dishrow .alchip {
+  display: inline-flex; align-items: center; gap: 3px;
+  background: var(--t-coral-soft); border: 1px solid var(--t-coral-line); border-radius: 8px;
+  padding: 2px 3px 2px 7px; font-size: 12.5px; font-weight: 800; color: var(--t-coral-tx);
+  letter-spacing: -0.02em; white-space: nowrap; line-height: 1.4;
+}
+#phoneApp .dishrow .alchip b { font-weight: 800; }
+#phoneApp .dishrow .alchip i {
+  font-style: normal; font-size: 11px; font-weight: 800; color: #fff;
+  background: var(--t-coral-fill); border-radius: 5px; padding: 1px 5px; line-height: 1.35;
+}
+
+/* 알레르기 해당 학생이 없는 날 — 작고 산뜻한 한 줄 안내 */
+#phoneApp .lnoallergy {
+  margin-top: 8px; padding: 6px 10px; border-radius: 11px;
+  background: var(--t-mint-soft); border: 1px solid var(--t-mint-line);
+  color: var(--t-mint-tx); font-size: 12.5px; font-weight: 800; letter-spacing: -0.02em;
+}
+
+/* ───────── 3. 출결 — 출석인정 상세값 ───────── */
+#phoneApp .attscreen .line1 .reason.fdetail {
+  flex: 1 1 auto; min-width: 0; color: var(--t-tx1); font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
