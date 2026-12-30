@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.7.3';
+export const APP_VERSION = '1.7.4';
 
 export const app = {
   tab: 'today',
@@ -34,6 +34,8 @@ export const app = {
   searchQuery: '',
   mealYM: todayISO().slice(0, 7),  // 급식에서 보고 있는 달 (기본은 이번 달)
   mealView: 'cal',                 // 급식 보기: 'cal' 달력형 | 'list' 리스트형
+  mealPick: null,                  // v1.7.4 — 고른 알레르기 학생 (걸린 날만 빨간 테두리)
+  mealSel: null,                   // v1.7.4 — 오른쪽 상세 패널에서 보는 날짜 (YYYY-MM-DD)
   infoReveal: {},            // 정보 탭에서 잠깐 보여 준 항목
   infoView: 'info',          // v1.4.2 정보 탭: 'info' 비밀번호·계정 | 'seat' 자리배치도
   seatYM: null,              // v1.4.2 자리배치도에서 보고 있는 달 (YYYY-MM)
@@ -50,18 +52,18 @@ export const app = {
   go() { },
 };
 
-/* 상단 탭 10개 (v1.6.1 — 상담과 메모 사이에 업무) — 하교·급식은 오늘 일지 안에서 들어가는 페이지 */
+/* 상단 탭 10개 (v1.7.4 — 2글자 + 이모지, 출결 탭 복원) — 하교·급식은 오늘 일지 안에서 들어가는 페이지 */
 export const TABS = [
-  { id: 'today', label: '오늘 일지' },
-  { id: 'weekmonth', label: '주간·월간' },
-  { id: 'attendance', label: '출결' },
-  { id: 'checklist', label: '체크리스트' },
-  { id: 'evaluation', label: '평가' },
-  { id: 'students', label: '학생정보' },
-  { id: 'counsel', label: '상담' },
-  { id: 'work', label: '업무' },
-  { id: 'memo', label: '메모' },
-  { id: 'info', label: '정보' },
+  { id: 'today', label: '📚 수업' },
+  { id: 'weekmonth', label: '📅 달력' },
+  { id: 'attendance', label: '🙋 출결' },
+  { id: 'checklist', label: '✅ 체크' },
+  { id: 'evaluation', label: '📝 평가' },
+  { id: 'students', label: '👧 학생' },
+  { id: 'counsel', label: '💬 상담' },
+  { id: 'work', label: '📋 업무' },
+  { id: 'memo', label: '🗒️ 메모' },
+  { id: 'info', label: '🔐 정보' },
 ];
 
 /** 상단 탭에 없는 페이지 — 머리말은 '오늘 일지'를 켜 둔 채로 연다 */

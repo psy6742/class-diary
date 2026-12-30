@@ -345,16 +345,20 @@ function cardHTML(c, flash) {
     : (txt ? `<div class="ci-note">${esc(txt)}</div>`
       : (strokes.length ? `<div class="ci-note muted">손글씨로 적은 기록 — 눌러서 보기</div>` : ''));
 
+  /* v1.7.4 — 맨 윗줄 시작은 #학생이름 알약 · 우상단 [고정] [수정] [버리기] [완료] 순서 */
   return `<article class="cv-item${flash ? ' flash' : ''}${done ? ' done' : ''}" data-cid="${c.id}" tabindex="0">
     <header class="ci-hd">
+      <span class="ci-tag">#${esc(s ? s.name : '학생')}</span>
       <span class="pill ${tg.cls}">${tg.icon} ${tg.ko}</span>
       ${fm ? `<span class="pill form">${fm.ko}</span>` : ''}
       <span class="pill topic ${tp.cls}">${tp.ko}</span>
       <span class="ci-date">${dotDate(c.date)}</span>
       ${c.pinned ? '<span class="pill pin">📌 고정</span>' : ''}
       <span class="push"></span>
+      <button type="button" class="ci-btn pin${c.pinned ? ' on' : ''}" data-pin="${c.id}" title="${c.pinned ? '고정 풀기' : '목록 맨 위에 고정'}">📌 ${c.pinned ? '고정됨' : '고정'}</button>
       <button type="button" class="ci-ib" data-edit="${c.id}" title="수정" aria-label="수정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 6.5l3 3"/></svg></button>
-      <button type="button" class="ci-ib danger" data-del="${c.id}" title="삭제" aria-label="삭제"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l.9 12.5h9.2L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/></svg></button>
+      <button type="button" class="ci-ib danger" data-del="${c.id}" title="버리기" aria-label="버리기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l.9 12.5h9.2L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/></svg></button>
+      <button type="button" class="ci-btn done${done ? ' on' : ''}" data-done="${c.id}" title="${done ? '완료 표시 풀기' : '완료로 표시'}">${done ? '✓ 완료됨' : '✓ 완료'}</button>
     </header>
     <div class="ci-body">
       ${body || '<div class="ci-note muted">적어 둔 내용이 없습니다</div>'}
@@ -364,12 +368,6 @@ function cardHTML(c, flash) {
         ${fu.length ? `<span class="ci-chip${fuOpen ? ' warn' : ' ok'}">✅ 후속 ${fu.length - fuOpen}/${fu.length}</span>` : ''}
       </div>` : ''}
     </div>
-    <footer class="ci-ft">
-      <span class="ci-tag">#${esc(s ? s.name : '학생')}</span>
-      <span class="push"></span>
-      <button type="button" class="ci-btn pin${c.pinned ? ' on' : ''}" data-pin="${c.id}">📌 ${c.pinned ? '고정됨' : '고정'}</button>
-      <button type="button" class="ci-btn done${done ? ' on' : ''}" data-done="${c.id}">${done ? '✓ 완료됨' : '✓ 완료'}</button>
-    </footer>
   </article>`;
 }
 

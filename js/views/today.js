@@ -24,6 +24,7 @@ import { PenPad, PEN_COLORS } from '../pen.js';
 import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, eventTimeLabel } from '../gcal.js';
 import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
+import { openLunchPop } from './meal.js';
 import { openItemForm } from './checklist.js';
 import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notice-ui.js';
 
@@ -746,12 +747,13 @@ function timetableCardHTML(date) {
     // 점심 — 4교시와 5교시 사이 (나머지 교시와 같은 크기)
     if (i === 3 && ps.length >= 5) {
       const from = ps[3].end || '12:10', to = ps[4].start || '13:00';
-      rows.push(`<button class="period p14 lunch14" data-lunch="1" title="점심 — 눌러서 급식 식단 보기${' · ' + esc(from)}–${esc(to)}">
+      /* v1.7.4 — 본문을 누르면 오늘 급식 상세 팝업 · 오른쪽 [ 급식 → ] 버튼을 누르면 급식 화면 */
+      rows.push(`<div class="period p14 lunch14" data-lunch="1" title="점심 — 본문을 누르면 오늘 급식 자세히 보기 · [급식 →] 버튼을 누르면 식단 화면${' · ' + esc(from)}–${esc(to)}">
         <div class="no">🍚</div>
         <div class="sj14"><span class="subj14">점심</span></div>
         <div class="pr14 lunchbody" id="lunchMenu"><span class="lmenu">불러오는 중…</span></div>
-        <div class="go14">급식 →</div>
-      </button>`);
+        <button type="button" class="go14" data-lunch-go="1" title="이번 달 식단 화면으로 이동">급식 →</button>
+      </div>`);
     }
   });
 
@@ -782,7 +784,7 @@ function timetableCardHTML(date) {
     <div class="card-bd">
       ${body}
       ${off ? '' : `<div class="tt-foot">
-        <span>교시를 누르면 오른쪽 수업 필기가 그 교시로 바뀝니다 · ${leaveEnabled() ? '점심·하교를 누르면 해당 페이지로' : '점심을 누르면 급식 페이지로'}</span>
+        <span>교시→필기 · 점심 본문→급식 자세히 · [급식 →] 식단 화면${leaveEnabled() ? ' · 하교→하교' : ''}</span>
         <span class="push" id="ttCount">${ps.length}교시 · ${ps.filter(p => p.page || p.progress).length}개 진도 기록</span>
       </div>`}
     </div>
@@ -819,7 +821,11 @@ function wireTimetable(root, date) {
     repaintMemo(root, date);
   });
   onClick(card, '[data-edittt]', () => openDayTimetable(date));
-  onClick(card, '[data-lunch]', () => { app.mealYM = date.slice(0, 7); app.go('meal'); });
+  onClick(card, '[data-lunch-go]', e => { e.stopPropagation(); app.go('meal', { mealYM: date.slice(0, 7), mealSel: date }); });
+  onClick(card, '[data-lunch]', e => {
+    if (e.target.closest('[data-lunch-go]')) return;
+    openTodayLunch(date);
+  });
   onClick(card, '[data-leave]', () => { app.leaveQ = quarterOf(date); app.go('leave'); });
 }
 
@@ -919,6 +925,14 @@ function addMin(hhmm, n) {
   const [h, m] = String(hhmm || '09:00').split(':').map(Number);
   const t = (h || 0) * 60 + (m || 0) + n;
   return pad2(Math.floor(t / 60)) + ':' + pad2(t % 60);
+}
+
+/* 점심 칸 본문 → 오늘 급식 자세히 팝업 (v1.7.4) */
+async function openTodayLunch(date) {
+  let month = null;
+  try { month = await loadMonth(date.slice(0, 7), { background: false }); } catch (e) { month = null; }
+  const day = month && month.days ? month.days[date] : null;
+  openLunchPop(date, day && day.dishes && day.dishes.length ? day : null, { pickId: null });
 }
 
 /* 점심 칸 — 그날 메뉴와 알레르기 해당 학생 */

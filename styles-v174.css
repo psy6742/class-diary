@@ -1,0 +1,248 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v174.css — v1.7.4 (데스크탑·아이패드)
+   1) 상단 10탭(2글자 + 이모지) — 1180·1024 가로에서 한 줄 유지
+   2) 급식 1번 안 + `*월 식단` 좌우 2분할(달력 71% · 선택한 날 상세 29%) + 상세 팝업
+   3) 업무 보드 — '업무 보드' 옆 글자·필터·검색 글씨 확대 · 빈 안내 칸을 메모 카드 비율로
+   4) 오늘 시간표 점심 칸 — 본문 = 상세 팝업 · [급식 →] 버튼 = 식단 화면
+   5) 상담 카드 — 맨 윗줄 #학생이름 알약 · 우상단 [고정] [수정] [버리기] [완료]
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 상단 10탭 ───────── */
+html body.v14 header#appHeader nav.tabs { gap: 1px; }
+@media (max-width: 1099px) {
+  html[data-layout="landscape"] body.v14 header#appHeader nav.tabs button { padding: 0 3px; }
+  html body.v14 header#appHeader nav.tabs button { font-size: 12.5px !important; }
+}
+
+/* ───────── 2. 급식 1번 안 ───────── */
+.v13meal.opt1 { gap: 8px; }
+.v13meal.opt1 .mealwrap { gap: 8px; }
+.v13meal.opt1 #mealBar { height: 34px; padding: 4px 12px; }
+.v13meal.opt1 #mealBar .mbhd { font-size: 12px; }
+.v13meal.opt1 #mealBar .mchip {
+  font-family: inherit; cursor: pointer; align-items: center;
+  height: 24px; line-height: 22px; padding: 0 9px; font-size: 11.5px;
+  background: var(--t-sf0); border-color: var(--t-coral-line); color: var(--t-coral-tx);
+}
+.v13meal.opt1 #mealBar .mchip em { font-size: 10.5px; }
+.v13meal.opt1 #mealBar .mchip:hover { background: var(--t-coral-soft); }
+.v13meal.opt1 #mealBar .mchip.today { background: var(--t-coral-soft); }
+.v13meal.opt1 #mealBar .mchip.on {
+  background: #D2654F; border-color: #D2654F; color: #fff;
+  box-shadow: 0 4px 10px -6px rgba(176, 70, 63, .85);
+}
+.v13meal.opt1 #mealBar .mchip.on em { color: #FFE9E2; }
+.v13meal.opt1 #mealBar .mcount { font-size: 11px; padding: 2px 8px; }
+.v13meal.opt1 #mealBar .mcount.pick { color: #fff; background: #D2654F; border-color: #D2654F; }
+
+/* 좌우 2분할 — 왼쪽 달력 71% / 오른쪽 선택한 날 상세 29% */
+.v13meal.opt1 .mealsplit {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 71fr) minmax(0, 29fr); gap: 8px; overflow: hidden;
+}
+.v13meal.opt1 .mealsplit > .card { min-height: 0; min-width: 0; }
+.v13meal.opt1 .mealcard { flex: 1 1 auto; display: flex; flex-direction: column; }
+.v13meal.opt1 .mealpanel { display: flex; flex-direction: column; overflow: hidden; }
+
+.v13meal.opt1 .mealcard .card-hd { height: 32px; padding-top: 2px; padding-bottom: 2px; }
+.v13meal.opt1 .mealcard .card-bd { padding: 2px 12px 6px; }
+.v13meal.opt1 .mcal { gap: 2px; }
+.v13meal.opt1 .mcal-dow { font-size: 12px; }
+.v13meal.opt1 .mcal-grid { gap: 5px; }
+.v13meal.opt1 .mcell { padding: 4px 9px 4px; gap: 1px; border-radius: 11px; }
+.v13meal.opt1 .mcell .mnone { font-size: 11.5px; }
+.v13meal.opt1 .mcd { align-items: center; gap: 4px; height: 17px; }
+.v13meal.opt1 .mcd b { font-size: 16px; line-height: 1; }
+.v13meal.opt1 .mcd span { font-size: 10.5px; }
+.v13meal.opt1 .mcd .mtag { font-size: 9.5px; line-height: 13px; padding: 0 4px; border-radius: 5px; }
+.v13meal.opt1 .mcd .kcal { display: none; }
+
+/* 우상단 컴팩트 알레르기 배지 — 1개만 */
+.v13meal.opt1 .albadge {
+  margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px;
+  height: 17px; padding: 0 5px 0 3px; border-radius: 6px;
+  background: #FFE3D0; border: 1px solid #F2A57D; color: #AB3E15;
+  font-style: normal; font-size: 11px; font-weight: 800; line-height: 1; white-space: nowrap;
+  letter-spacing: -0.02em;
+}
+.v13meal.opt1 .mlines { justify-content: flex-start; }
+.v13meal.opt1 .dline { padding: 0 1px; font-weight: 600; color: var(--t-tx1); letter-spacing: -0.02em; }
+.v13meal.opt1 .dline .dnm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* 고른 날짜 — 남색 테두리 (오늘·강조 테두리와 함께 보이게 outline) */
+.v13meal.opt1 .mcell.sel { outline: 2.5px solid var(--navy); outline-offset: -1.5px; background: var(--t-sf1); }
+.v13meal.opt1 .mcell.sel .mcd b { color: var(--navy); }
+.v13meal.opt1 .mlrow.sel { background: var(--t-sf2); box-shadow: inset 3px 0 0 var(--navy); }
+
+/* 학생 칩 선택 → 그 학생이 걸린 날만 은은한 빨간 테두리/강조 */
+.v13meal.opt1 .mcell.pickhit {
+  border-color: #EA8E73; background: #FFF4EC;
+  box-shadow: inset 0 0 0 1.5px #F8C4B2;
+}
+.v13meal.opt1 .mcell.pickhit:not(.today) { border-color: #EA8E73; }
+.v13meal.opt1 .mcell.today { border-color: var(--mint); background: var(--t-sf1); box-shadow: inset 0 0 0 1.5px var(--mint-soft); }
+.v13meal.opt1 .mcell.today.pickhit {
+  border-color: #E58A70; background: #FFF9F5;
+  box-shadow: inset 0 0 0 1.5px #F8CDBD, 0 0 0 2px var(--mint-soft);
+}
+.v13meal.opt1 .mcell.pickhit .mcd b { color: #A8472F; }
+.v13meal.opt1 .mcell.pickhit .albadge { background: #FFD9C4; border-color: #EE9E86; color: #9C3A16; }
+
+/* ───────── 오른쪽: 선택한 날 상세 패널 ───────── */
+.v13meal.opt1 .mealpanel { background: var(--t-sf0); }
+.v13meal.opt1 .mp-hd { flex: 0 0 auto; padding: 9px 13px 8px; border-bottom: 1px solid var(--t-ln2); }
+.v13meal.opt1 .mp-date { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.v13meal.opt1 .mp-date b { font-size: 19px; font-weight: 800; color: var(--t-tx0); letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; }
+.v13meal.opt1 .mp-date .wd { font-size: 13px; font-weight: 700; color: var(--t-tx3); }
+.v13meal.opt1 .mp-date .mtag {
+  font-style: normal; font-size: 10px; font-weight: 800; color: var(--t-on-accent);
+  background: var(--mint); border-radius: 5px; padding: 1px 5px; line-height: 1.4; white-space: nowrap;
+}
+.v13meal.opt1 .mp-sub { margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--t-tx4); }
+.v13meal.opt1 .mp-bd {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 12px;
+}
+.v13meal.opt1 .mp-lb {
+  display: flex; align-items: center; gap: 5px; margin-bottom: 6px;
+  font-size: 12px; font-weight: 800; color: var(--t-tx4); letter-spacing: -0.01em;
+}
+.v13meal.opt1 .mp-lb em {
+  font-style: normal; font-size: 10.5px; line-height: 17px; padding: 0 6px; border-radius: 6px;
+  color: #B4471C; background: #FFE9DA; border: 1px solid #F5B48E;
+}
+.v13meal.opt1 .mp-menu { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.v13meal.opt1 .mp-menu li {
+  display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 3px 8px;
+  border-radius: 9px; background: var(--t-sf2); border: 1px solid transparent;
+  font-size: 14.5px; font-weight: 700; color: var(--t-tx1); letter-spacing: -0.02em;
+}
+.v13meal.opt1 .mp-menu li i {
+  flex: 0 0 auto; width: 19px; height: 19px; border-radius: 50%;
+  background: var(--mint-soft); color: var(--mint-tx);
+  font-style: normal; font-size: 10.5px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.v13meal.opt1 .mp-menu li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v13meal.opt1 .mp-menu li em {
+  margin-left: auto; flex: 0 0 auto; font-style: normal; font-size: 10.5px; font-weight: 800;
+  color: #B0463F; background: #FBE3DA; border: 1px solid #F3C9BA; border-radius: 6px;
+  padding: 1px 5px; line-height: 16px; white-space: nowrap;
+}
+.v13meal.opt1 .mp-menu li.hot { background: #FFF4EE; border-color: #F6D6CA; }
+.v13meal.opt1 .mp-menu li.hot i { background: #FBE1D6; color: #B0463F; }
+.v13meal.opt1 .mp-hits { display: flex; flex-direction: column; gap: 6px; }
+.v13meal.opt1 .mp-hit {
+  display: flex; flex-direction: column; gap: 4px; padding: 7px 9px 8px;
+  border-radius: 10px; background: #FFF8F5; border: 1px solid #F6D9CE;
+}
+.v13meal.opt1 .mp-hit.sel { background: #FFF1E9; border-color: #E9927A; box-shadow: 0 0 0 2px #FBE0D5; }
+.v13meal.opt1 .mp-htop { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.v13meal.opt1 .mp-htop b { font-size: 15px; font-weight: 800; color: var(--t-tx0); letter-spacing: -0.02em; white-space: nowrap; }
+.v13meal.opt1 .mp-hal { font-size: 13px; font-weight: 800; color: #B0463F; letter-spacing: -0.02em; white-space: nowrap; }
+.v13meal.opt1 .mp-hdishes { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.v13meal.opt1 .mp-hdishes em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--t-tx4); margin-right: 1px; }
+.v13meal.opt1 .mp-hdishes span {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px;
+  background: #FBE6DE; color: #9C4232; font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.v13meal.opt1 .mp-none {
+  padding: 14px 10px; border: 1px dashed var(--t-ln3); border-radius: 10px;
+  font-size: 12.5px; font-weight: 700; color: var(--t-tx4); text-align: center; line-height: 1.4;
+}
+
+/* ───────── 급식 상세 팝업 (오늘 일지 점심 칸 본문 →) ───────── */
+.mpop-bg {
+  position: fixed; inset: 0; z-index: 130; padding: 20px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(46, 38, 30, .17);
+  animation: fade .14s ease-out;
+}
+.mpop {
+  width: min(860px, 100%); max-height: calc(100vh - 40px);
+  background: #FFFDF9; border: 1px solid #EAE1D3; border-radius: 22px;
+  box-shadow: 0 28px 70px -22px rgba(60, 44, 30, .55), 0 2px 0 rgba(255, 255, 255, .9) inset;
+  display: flex; flex-direction: column; overflow: hidden;
+  animation: rise .16s ease-out;
+}
+.mpop-hd { display: flex; align-items: center; gap: 10px; padding: 16px 22px 12px; border-bottom: 1px solid #F0E8DA; }
+.mpop-date { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; color: var(--t-tx0); letter-spacing: -0.02em; }
+.mpop-date .wd { font-size: 15px; font-weight: 700; color: var(--t-tx3); }
+.mpop-date .mtag { font-style: normal; font-size: 11px; font-weight: 800; color: var(--t-on-accent); background: var(--mint); border-radius: 6px; padding: 2px 6px; }
+.mpop-sub { font-size: 12.5px; font-weight: 700; color: var(--t-tx4); margin-top: 6px; }
+.mpop-x { margin-left: auto; width: 36px; height: 36px; border-radius: 11px; font-size: 17px; color: var(--t-tx3); background: var(--t-sf2); border: 1px solid var(--t-ln2); flex: 0 0 auto; }
+.mpop-x:hover { background: var(--t-sf3); color: var(--t-tx0); }
+.mpop-bd { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 20px; padding: 14px 22px 16px; min-height: 0; overflow: hidden; }
+.mpop-bd.empty { display: block; }
+.mpop-lb { font-size: 12.5px; font-weight: 800; color: var(--t-tx4); letter-spacing: -0.01em; margin-bottom: 8px; display: flex; align-items: center; gap: 5px; }
+.mpop-lb em { font-style: normal; color: #B4471C; background: #FFE9DA; border: 1px solid #F5B48E; border-radius: 6px; padding: 0 6px; font-size: 11px; line-height: 18px; }
+.mpop-menu ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mpop-menu li {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 13px;
+  background: #FBF7F0; border: 1px solid #F0E7D8; border-radius: 12px;
+  font-size: 19px; font-weight: 700; color: var(--t-tx0); letter-spacing: -0.02em; white-space: nowrap;
+}
+.mpop-menu li i { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: var(--mint-soft); color: var(--mint-tx); font-style: normal; font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.mpop-menu li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mpop-menu li.hot { background: #FFF6F1; border-color: #F6D6CA; }
+.mpop-menu li.hot i { background: #FBE1D6; color: #B0463F; }
+.mpop-menu li .mhit { margin-left: auto; flex: 0 0 auto; font-style: normal; font-size: 11.5px; font-weight: 800; color: #B0463F; background: #FBE3DA; border: 1px solid #F3C9BA; border-radius: 6px; padding: 1px 7px; line-height: 18px; white-space: nowrap; }
+
+.mpop-al { display: flex; flex-direction: column; gap: 7px; min-height: 0; overflow: hidden; }
+.mpop-hit {
+  display: flex; flex-direction: column; gap: 5px; padding: 9px 12px 10px;
+  background: #FFF8F5; border: 1px solid #F6D9CE; border-radius: 13px;
+}
+.mpop-hit.sel { background: #FFF3EC; border-color: #EE9E86; box-shadow: 0 0 0 2px #FBE0D5; }
+.mpop-hit .mh-top { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.mpop-hit .mh-name { font-size: 18.5px; font-weight: 800; color: var(--t-tx0); letter-spacing: -0.02em; white-space: nowrap; }
+.mpop-hit .mh-al { font-size: 16px; font-weight: 800; color: #B0463F; letter-spacing: -0.02em; white-space: nowrap; }
+.mpop-hit .mh-sel { margin-left: auto; font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: #D2654F; border-radius: 6px; padding: 1px 6px; line-height: 16px; flex: 0 0 auto; }
+.mpop-hit .mh-dishes { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mpop-hit .mh-dishes span { display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 6px; background: #FBE6DE; color: #9C4232; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.mpop-hit .mh-dishes em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--t-tx4); margin-right: 1px; }
+.mpop-none { padding: 16px 14px; border: 1px dashed var(--t-ln3); border-radius: 12px; font-size: 13px; font-weight: 700; color: var(--t-tx4); text-align: center; }
+.mpop-ft { padding: 0 22px 14px; font-size: 11px; font-weight: 700; color: var(--t-tx4); }
+
+/* ───────── 3. 업무 탭 — 보드 글씨 키우기 · 빈 안내 칸을 메모 카드 비율로 ───────── */
+html body.v14 .workview .wsub { font-size: 12.5px; }
+html body.v14 .workview .wboardcard .card-hd .r2 .chip { height: 30px; padding: 0 11px; font-size: 12.5px; gap: 5px; }
+html body.v14 .workview .chip .n { font-size: 11px; }
+html body.v14 .workview .wsearch { height: 30px; font-size: 12.5px; flex-basis: 190px; }
+html body.v14 .workview .wboard-empty {
+  width: calc((100% - 9px) / 2);
+  height: 186px;
+  min-height: 0;
+  align-self: center;
+  margin: auto 0;
+  padding: 12px 14px;
+}
+html[data-layout="portrait"] body.v14 .workview .wboard-empty {
+  height: calc((100% - 9px) / 2);
+  width: calc((100% - 9px) / 2);
+  margin: 0 auto;
+}
+
+/* ───────── 4. 오늘 시간표 점심 칸 — [급식 →] 버튼 ───────── */
+html body.v14 #ttCard .period.p14 .go14 {
+  height: 26px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf1); color: var(--t-tx2);
+  font-family: inherit; font-size: 11.5px !important; font-weight: 800; line-height: 1;
+  display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; cursor: pointer;
+}
+html body.v14 #ttCard .period.p14 .go14:hover { background: var(--amber-soft); color: var(--t-tx0); }
+html body.v14 #ttCard .tt-foot > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body.v14 #ttCard .tt-foot #ttCount { flex: 0 0 auto; white-space: nowrap; }
+html[data-layout="portrait"] body.v14 #ttCard .period.p14 .go14 { height: 22px; padding: 0 7px; font-size: 10.5px !important; }
+
+/* ───────── 5. 상담 카드 — #학생이름 알약을 맨 윗줄로 · 우상단 4버튼 ───────── */
+html[data-layout] body.v14 .cv-item > header.ci-hd { height: 28px; }
+html body.v14 .cv-item > header.ci-hd .ci-tag {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+  font-size: 10.5px; line-height: 1; white-space: nowrap;
+}
+html body.v14 .cv-item > header.ci-hd .ci-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
+  height: 24px; padding: 0 8px; font-size: 10.5px; line-height: 1;
+}
+html body.v14 .cv-item > header.ci-hd .ci-ib { width: 24px; height: 24px; }

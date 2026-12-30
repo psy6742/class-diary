@@ -8,7 +8,7 @@
 import {
   S, Y, students, studentById, dayOf, ensureDay, periodsFor, attendanceOf, attendanceStats,
   attStatus, attReason, setAttendance, attKind, docSubmitted, toggleDoc, touch,
-  isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField, isCustomTimetable,
+  isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
   holidayOn, isVacation, isSchoolDay, infos, ATT,
 } from './store.js';
 import {
@@ -186,8 +186,6 @@ function screenTT() {
   const date = P.date;
   const ps = periodsFor(date);
   const st = ttStatus(date, ps);
-  const off = offLabel(date);
-  const custom = isCustomTimetable(date);
   const p4 = ps[3], p5 = ps[4];
   const lunchTime = (p4 && p5 && p4.end && p5.start) ? `${p4.end}–${p5.start}` : '12:10–13:00';
   const rows = [];
@@ -224,12 +222,9 @@ function screenTT() {
       <span class="nic">🌿</span>
       <span class="ntx"><span class="nlb">오늘 수업 끝</span><span class="nvl"><b>하교 ${esc(lastEnd)}</b><span>수고했어요</span></span></span>
     </div>`;
-  } else {
-    nb = `<div class="nextbar done">
-      <span class="nic">🗓</span>
-      <span class="ntx"><span class="nlb">${off ? esc(off) : '그 날 시간표'}</span><span class="nvl"><b>${esc(shortMD0(date))} (${wdName(date)})</b><span>${ps.length}교시</span></span></span>
-    </div>`;
   }
+  /* v1.7.4 — 다른 날의 '그 날 시간표' 상자와 '2/1 시간표 · 기본 시간표 · 6교시' 줄은
+     날짜 띠·교시 수와 겹쳐 자리만 차지하므로 넣지 않는다 (수업일 화면을 한 화면에 다 담는다) */
 
   return `<div class="screen scroll ttscreen" data-screen="tt">
     <div class="datebar">
@@ -243,12 +238,6 @@ function screenTT() {
     ${nb}
 
     <section class="card ttv2">
-      <div class="ttv2-hd">
-        <h3>${date === todayISO() ? '오늘 시간표' : esc(shortMD0(date)) + ' 시간표'}</h3>
-        <span class="sub">${custom ? '이 날만 수정함' : '기본 시간표'}</span>
-        <span class="push"></span>
-        <span class="cnt">${ps.length}교시</span>
-      </div>
       ${ps.length ? `<div class="trows">${rows.join('')}</div>` : `<div class="hintbar" style="margin:4px 2px 10px">이 날은 시간표가 없습니다</div>`}
     </section>
 
@@ -341,15 +330,16 @@ function screenAtt() {
   const rows = allStudents().map(s => {
     const a = attOf(s.id);
     const st = a.status || 'present';
-    /* v1.7.3 — 한 줄 압축: [번호] [이름] [서류 미제출] [사유…]   [상태 알약]
-       · 출석인정 학생의 알약을 누르면 안내 문구 팝업이 열린다 (별도 '안내 문구' 버튼 삭제)
-       · 나머지 알약은 고른 도장을 찍는다 */
-    const pillTip = st === 'field' ? '눌러서 안내 문구 보기' : `눌러서 ${STATUS_LABEL[stamp] || '출석'} 도장 찍기`;
+    /* v1.7.3 — 한 줄 압축: [번호] [이름] [서류 미제출/구체 알약] [사유…]   [상태 알약]
+       v1.7.4 — 출석인정도 다른 도장처럼 상태 알약을 다시 누르면 출석으로
+       · 안내 문구 다시 보기는 이름 옆 구체 알약(📌 출석인정 · 🏞 체험학습 …)을 누른다 */
+    const sameAsStamp = st !== 'present' && st === stamp;
+    const pillTip = sameAsStamp ? '한 번 더 누르면 출석으로' : `눌러서 ${STATUS_LABEL[stamp] || '출석'} 도장 찍기`;
     const pill = `<span class="stpill ${STATUS_CLS[st] || ''}" data-act="stpill" data-sid="${esc(s.id)}" title="${esc(pillTip)}" role="button" aria-label="${esc(s.name)} ${STATUS_LABEL[st] || '출석'} — ${esc(pillTip)}">${STATUS_LABEL[st] || '출석'}</span>`;
     let extra = '';
     if (st === 'field') {
       const kind = a.kind || '';
-      extra = `<span class="tagchip blue">${fieldKindLabel(kind)}</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(a.reason || '사유 없음')}</span>`;
+      extra = `<span class="tagchip blue noticechip" data-act="notice" data-sid="${esc(s.id)}" role="button" title="눌러서 안내 문구 다시 보기" aria-label="${esc(s.name)} ${fieldKindLabel(kind)} — 안내 문구 보기">${fieldKindLabel(kind)}</span><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(a.reason || '사유 없음')}</span>`;
     } else if (st === 'absent') {
       const submitted = docSubmitted(date, s.id);
       extra = `<button class="docchip ${submitted ? 'on' : ''}" data-act="doc" data-sid="${esc(s.id)}">${submitted ? '📄 서류 제출' : '📄 서류 미제출'}</button><span class="reason" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 적기">${esc(a.reason || '사유 적기')}</span>`;
@@ -1063,12 +1053,8 @@ async function onShellClick(e) {
   if (act === 'stamp' || act === 'stpill') {
     const sid = el.dataset.sid;
     if (!sid) return;
-    /* v1.7.3 — 이미 출석인정인 학생의 알약을 누르면 안내 문구 팝업(사유·문구 보기·복사)
-       (이름·왼쪽은 지금 고른 도장을 찍는다) */
-    if (act === 'stpill') {
-      const curSt = attendanceOf(P.date)[sid] && attendanceOf(P.date)[sid].status || 'present';
-      if (curSt === 'field') { openNoticeFor(sid); return; }
-    }
+    /* v1.7.4 — 출석인정도 다른 상태와 똑같이: 같은 도장 알약을 다시 누르면 출석으로
+       안내 문구 다시 보기는 이름 옆 구체 알약(📌 출석인정 · 🏞 체험학습 …)을 누른다 */
     const stamp = phoneStamp();
     const prev = attendanceOf(P.date)[sid] || {};
     const cur = prev.status || 'present';

@@ -188,7 +188,6 @@ function seatBar(ym, month, placed, n) {
       <button data-iv="notice">📋 안내 문구</button>
       <button data-iv="seat" class="on">🪑 자리배치도</button>
     </div>
-    <span class="wd">${S.year}학년도</span>
     <div class="seatmonths" id="seatMonths">
       ${MONTHS.map(m => {
     const on = month === m;
@@ -357,9 +356,8 @@ const SEAT_PRINT_CSS = `
   font-family:'Apple SD Gothic Neo','Pretendard','Noto Sans KR','Malgun Gothic',sans-serif;
   display:flex;flex-direction:column;gap:10px;letter-spacing:-.02em}
 .fsseat *{box-sizing:border-box}
-.fstop{display:flex;align-items:flex-end;gap:14px;border-bottom:3px solid #3A2D1C;padding-bottom:9px;flex:0 0 auto}
-.fscls{font-size:13px;font-weight:800;color:#8A7A5E;margin-bottom:2px}
-.fstop h1{margin:0;font-size:30px;font-weight:900;letter-spacing:-.04em;line-height:1.1}
+.fstop{display:flex;align-items:center;gap:14px;border-bottom:3px solid #3A2D1C;padding-bottom:9px;flex:0 0 auto}
+.fstop h1{margin:0;font-size:30px;font-weight:900;letter-spacing:-.04em;line-height:1.1;white-space:nowrap}
 .fsgrid{flex:1 1 auto;min-height:0;display:grid;gap:12px;position:relative}
 .fscol{position:relative;display:flex;flex-direction:column;min-height:0;padding:0;border:none;background:none}
 .fslabel{position:absolute;left:11px;top:-12px;background:#fff;border:2px solid #E4D6BE;border-radius:999px;
@@ -398,10 +396,9 @@ const SEAT_PRINT_CSS = `
 .mo8{--mo-c:#33507F;--mo-ln:#9DB3D7;--mo-bg:#EAEFF7}
 .mo9{--mo-c:#7CAA2A;--mo-ln:#C9E292;--mo-bg:#F1F8E2}
 .mo10{--mo-c:#8B5E34;--mo-ln:#D6B894;--mo-bg:#F6EDE3}
-.fsfront{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:9px 16px;border-radius:12px;
+.fsfront{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:12px;padding:9px 16px;border-radius:12px;
   background:#E7F1EA;border:2px solid #C3DACE}
-.fschalk{font-size:16px;font-weight:900;color:#2F7D6C;letter-spacing:-.02em}
-.fshint{margin-left:auto;font-size:11.5px;font-weight:800;color:#7E9C8C}
+.fschalk{font-size:22px;font-weight:900;color:#2F7D6C;letter-spacing:-.02em}
 @media print{@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0;background:#fff}}
 `;
 
@@ -493,10 +490,7 @@ function seatSheetHTML(m) {
   };
   return `<article class="fsseat">
     <header class="fstop">
-      <div>
-        <div class="fscls">${esc(cls)}</div>
-        <h1>${month}월 자리배치도</h1>
-      </div>
+      <h1>${esc(cls)} ${month}월 자리배치도</h1>
     </header>
     <div class="fsgrid" style="grid-template-columns:repeat(${Math.max(1, m.cols.length)},minmax(0,1fr))">
       ${m.cols.map(col => `<div class="fscol">
@@ -505,8 +499,7 @@ function seatSheetHTML(m) {
       </div>`).join('')}
     </div>
     <footer class="fsfront">
-      <span class="fschalk">🧑‍🏫 교실 앞 · 칠판</span>
-      <span class="fshint">선생님 시점 — 1열이 오른쪽 · 앞줄이 아래</span>
+      <span class="fschalk">👩‍🏫 칠판</span>
     </footer>
   </article>`;
 }

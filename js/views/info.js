@@ -38,13 +38,11 @@ export function renderInfo(root) {
   root.innerHTML = `
     <div class="view v13info">
       <div class="daybar">
-        <div class="datetitle">🔐 정보</div>
         <div class="seg" id="infoSeg">
           <button data-iv="info" class="on">🔐 비밀번호·계정</button>
           <button data-iv="notice">📋 안내 문구</button>
           <button data-iv="seat">🪑 자리배치도</button>
         </div>
-        <span class="wd">교실 비밀번호 · 학교 계정</span>
         <div class="push"></div>
         <span class="meta">${list.length}개 항목 · 이 기기에만 저장</span>
         <button class="btn primary" data-newinfo="1">+ 새 항목</button>
@@ -96,7 +94,6 @@ function renderNotice(root) {
           <button data-iv="notice" class="on">📋 안내 문구</button>
           <button data-iv="seat">🪑 자리배치도</button>
         </div>
-        <span class="wd">${tpls.length}개 문구</span>
         <div class="push"></div>
       </div>
 

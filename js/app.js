@@ -98,7 +98,10 @@ async function boot() {
     if (isPhone()) return;                       // v1.7.0 — 폰 컴팩트 모드에서는 아래 6탭으로만 움직인다
     if (!RENDERERS[tab]) return;
     app.tab = tab;
-    if (tab === 'meal') app.mealYM = todayISO().slice(0, 7);   // 급식은 늘 이번 달부터
+    /* v1.7.4 — 수업 탭 점심 칸에서 들어오면 그 날의 달·날짜를 그대로 연다 (기본은 이번 달부터) */
+    if (tab === 'meal' && !opts.mealYM) app.mealYM = todayISO().slice(0, 7);
+    if (opts.mealYM) app.mealYM = opts.mealYM;
+    if (opts.mealSel !== undefined) app.mealSel = opts.mealSel;
     if (opts.date) app.date = opts.date;
     S.settings.view = { tab };
     store.touch({ silent: true, backup: false });
