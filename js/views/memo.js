@@ -266,6 +266,7 @@ function openMemoForm(memo, tabId) {
   const curTab = isNew ? tabId : (m.tabId || tabId);
   const tabsNow = tabs().find(t => t.id === curTab) || tabs()[0] || { id: '', name: '메모' };
   let pad = null;
+  let penOnly0 = false;
 
   openModal({
     key: 'memo-form',
@@ -290,6 +291,8 @@ function openMemoForm(memo, tabId) {
           <span class="tb-sep"></span>
           <div class="dots">${PEN_COLORS.slice(0, 3).map((cl, i) => `<button type="button" class="d${i === 0 ? ' sel' : ''}" data-color="${cl}" style="background:${cl}" title="펜 색 ${i + 1}" aria-label="펜 색 ${i + 1}"></button>`).join('')}</div>
           <span class="tb-sep"></span>
+          <button type="button" class="tool" id="mPenOnly" title="펜만 받고 손바닥 터치는 무시합니다" aria-pressed="false">🖐 펜 전용</button>
+          <span class="tb-sep"></span>
           <button type="button" class="tool" id="mUndo" title="마지막 획 지우기">↶ 실행취소</button>
           <button type="button" class="tool" id="mClear" title="손글씨만 모두 지우기">🗑 손글씨 지우기</button>
           <span class="tb-right"><span class="mnote-hint" id="mModeHint"></span></span>
@@ -306,10 +309,22 @@ function openMemoForm(memo, tabId) {
       const hintEl = el.querySelector('#mModeHint');
       const pinBtn = el.querySelector('#mm-pin');
 
-      /* 손글씨 판 — 오늘 일지·상담과 같은 판을 그대로 쓴다 */
+      /* 손글씨 판 — 오늘 일지·상담과 같은 판을 그대로 쓴다 (v1.8.0 자동 팜 리젝션 포함) */
       pad = new PenPad(el.querySelector('#mPad'), {
-        strokes: strokes0, color: PEN_COLORS[0], tool: 'pen'
+        strokes: strokes0, color: PEN_COLORS[0], tool: 'pen', penOnly: penOnly0
       });
+      const po = el.querySelector('#mPenOnly');
+      if (po) {
+        po.classList.toggle('on', penOnly0);
+        po.setAttribute('aria-pressed', penOnly0 ? 'true' : 'false');
+        po.onclick = () => {
+          penOnly0 = !penOnly0;
+          pad.setPenOnly(penOnly0);
+          po.classList.toggle('on', penOnly0);
+          po.setAttribute('aria-pressed', penOnly0 ? 'true' : 'false');
+          toast(penOnly0 ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');
+        };
+      }
 
       const HINTS = {
         type: '⌨️ 글쓰는 중 — 손글씨는 ✏️ 펜',

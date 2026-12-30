@@ -216,6 +216,28 @@ export function openDatePicker(opts = {}) {
   });
 }
 
+/* ══════════════════════════════════════════════════════════════
+   v1.8.0 — 파일 끌어오기(드래그 앤 드롭) 공통 도우미
+   · 데스크탑: 끌어다 놓기 + 누르기 둘 다
+   · iPad·폰(끌어오기 불가): 안내 글을 '눌러서 고르기'로 바꿔 준다
+   ══════════════════════════════════════════════════════════════ */
+export function isTouchOnlyDevice() {
+  try {
+    return (('ontouchstart' in window) || navigator.maxTouchPoints > 1) && !window.matchMedia('(hover: hover)').matches;
+  } catch (e) { return false; }
+}
+export function adjustDropText(drop, sel = 'b') {
+  if (!drop || !isTouchOnlyDevice()) return;
+  const b = drop.querySelector(sel);
+  if (b) b.textContent = String(b.textContent || '').replace(/끌어다\s*놓거나\s*/, '').replace(/끌어다\s*놓고\s*/, '').trim() || '눌러서 파일 고르기';
+}
+/** 끌어오기 안전 장치 — 파일을 페이지 밖에 놓았을 때 브라우저가 파일을 열지 않게 */
+export function guardFileDrop(el) {
+  if (!el) return;
+  el.addEventListener('dragover', e => { e.preventDefault(); });
+  el.addEventListener('drop', e => { e.preventDefault(); });
+}
+
 /* ───────── 클릭 위임: 루트마다 리스너 1개 ───────── */
 const delegates = new WeakMap();
 

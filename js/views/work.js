@@ -51,8 +51,9 @@ function filteredList() {
   });
 }
 
-/** 구글 업무 일정만 골라낸다 — 다른 캘린더(학사일정)는 업무 탭에 넣지 않는다 */
+/** 구글 캘린더 중 업무 탭에 보이는 것 — 학사일정 + 업무 (v1.8.0 — 달력 탭은 학사일정만, 업무 탭은 둘 다) */
 const isWorkEvent = ev => String(ev.calendarName || '') === '업무';
+const isWorkTabEvent = ev => String(ev.calendarName || '') === '업무' || String(ev.calendarName || '') === '학사일정';
 
 /** 일정 제목으로 색만 골라 준다 (회의·점검·연구·연수·보고·행사) */
 function kindOf(title) {
@@ -110,7 +111,7 @@ export function renderWork(root) {
       <section class="card wcalcard">
         <div class="card-hd">
           <h2>📅 업무 달력</h2>
-          <span class="gdot${hasCalendar() ? '' : ' off'}"><i></i>${hasCalendar() ? '구글 업무 연결' : '캘린더 연결 전'}</span>
+          <span class="gdot${hasCalendar() ? '' : ' off'}"><i></i>${hasCalendar() ? '구글 학사일정·업무 연결' : '캘린더 연결 전'}</span>
           <div class="push">
             <button class="btn sm soft" data-nav="-1" aria-label="지난달">‹</button>
             <b class="wcalmonth">${yy}년 ${mm}월</b>
@@ -123,6 +124,7 @@ export function renderWork(root) {
           <div class="wcal" id="wcalGrid" style="--rows:${calRows(ym)}">${calCellsHTML(ym, sel)}</div>
           <div class="wcal-legend">
             ${Object.keys(KIND_LABEL).map(k => `<span class="lg"><i class="sw c-${k}"></i>${KIND_LABEL[k]}</span>`).join('')}
+            <span class="lg school">📌 학사일정</span>
             <span class="lg mint">✎ 업무 메모</span>
           </div>
         </div>
@@ -134,7 +136,7 @@ export function renderWork(root) {
           <div class="push"><button class="btn sm" data-addev="1">+ 구글 업무 일정 추가</button></div>
         </div>
         <div class="card-bd">
-          <div class="daysub">구글 캘린더 › 업무 · 이 날 일정과 메모</div>
+          <div class="daysub">구글 캘린더 › 학사일정 · 업무 · 이 날 일정과 메모</div>
           <div class="wevlist" data-dayevents><div class="wevempty">불러오는 중…</div></div>
           <div class="dayfoot"><span>✎ 이 달 업무 메모 <b>${monthCount}</b>건</span><span>·</span><span>안 한 일 <b>${monthTodo}</b>건</span></div>
         </div>
@@ -196,20 +198,22 @@ function calCellsHTML(ym, sel) {
     const out = iso.slice(0, 7) !== ym;
     const mine = memosOn(iso);
     const n = mine.length;
-    /* v1.7.1 — 달력 칸 안에 업무 메모 제목을 넣는다. 다 못 넣으면 ✎개수 배지로 남긴다 */
+    /* v1.8.0 — 업무 탭 달력에는 학급일지의 학사일정·업무도 함께 보인다 */
+    const localEvs = eventsOn(iso).filter(e => e.kind === 'work' || e.kind === 'school');
     let left = n;
-    let titles = '';
+    let titles = localEvs.slice(0, 2).map(e => `<span class="wmt ev ${e.kind === 'school' ? 'school' : 'work'}" title="${esc(e.title)} · ${e.kind === 'school' ? '학사일정' : '업무'}">${e.kind === 'school' ? '📌' : '📋'} ${esc(e.title)}</span>`).join('');
     if (n) {
-      mine.slice(0, 2).forEach(m => {
+      const room = Math.max(0, 2 - localEvs.length);
+      mine.slice(0, room || 0).forEach(m => {
         const t = String(m.title || '제목 없음').trim() || '제목 없음';
         titles += `<span class="wmt${m.done ? ' done' : ''}" title="${esc(t)}${m.done ? ' · 완료' : ''}">✎ ${esc(t)}</span>`;
       });
-      left = n - Math.min(n, 2);
+      left = n - Math.min(n, room || 0);
     }
     return `<button type="button" class="wday${out ? ' out' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}${iso === today ? ' today' : ''}${iso === sel ? ' sel' : ''}" data-day="${iso}">
       <span class="dn">${Number(iso.slice(8, 10))}${iso === today ? '<em>오늘</em>' : ''}</span>
       <span class="wevs" data-evs="${iso}"></span>
-      ${n ? `<span class="wmemos">${titles}${left > 0 ? `<span class="wink" title="업무 메모 ${n}개 중 ${left}개 더">✎${n}</span>` : ''}</span>` : ''}
+      ${(n || localEvs.length) ? `<span class="wmemos">${titles}${left > 0 ? `<span class="wink" title="업무 메모 ${n}개 중 ${left}개 더">✎${n}</span>` : ''}</span>` : ''}
     </button>`;
   }).join('');
 }
@@ -228,7 +232,7 @@ function paintCalendarEvents(root, ym) {
     if (!box.isConnected || my !== calSeq) return;
     if (!r || !r.ok) return;
     const byDate = {};
-    (r.events || []).filter(isWorkEvent).forEach(ev => {
+    (r.events || []).filter(isWorkTabEvent).forEach(ev => {
       const key = String(ev.start || ev.date || '').slice(0, 10);
       if (!key) return;
       (byDate[key] = byDate[key] || []).push(ev);
@@ -236,9 +240,10 @@ function paintCalendarEvents(root, ym) {
     Object.entries(byDate).forEach(([date, list]) => {
       const host = box.querySelector(`.wevs[data-evs="${date}"]`);
       if (!host) return;
-      host.innerHTML = list.slice(0, 2).map(ev =>
-        `<span class="wev c-${kindOf(ev.title)}" title="${esc(ev.title)} · ${esc(eventTimeLabel(ev))}">${esc(ev.title)}</span>`
-      ).join('') + (list.length > 2 ? `<span class="wev more">+${list.length - 2}</span>` : '');
+      host.innerHTML = list.slice(0, 2).map(ev => {
+        const sch = String(ev.calendarName || '') === '학사일정';
+        return `<span class="wev ${sch ? 'c-event school' : 'c-' + kindOf(ev.title)}" title="${esc(ev.title)} · ${esc(ev.calendarName || '')} · ${esc(eventTimeLabel(ev))}">${sch ? '📌 ' : ''}${esc(ev.title)}</span>`;
+      }).join('') + (list.length > 2 ? `<span class="wev more">+${list.length - 2}</span>` : '');
     });
   }).catch(() => { });
 }
@@ -250,22 +255,22 @@ function paintDayEvents(root, date) {
   const sum = root.querySelector('[data-daysum]');
   if (!box) return;
   const mine = memosOn(date);
-  const local = eventsOn(date).filter(e => e.kind === 'work');
+  const local = eventsOn(date).filter(e => e.kind === 'work' || e.kind === 'school');
 
   const memoHTML = mine.map(m => `<div class="wmlink${m.done ? ' done' : ''}" data-openmemo="${m.id}" role="button" tabindex="0" title="눌러서 열기">
       <span class="ic">✎</span><span class="t">${esc(m.title || '제목 없음')}</span>
       <span class="st">${m.done ? '완료' : '메모'}</span></div>`).join('');
-  const localHTML = local.map(e => `<div class="wevrow local"><i class="bar"></i>
-      <div class="tx"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.time || '종일')}${e.desc ? ' · ' + esc(e.desc) : ''}</div></div>
-      <span class="g">학급일지</span></div>`).join('');
+  const localHTML = local.map(e => `<div class="wevrow local ${e.kind}"><i class="bar"></i>
+      <div class="tx"><div class="t">${e.kind === 'school' ? '📌 ' : ''}${esc(e.title)}</div><div class="m">${esc(e.time || '종일')}${e.desc ? ' · ' + esc(e.desc) : ''}</div></div>
+      <span class="g">${e.kind === 'school' ? '학사일정' : '학급일지'}</span></div>`).join('');
 
   const draw = (gcList) => {
     if (!box.isConnected) return;
     const gcHTML = gcList.length
-      ? gcList.map(ev => `<div class="wevrow c-${kindOf(ev.title)}"><i class="bar"></i>
-          <div class="tx"><div class="t">${esc(ev.title)}</div><div class="m">${esc(eventTimeLabel(ev) || '종일')}</div></div>
-          <span class="g">구글</span></div>`).join('')
-      : `<div class="wevrow none"><i class="bar"></i><div class="tx"><div class="t">구글 업무 일정 없음</div><div class="m">+ 구글 업무 일정 추가로 등록할 수 있어요</div></div></div>`;
+      ? gcList.map(ev => `<div class="wevrow c-${kindOf(ev.title)} ${String(ev.calendarName) === '학사일정' ? 'sch' : ''}"><i class="bar"></i>
+          <div class="tx"><div class="t">${String(ev.calendarName) === '학사일정' ? '📌 ' : ''}${esc(ev.title)}</div><div class="m">${esc(eventTimeLabel(ev) || '종일')}</div></div>
+          <span class="g">구글 · ${esc(ev.calendarName || '업무')}</span></div>`).join('')
+      : `<div class="wevrow none"><i class="bar"></i><div class="tx"><div class="t">구글 학사일정·업무 일정 없음</div><div class="m">+ 구글 업무 일정 추가로 등록할 수 있어요</div></div></div>`;
     box.innerHTML = gcHTML + localHTML + memoHTML;
     if (sum) sum.textContent = String(gcList.length + local.length);
     box.querySelectorAll('[data-openmemo]').forEach(el => {
@@ -278,7 +283,7 @@ function paintDayEvents(root, date) {
   const my = ++daySeq;
   listDay(date).then(r => {
     if (!box.isConnected || my !== daySeq) return;
-    draw(r && r.ok ? (r.events || []).filter(isWorkEvent) : []);
+    draw(r && r.ok ? (r.events || []).filter(isWorkTabEvent) : []);
   }).catch(() => { });
 }
 let daySeq = 0;
@@ -470,7 +475,7 @@ function openWorkEditor(memo, opts = {}) {
           </div>
         </div>
       </div>
-      <input type="file" id="wFile" accept="image/*,application/pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.txt" multiple hidden>`,
+      <input type="file" id="wFile" multiple hidden>`,
     onMount: ({ el, close }) => {
       const stage = el.querySelector('#wStage');
       const textPage = el.querySelector('#wTextPage');

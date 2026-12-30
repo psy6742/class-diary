@@ -670,7 +670,7 @@ function openPhotoFill(ym) {
         <div class="upic">📷</div>
         <div><b>손글씨 자리표 사진을 끌어다 놓거나 눌러서 고르세요</b></div>
         <div class="small">사진은 이 기기 안에서만 보입니다 · 피클에게 사진을 보내면 이름을 텍스트로 바꿔 드립니다</div>
-        <input type="file" id="seatFile" accept="image/*" hidden>
+        <input type="file" id="seatFile" hidden>
       </div>
       <div class="seatphotobox">
         <div class="spb-t">이름 줄 <span class="tag">한 줄에 한 명 · 왼쪽 위부터 자리 순서</span></div>
@@ -683,10 +683,10 @@ function openPhotoFill(ym) {
       const file = el.querySelector('#seatFile');
       const ta = el.querySelector('#seatNames');
       drop.onclick = () => file.click();
-      drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+      drop.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', e => {
-        e.preventDefault(); drop.classList.remove('over');
+        e.preventDefault(); e.stopPropagation(); drop.classList.remove('over');
         const f = e.dataTransfer.files && e.dataTransfer.files[0];
         if (f) show(f);
       });

@@ -1,11 +1,14 @@
 /* ══════════════════════════════════════════════════════════════
-   pen.js — 손글씨 판
+   pen.js — 손글씨 판 (v1.8.0 팜 리젝션)
    · 획(strokes)을 벡터 그대로 보관: {tool,color,w,points:[[x,y,pressure],…]}
    · x·y 는 판 너비·높이에 대한 0~1 비율이라 화면 크기가 바뀌어도 그대로 그려진다.
-   · '펜 전용'을 켜면 손바닥(터치)은 무시하고 펜 입력만 받는다.
-   ══════════════════════════════════════════════════════════════ */
+   · '펜 전용'을 켜면 손바닥(터치)은 무시한다.
+   · v1.8.0 자동 팜 리젝션 — 펜이 잡히면(pointerType==='pen') 그 뒤 0.9초 동안은
+     손바닥·손가락(touch) 입력을 버리고, 펜을 쓰는 중에 들어오는 손바닥 터치도 버린다.
+     (손으로만 그리는 기기·마우스는 그대로) */
 
 export const PEN_COLORS = ['#2B4C8C', '#B0463F', '#1F6F63'];
+const PALM_GUARD_MS = 900;
 
 export class PenPad {
   constructor(canvas, opts = {}) {
@@ -15,6 +18,10 @@ export class PenPad {
     this.tool = opts.tool || 'pen';
     this.color = opts.color || PEN_COLORS[0];
     this.penOnly = !!opts.penOnly;
+    this.penAuto = opts.penAuto !== false;      // v1.8.0 — 자동 팜 리젝션 (펜 우선)
+    this._lastPenAt = 0;
+    this._penDown = false;
+    this.pidType = '';
     this.onChange = opts.onChange || (() => { });
     this.minWidth = opts.minWidth || 900;   // 획 굵기 기준 판 너비
     this.minStrokePx = opts.minStrokePx || 1;  // 작은 판(썸네일)에서도 보이게 하는 최소 굵기
@@ -81,14 +88,36 @@ export class PenPad {
     ];
   }
 
+  _palmBlocked(e) {
+    if (e.pointerType === 'pen') return false;
+    if (e.pointerType === 'mouse') return false;
+    if (this.penOnly) return true;
+    if (!this.penAuto) return false;
+    /* 펜을 쓰는 동안, 그리고 펜이 올라간 뒤 잠깐(0.9초)은 손바닥·손가락 터치를 버린다 */
+    if (this._penDown) return true;
+    return (performance.now() - this._lastPenAt) < PALM_GUARD_MS;
+  }
+
   _down(e) {
-    if (this.penOnly && e.pointerType !== 'pen') return;
+    if (e.pointerType === 'pen') {
+      this._lastPenAt = performance.now();
+      this._penDown = true;
+      /* 펜이 내려오면 그 전에 손으로 시작한 획은 손바닥으로 보고 물린다 */
+      if (this.drawing && this.pidType !== 'pen' && this.cur) {
+        const i = this.strokes.indexOf(this.cur);
+        if (i >= 0) this.strokes.splice(i, 1);
+        this.cur = null; this.drawing = false; this.pid = null; this.erase = null;
+        this.redraw();
+      }
+    }
+    if (this._palmBlocked(e)) return;
     if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     const p = this._pos(e);
     this.drawing = true;
     this.pid = e.pointerId;
+    this.pidType = e.pointerType || '';
     if (this.tool === 'eraser') {
       this.erase = [p];
       this._eraseAt(p);
@@ -103,8 +132,9 @@ export class PenPad {
   }
 
   _move(e) {
+    if (e.pointerType === 'pen') this._lastPenAt = performance.now();
     if (!this.drawing || e.pointerId !== this.pid) return;
-    if (this.penOnly && e.pointerType !== 'pen') return;
+    if (e.pointerType !== 'pen' && this._palmBlocked(e)) return;
     e.preventDefault();
     const p = this._pos(e);
     if (this.tool === 'eraser') {
@@ -121,10 +151,12 @@ export class PenPad {
   }
 
   _up(e) {
+    if (e && e.pointerType === 'pen') { this._lastPenAt = performance.now(); this._penDown = false; }
     if (!this.drawing) return;
-    if (e && e.pointerType !== 'pen' && this.penOnly) { /* 무시 */ }
+    if (!this.drawing || (e && e.pointerId !== this.pid && e.pointerType !== 'pen')) { /* 다른 포인터의 up 은 무시 */ }
     this.drawing = false;
     this.pid = null;
+    this.pidType = '';
     if (this.tool === 'eraser') {
       this.erase = null;
       this._emit();

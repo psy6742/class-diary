@@ -9,7 +9,8 @@ import {
   attendanceStats, attStatus, attReason, setAttendance, addEvent, eventsOn, touch,
   ATT, isCustomTimetable, flushNow, holidayOn, isVacation,
   ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, removeLifeNote,
-  addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS, wdKoOf, birthdaysOn,
+  addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS, wdKoOf, birthdaysOn, birthdayMarksOn,
+  evalAlertsOn, evalPeriodOf, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf, students as _students,
   nextClassDay, prevClassDay, upcomingClassDay,
   isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
   isSpecialist, setSpecialist,
@@ -116,13 +117,26 @@ export function renderToday(root) {
   paintLunch(root, date);
 }
 
-/* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 · v1.7.9 생일 배지 ───────── */
+/* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 · v1.7.9 생일 배지 · v1.8.0 평가 알약 ─────────
+   ※ 알약(생일·평가)이 뜨는 날과 안 뜨는 날의 띠 두께가 달라지면 아래 시간표 칸 높이가
+     함께 변한다. 띠 높이를 고정(min-height)하고 알약 높이를 띠 안에 맞춘다. */
+function bdayBadgeHTML(date) {
+  const marks = birthdayMarksOn(date);
+  if (!marks.length) return '';
+  const label = m => m.moved
+    ? `${m.student.name} (${Number(m.birthDate.slice(5, 7))}/${Number(m.birthDate.slice(8, 10))})`
+    : m.student.name;
+  const tip = marks.map(m => `${m.student.num}번 ${m.student.name} (${m.student.birth || ''}${m.moved ? ' · 쉬는 날 생일 → 직전 등교일에 표시' : ''})`).join(' · ');
+  return `<span class="bday-badge" title="${esc(tip)}">🎉 ${esc(marks.map(label).join(' · '))}</span>`;
+}
+
 function dayBarHTML(date) {
   const off = offDayOf(date);
   const badge = off ? `<span class="pill ${off.kind === 'vac' ? 'blue' : 'coral'}">${esc(off.ko)}</span>` : '';
-  const bds = birthdaysOn(date);
-  const bday = bds.length
-    ? `<span class="bday-badge" title="${esc(bds.map(s => `${s.num}번 ${s.name} (${s.birth || ''})`).join(' · '))}">🎉 ${esc(bds.map(s => s.name).join(' · '))}</span>`
+  const bday = bdayBadgeHTML(date);
+  const alerts = evalAlertsOn(date);
+  const ebadge = alerts.length
+    ? `<button type="button" class="eval-badge" data-evalalert="1" title="평가 시기 1주 전부터 알려줍니다 — 눌러서 과목·단원·시기·성취기준 확인">📝 평가 ${alerts.length}건</button>`
     : '';
   return `<div class="daybar">
     <div class="nav">
@@ -131,10 +145,41 @@ function dayBarHTML(date) {
     </div>
     <div class="datetitle">${korDate(date, false)} <span class="wd">${wdName(date)}요일</span> ${badge}</div>
     <button class="todaybtn" data-today="1">오늘</button>
+    ${ebadge}
     ${bday}
     <div class="push"></div>
     ${airHTML()}
   </div>`;
+}
+
+/* 📝 평가 알약 → 과목·단원·시기·성취기준·단계별 기준 팝업 */
+function openEvalAlertPop(date) {
+  const alerts = evalAlertsOn(date);
+  const rows = alerts.map(a => {
+    const e = a.e;
+    const kind = evalKindOf(e);
+    const levels = evalLevelsFor(e);
+    const crit = evalCriteriaOf(e);
+    const critRows = (kind !== 'record' && levels.length)
+      ? levels.filter(l => crit[l.ko]).map(l => `<div class="eal-crit"><b>${esc(l.mark)}${l.mark === l.ko ? '' : ' ' + esc(l.ko)}</b> ${esc(crit[l.ko])}</div>`).join('')
+      : '';
+    const phase = a.phase === 'now' ? `<span class="pill coral">지금 평가 시기</span>` : `<span class="pill amber">${a.dday}일 뒤 시작</span>`;
+    return `<div class="eal-row">
+      <div class="eal-hd"><span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span><b>${esc(e.subject)}</b><span class="eal-ti">${esc(e.title)}</span>${phase}</div>
+      <div class="eal-meta">🗓 평가 시기 <b>${esc(evalWhenLabel(e))}</b>${e.unit ? ` · 단원 ${esc(e.unit)}` : ''}</div>
+      ${e.standard ? `<div class="eal-std"><span>성취기준</span> ${esc(e.standard)}</div>` : ''}
+      ${critRows ? `<div class="eal-crits">${critRows}</div>` : ''}
+    </div>`;
+  }).join('');
+  openModal({
+    key: 'evalAlert', title: '📝 평가 시기 알림', sub: `${korDate(date)} · 1주 전 ~ 평가 시기 안에 있는 평가 ${alerts.length}건`,
+    body: `<div class="eallist">${rows || '<div class="small">예정된 평가가 없습니다</div>'}</div>`,
+    footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push"><button class="btn primary" data-a="go">📝 평가 탭 열기</button></div>`,
+    onMount: ({ el, close }) => {
+      el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelector('[data-a=go]').onclick = () => { close(); if (alerts[0]) app.evalId = alerts[0].e.id; app.go('evaluation'); };
+    }
+  });
 }
 
 function wireDayBar(root, date) {
@@ -145,6 +190,8 @@ function wireDayBar(root, date) {
     app.selPeriod = null;
     app.render();
   });
+  const ev = root.querySelector('[data-evalalert]');
+  if (ev) ev.onclick = () => openEvalAlertPop(date);
   const t = root.querySelector('[data-today]');
   if (t) t.onclick = () => {
     const today = todayISO();
@@ -790,10 +837,6 @@ function timetableCardHTML(date) {
     </div>
     <div class="card-bd">
       ${body}
-      ${off ? '' : `<div class="tt-foot">
-        <span>교시→필기 · 점심 본문→급식 자세히 · [급식 →] 식단 화면${leaveEnabled() ? ' · 하교→하교' : ''}</span>
-        <span class="push" id="ttCount">${ps.length}교시 · ${ps.filter(p => p.page || p.progress).length}개 진도 기록</span>
-      </div>`}
     </div>
   </section>`;
 }

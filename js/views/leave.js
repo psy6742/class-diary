@@ -18,7 +18,7 @@ import {
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, todayISO } from '../util.js';
-import { onClick, toast, promptDlg, openModal, confirmDlg } from '../ui.js';
+import { onClick, toast, promptDlg, openModal, confirmDlg, adjustDropText, isTouchOnlyDevice } from '../ui.js';
 import { readXlsx, readHwpx } from '../sheet-reader.js';
 
 export function renderLeave(root) {
@@ -45,20 +45,16 @@ export function renderLeave(root) {
         <span class="meta">${esc(meta.range)}</span>
       </div>
 
-      <div class="leave-sub">
-        <div class="seg soft wdseg" id="wdseg" aria-label="요일 선택">
-          ${LEAVE_DAYS.map(d => `<button data-wd="${d}" class="${d === wd ? 'on' : ''}" aria-pressed="${d === wd}">${d}</button>`).join('')}
-        </div>
-        <span class="sub">요일마다 따로 저장 · 버튼을 여러 개 눌러 <b>중복 참여</b>(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제</span>
-      </div>
-
-      <div class="leavesum lvline">
+      <div class="leavesum lvline lvone">
         ${LEAVE_DESTS.map(d => `<div class="lvsum ${d.cls}">
           <span class="ic">${d.icon}</span><span class="ko">${d.ko}</span><b class="n">${c[d.id] || 0}</b>
         </div>`).join('')}
+        <div class="seg soft wdseg" id="wdseg" aria-label="요일 선택">
+          ${LEAVE_DAYS.map(d => `<button data-wd="${d}" class="${d === wd ? 'on' : ''}" aria-pressed="${d === wd}">${d}</button>`).join('')}
+        </div>
         <div class="lvtotal"><span class="ko">${esc(wd)}요일 하교 인원</span><b class="n">${c.total}</b></div>
       </div>
-      <div class="lvmulti" id="lvMulti">${c.multi ? `중복 참여 ${c.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : '중복 참여 학생은 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)'}</div>
+      <div class="lvmulti" id="lvMulti">${c.multi ? `중복 참여 ${c.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : '요일은 월~금 버튼으로 바꾸고, 요일마다 따로 저장됩니다 · 버튼을 여러 개 눌러 중복 참여(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제'}</div>
 
       <section class="card leavecard">
         <div class="card-hd">
@@ -171,7 +167,7 @@ function refreshCounts(root, q, wd) {
   const multiEl = root.querySelector('#lvMulti');
   if (multiEl) multiEl.textContent = nc.multi
     ? `중복 참여 ${nc.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)`
-    : '중복 참여 학생은 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)';
+    : '요일은 월~금 버튼으로 바꾸고, 요일마다 따로 저장됩니다 · 버튼을 여러 개 눌러 중복 참여(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제';
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -343,7 +339,9 @@ function afterProgramsStored() {
 const WD_CH = '월화수목금';
 const clean = s => String(s == null ? '' : s).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** 글에서 요일 찾기 — '월·수' '월/수/금' '화,목' '수요일' · (loose) 칸 전체가 '월수금' 같은 요일 글자만 */
+/** 글에서 요일 찾기 — '월·수' '월/수/금' '화,목' '수요일' '매주 화' '화(14:10~15:00)' · (loose) 칸 전체가 '월수금' 같은 요일 글자만
+ *  v1.8.0 — 한 글자 요일('매주 화', '화 14:10')과 요일 열의 '월수'도 읽는다.
+ *  ('수업'→수, '지급'→금 같은 낱말 속 글자는 건드리지 않는다) */
 function parseWeekdays(text, loose = false) {
   const t = clean(text);
   if (!t) return [];
@@ -354,11 +352,31 @@ function parseWeekdays(text, loose = false) {
   while ((m = reG.exec(t))) m[1].split(/[·,/\-]/).forEach(x => add(x.trim()));
   const reY = /([월화수목금])\s*요일/g;
   while ((m = reY.exec(t))) add(m[1]);
+  /* '매주 화', '화 14:10', '화(…)', '(화)' 처럼 요일 한 글자가 낱자로 선 경우 */
+  const reSolo = /(?:^|[\s(\[,·\/])([월화수목금])(?=$|[\s)\]·,/:~\-(])/g;
+  while ((m = reSolo.exec(t))) add(m[1]);
   if (loose) {
-    const s = t.replace(/\s+/g, '');
-    if (/^[월화수목금]{1,5}$/.test(s)) [...s].forEach(add);
+    /* 요일 열 전용 칸 — 매주·격주·시간·괄호 글을 걷어내고 남은 글자가 모두 요일이면 그대로 */
+    const s = t.replace(/\([^)]*\)/g, ' ').replace(/매주|격주|요일|주\s*\d*|\d{1,2}\s*[:시]\s*\d{0,2}(\s*[~\-]\s*\d{1,2}\s*[:시]\s*\d{0,2})?/g, ' ').replace(/[\s~\-\/·,]/g, '');
+    if (s && /^[월화수목금]{1,5}$/.test(s)) [...s].forEach(add);
   }
   return LEAVE_DAYS.filter(d => out.has(d));
+}
+
+/** 방과후 과목 칸을 과목 이름들로 — "영어, 코딩" · " 영어(14:10~15:00)" · "로봇과학 2반" */
+function splitSubjectCell(text) {
+  const t = clean(text);
+  if (!t) return [];
+  const out = [];
+  t.split(/[,，/·\n]+|\s*\+\s*/).forEach(part => {
+    let s = clean(part).replace(/\([^)]*\)/g, ' ').replace(/\d{1,2}\s*[:시]\s*\d{0,2}(\s*[~\-]\s*\d{1,2}\s*[:시]\s*\d{0,2})?/g, ' ');
+    s = clean(s).replace(/\s*(?:반|부|팀|그룹)$/g, '').trim();
+    if (!s) return;
+    if (/^(방과후|방과후학교|특기적성|부서|프로그램|없음|미참여|미신청|N|no)$/i.test(s)) return;
+    if (s.length > 24) s = s.slice(0, 24);
+    if (!out.includes(s)) out.push(s);
+  });
+  return out;
 }
 
 /** 한 줄에서 우리 반 학생 찾기 — 이름이 여럿(동명이인)이면 번호로 가른다 */
@@ -444,6 +462,9 @@ function wdHeaderOnly(row) {
   return '';
 }
 
+/** 요일별 표기 — '월·수' '매주 화' '수요일' 한 칸이 여러 요일을 담을 수 있다 */
+function parseWeekdaysLoose(text) { return parseWeekdays(text, true); }
+
 /** 표들 → [{ studentId, num, name, days, dest, subjects, raw }] (누적 병합용 줄) */
 function parseLeaveMatrices(matrices, opts = {}) {
   const defaultWd = LEAVE_DAYS.includes(opts.defaultWd) ? opts.defaultWd : '월';
@@ -458,7 +479,7 @@ function parseLeaveMatrices(matrices, opts = {}) {
     const grid = (matrix || []).map(r => (r || []).map(c => clean(c)));
     if (!grid.length) return;
 
-    /* 머리글 찾기 */
+    /* 머리글 찾기 — v1.8.0: '부서명/프로그램명/강좌명'은 하교가 아니라 과목 열로, 이름·요일을 먼저 찾는다 */
     let hr = -1; let col = null;
     for (let i = 0; i < Math.min(grid.length, 12); i++) {
       const row = grid[i];
@@ -469,10 +490,10 @@ function parseLeaveMatrices(matrices, opts = {}) {
         const w = wdOfHeaderCell(c);
         if (w) { m.dayCols.push({ col: ci, wd: w }); return; }
         if (/요일/.test(t) && m.wday == null) { m.wday = ci; return; }
-        if (/이름|성명|학생명|학생/.test(t) && !/반|학급|번호|학생수/.test(t) && m.name == null) { m.name = ci; return; }
+        if (/이름|성명|학생명/.test(t) && !/반|학급|번호|학생수/.test(t) && m.name == null) { m.name = ci; return; }
         if (/번호|연번|^번$|^no\.?$/i.test(t) && m.num == null) { m.num = ci; return; }
-        if (/하교|귀가|구분|대상|소속|방법|돌봄|늘봄|방과후|프로그램|부서/.test(t) && m.dest == null) { m.dest = ci; return; }
-        if (/과목|부서|프로그램|수업|특기|강좌/.test(t) && m.subj == null) { m.subj = ci; return; }
+        if (/과목|부서|강좌|특기적성|프로그램|과정|수업명|교실명/.test(t) && m.subj == null) { m.subj = ci; return; }
+        if (/하교|귀가|구분|대상|소속|방법|돌봄|늘봄|방과후/.test(t) && m.dest == null) { m.dest = ci; return; }
       });
       const hits = Object.keys(m).filter(k => k !== 'dayCols' && m[k] != null).length + (m.dayCols.length ? 1 : 0);
       const isHeader = (m.name != null && hits >= 2) || (m.dayCols.length >= 2 && hits >= 2);
@@ -504,6 +525,10 @@ function parseLeaveMatrices(matrices, opts = {}) {
         const again = col.dayCols.filter(dc => wdOfHeaderCell(row[dc.col])).length;
         if (again >= 2) continue;
       }
+      { // 머리글이 되풀이된 줄(이름 칸에 '이름' 등)은 건너뛴다
+        const again = col && col.name != null && /^(이름|성명|학생명)$/.test(clean(row[col.name]).replace(/\s+/g, ''));
+        if (again) continue;
+      }
 
       const at = k => (col && col[k] != null ? clean(row[col[k]]) : '');
       let st = null;
@@ -521,32 +546,46 @@ function parseLeaveMatrices(matrices, opts = {}) {
       if (col && col.dayCols && col.dayCols.length) {
         col.dayCols.forEach(dc => { if (isMarkCell(row[dc.col])) days.add(dc.wd); });
       }
-      if (col && col.wday != null) parseWeekdays(row[col.wday], true).forEach(d => days.add(d));
+      if (col && col.wday != null) parseWeekdaysLoose(row[col.wday]).forEach(d => days.add(d));
       parseWeekdays(rowText, false).forEach(d => days.add(d));
       if (!days.size && sectionWd) days.add(sectionWd);
       let dayList = LEAVE_DAYS.filter(d => days.has(d));
       if (!dayList.length) dayList = [defaultWd];
 
+      /* 과목 — 과목 칸이 있으면 그 글을 그대로 과목으로(목록에 없는 이름도), 없으면 줄 글에서 찾는다 */
       const destCell = at('dest');
       const subjCell = at('subj');
-      let dest = destOfText(destCell + ' ' + rowText) || '';
-      const subjects = subjectOfText(subjCell + ' ' + rowText);
-      if (!dest && subjects.length) dest = 'after';
+      let subjects = [];
+      if (subjCell) subjects = splitSubjectCell(subjCell);
+      const byText = subjectOfText(rowText);
+      byText.forEach(n => { if (!subjects.includes(n)) subjects.push(n); });
+      if (subjects.length > 4) subjects = subjects.slice(0, 4);
+
+      let dest = '';
+      if (destCell) dest = destOfText(destCell);
+      if (!dest && !destCell) dest = destOfText(rowText);
+      if (!dest && !destCell && subjects.length) dest = 'after';
       if (!dest) dest = curFileDest;
       if (!dest) continue;                    // 하교·과목 정보가 없는 줄 (명렬표 머리 등)은 건너뛴다
       if (dest === 'gate') continue;          // 정문은 태그 없음(중복 배정을 지우지 않는다) → 더할 것이 없다
+      /* 하교가 '방과후'가 아니면 (돌봄·늘봄 줄) 과목은 넣지 않는다 */
+      if (dest !== 'after') subjects = [];
 
       const numTxt = at('num') || (rowText.match(/^\D*?(\d{1,2})(?!\d)/) || [])[1] || '';
-      const cur = {
-        studentId: st.id, num: st.num || (Number(String(numTxt).replace(/\D/g, '')) || ''),
-        name: st.name, days: dayList, dest,
-        subjects: dest === 'after' ? subjects : [],
-        raw: rowText,
-      };
-      const key = [cur.studentId, cur.days.join('/'), cur.dest, cur.subjects.join(',')].join('|');
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(cur);
+      /* 한 줄에 여러 과목이 적혔으면 과목마다 한 건씩 나눈다 (예: '영어, 코딩' → 2건) */
+      const subjSets = dest === 'after' ? (subjects.length ? subjects.map(x => [x]) : [[]]) : [[]];
+      subjSets.forEach(subjArr => {
+        const cur = {
+          studentId: st.id, num: st.num || (Number(String(numTxt).replace(/\D/g, '')) || ''),
+          name: st.name, days: dayList, dest,
+          subjects: subjArr,
+          raw: rowText,
+        };
+        const key = [cur.studentId, cur.days.join('/'), cur.dest, cur.subjects.join(',')].join('|');
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push(cur);
+      });
     }
   });
   return { rows: out, bad, headerCount };
@@ -574,7 +613,7 @@ export function openLeaveImport(q, wd) {
         <div class="upic">📄</div>
         <div><b>돌봄 · 늘봄 · 방과후 명단 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
         <div class="small">.csv · .txt · .xlsx · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (구버전 .hwp · .xls 는 .hwpx · .csv 로 저장해 올려 주세요)</div>
-        <input type="file" id="lvFile" accept=".csv,.txt,.xlsx,.hwpx,.hwp,.xls,text/csv,text/plain" hidden>
+        <input type="file" id="lvFile" hidden>
       </div>
       <div class="lvi-defrow">
         <span class="lvi-deflb">요일 정보가 없는 줄은</span>
@@ -692,12 +731,15 @@ export function openLeaveImport(q, wd) {
         draw();
       };
 
+      adjustDropText(drop, 'b');
+      if (isTouchOnlyDevice()) { const sm = drop.querySelector('.small'); if (sm) sm.textContent = '.csv · .txt · .xlsx · .hwpx — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서 · 구버전 .hwp·.xls 는 .hwpx·.csv 로)'; }
       drop.onclick = () => fileIn.click();
       fileIn.onchange = () => load(fileIn.files && fileIn.files[0]);
-      drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+      drop.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', e => {
         e.preventDefault();
+        e.stopPropagation();
         drop.classList.remove('over');
         const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
         load(f);

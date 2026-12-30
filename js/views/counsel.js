@@ -722,7 +722,7 @@ export function openCounselForm(rec, preset = {}) {
         <input type="datetime-local" id="c-date" class="cf-date" value="${esc(c.date)}"></span>
       <span class="push"></span>
       <button type="button" class="btn sm soft cf-photo" id="cPhotoAdd" title="사진 붙이기"><span>📷 사진 첨부</span><b class="pn" id="cPhotoN" hidden>0</b></button>
-      <input type="file" id="cPhotoFile" accept="image/*" multiple hidden>
+      <input type="file" id="cPhotoFile" multiple hidden>
       ${isNew ? `<div class="cf-stu-pick" id="cStuPick" hidden>
         <span class="hd">👦 학생 고르기</span>
         <span class="hint">같은 상담을 여러 학생에게 — 이름을 눌러 넣고 빼세요</span>

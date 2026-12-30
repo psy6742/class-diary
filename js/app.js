@@ -4,7 +4,7 @@
      화면을 다시 그려도 예전 클릭 리스너가 쌓이지 않는다.
    ══════════════════════════════════════════════════════════════ */
 import * as store from './store.js';
-import { S, students, studentById, prevClassDay, nextClassDay, upcomingClassDay } from './store.js';
+import { S, students, studentById, prevClassDay, nextClassDay, upcomingClassDay, evalAlertsOn } from './store.js';
 import { app, TABS, SUBPAGES } from './runtime.js';
 import { esc, korDate, todayISO } from './util.js';
 import { openModal, toast, confirmDlg, onClick } from './ui.js';
@@ -152,6 +152,10 @@ async function boot() {
   window.addEventListener('pagehide', () => { store.flushNow(); gdrive.onHidden(); });
   window.addEventListener('beforeunload', () => store.flushNow());
 
+  /* v1.8.0 — 파일을 끌어다 놓을 때 페이지 밖에 떨어뜨려도 브라우저가 그 파일을 열지 않게 */
+  window.addEventListener('dragover', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault(); });
+  window.addEventListener('drop', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault(); });
+
   // 첫 화면
   const splash = $('bootSplash');
   if (splash) { splash.classList.add('gone'); setTimeout(() => splash.remove(), 320); }
@@ -185,7 +189,11 @@ function renderHeader() {
   const tabs = $('tabs');
   if (tabs) {
     const active = SUBPAGES[app.tab] ? 'today' : app.tab;
-    tabs.innerHTML = TABS.map(t => `<button data-tab="${t.id}" class="${active === t.id ? 'on' : ''}">${t.label}</button>`).join('');
+    const evalN = evalAlertsOn(todayISO()).length;      // v1.8.0 — 1주 전 ~ 평가 시기 알림 숫자 배지
+    tabs.innerHTML = TABS.map(t => {
+      const badge = t.id === 'evaluation' && evalN ? `<span class="tabbadge" title="평가 시기 1주 전 ~ 시기 안인 평가 ${evalN}건">${evalN > 9 ? '9+' : evalN}</span>` : '';
+      return `<button data-tab="${t.id}" class="${active === t.id ? 'on' : ''}">${t.label}${badge}</button>`;
+    }).join('');
     tabs.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => app.go(b.dataset.tab));
   }
 
@@ -204,9 +212,10 @@ function renderHeader() {
 function wireHeader() {
   $('settingsBtn').onclick = () => openSettings();
   $('searchBtn').onclick = () => openSearch();
-  /* v1.7.9 — 우상단 [ 🔍 ] [ 🔄 ] [ ☁️ ] [ ⚙ ] — ☁️ 누르면 [ ⬆️ 올리기 ] [ ⬇️ 불러오기 ] 2버튼 팝업 */
+  /* v1.8.0 — ☁️ 버튼은 누르면 바로 구글 드라이브에 올리기만 한다 (불러오기는 설정에서)
+     2버튼 팝업을 없앴다 — 한 번 누르면 바로 올리고 결과를 토스트로 알린다 */
   const cloud = $('cloudBtn');
-  if (cloud) cloud.onclick = () => openCloudPop();
+  if (cloud) cloud.onclick = () => cloudUploadNow(cloud);
   /* v1.5.1 — 🔍 과 ⚙ 사이의 화면 돌리기 버튼 — 0° → 90° → -90° → 0° 순서로 */
   const rot = $('rotateBtn');
   if (rot) rot.onclick = () => {
@@ -233,9 +242,28 @@ function paintRotBtn() {
 }
 
 /* ══════════════════════════════════════════════════════════════
-   v1.7.9 — ☁️ 구글 드라이브 작은 2버튼 팝업
-   · ⬆️ 올리기  → 이 기기 기록을 드라이브에 올림 (gdrive.saveNow daily manual)
-   · ⬇️ 불러오기 → 드라이브 최신 기록을 받아옴 (먼저 이 기기 기록을 사본으로 남김)
+   v1.8.0 — ☁️ 구글 드라이브 올리기 전용 버튼 (팝업 없음 · 토스트로 결과)
+   ══════════════════════════════════════════════════════════════ */
+async function cloudUploadNow(btn) {
+  if (!gdrive.isConfigured()) {
+    toast('⚙ 설정 → 기타 설정에서 구글 드라이브 웹 앱 URL 과 백업 코드를 먼저 넣어 주세요', 'err');
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    const r = await gdrive.saveNow({ kind: 'daily', manual: true });
+    if (r && r.ok) toast(`☁️ 드라이브에 올렸어요 · ${r.fileName || ''}${r.rev ? ' · rev ' + r.rev : ''}`, 'ok');
+    else if (r && r.conflict) { /* 덮어쓰기 잠금 창은 gdrive 쪽에서 띄운다 */ }
+    else toast('드라이브에 올리지 못했어요', 'err');
+  } catch (e) {
+    toast((e && e.message) || '드라이브에 올리지 못했어요', 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('busy'); }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.7.9 — ☁️ 구글 드라이브 작은 2버튼 팝업 (v1.8.0 부터 ☁️ 버튼은 올리기 전용 · 이 함수는 남겨 둠)
    ══════════════════════════════════════════════════════════════ */
 function openCloudPop() {
   const sub = gdrive.isConfigured()

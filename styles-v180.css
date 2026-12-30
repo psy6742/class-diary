@@ -1,0 +1,246 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v180.css — v1.8.0 (데스크탑·아이패드)
+   1) 우상단 2줄 배열 [2026학년도][🔍] / [🔄][☁️][⚙] · 학년도 폭 = 버튼 2개 + 여백
+   2) 수업 탭 날짜 줄 — 📝 평가 N건 알약 · 줄 높이 고정(알약 유무와 무관) · 생일 알약 두께 고정
+   3) 평가 — 성취기준·단계별 평가 기준 상자 · 혼합형(3-기록형·4-기록형·점수-기록형) ·
+      과목 탭은 메모 탭(ctab) 스타일
+   4) 정보 → ⭐ 즐겨찾기 탭도 메모 탭 스타일
+   5) 달력(월간보기) 월~금 5일 · 색 구분(학사일정·상담·마감·평가·메모·생일) · 📝 메모 · 📋 평가
+   6) 주간·월간 메모 버튼 3개 정렬 · '달력에 옮기기' 팝업 겹침 수정
+   7) 하교 — 요약 줄에 월~금 버튼을 한 줄로
+   8) 주간 보기 메모 표시 📝 이모지 (작은 점 대신)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 우상단 2줄 배열 ───────── */
+html body.v14 header#appHeader .hright.hright2 {
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+  gap: 4px; margin-left: auto; flex: 0 0 auto;
+}
+html body.v14 header#appHeader .hright2 .hr-row { display: flex; align-items: center; gap: 6px; }
+html body.v14 header#appHeader .hright2 .iconbtn {
+  width: 30px; min-width: 30px; height: 28px; padding: 0; justify-content: center; font-size: 13px;
+}
+html body.v14 header#appHeader .hright2 .yearpick select {
+  width: 66px; min-width: 66px; height: 28px; padding: 0 10px 0 0; text-align: center; font-size: 10px;
+  white-space: nowrap; text-overflow: clip; letter-spacing: -0.04em;
+}
+html body.v14 header#appHeader .hright2 .yearpick::after { right: 2px; font-size: 8px; }
+html body.v14 header#appHeader .hright2 .iconbtn.on { background: var(--mint-soft); border-color: var(--mint-line); }
+html body.v14 header#appHeader .hright2 .iconbtn.busy { opacity: .55; }
+/* 예전 한 줄 배열 규칙이 남아 있으면 2줄을 무너뜨리므로 (portrait·landscape 모두) 모양만 덮어쓴다 */
+html[data-layout="portrait"] body.v14 header#appHeader .hright.hright2 { order: 2; gap: 4px; }
+html[data-layout="portrait"] body.v14 header#appHeader .hright2 .iconbtn { height: 28px; min-width: 30px; width: 30px; padding: 0; }
+html[data-layout="portrait"] body.v14 header#appHeader .hright2 .yearpick select { height: 28px; font-size: 11px; }
+html[data-layout="landscape"] body.v14 header#appHeader .hright.hright2 { order: 0; }
+
+/* 상단 탭 평가 숫자 배지 (② 모양) */
+html body.v14 header#appHeader nav.tabs button .tabbadge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 17px; height: 17px; padding: 0 4px; margin-left: 4px; border-radius: 999px;
+  background: var(--t-coral-tx); color: #fff; font-size: 10px; font-weight: 800; line-height: 1;
+  vertical-align: 1px;
+}
+html body.v14 header#appHeader nav.tabs button.on .tabbadge { background: #fff; color: var(--navy); }
+
+/* ───────── 2. 수업 탭 날짜 줄 — 알약 유무와 관계없이 높이 고정 ───────── */
+html body.v14 .v14today .daybar {
+  min-height: 36px; height: 36px; padding: 0 10px; flex-wrap: nowrap; overflow: hidden; align-items: center;
+}
+html body.v14 .v14today .daybar .nav button,
+html body.v14 .v14today .daybar .todaybtn { height: 26px; }
+html body.v14 .v14today .daybar .bday-badge,
+html body.v14 .v14today .daybar .eval-badge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; padding: 0 10px; border-radius: 999px; white-space: nowrap;
+  font-size: 12px; font-weight: 800; letter-spacing: -0.02em; animation: none; line-height: 1;
+}
+html body.v14 .v14today .daybar .bday-badge { background: var(--t-coral-soft); border: 1px solid var(--t-coral-line); color: var(--t-coral-tx); }
+html body.v14 .v14today .daybar .eval-badge {
+  background: #E4F0E6; border: 1px solid #B9D9C1; color: #2E6E41; cursor: pointer; font-family: inherit;
+}
+html body.v14 .v14today .daybar .eval-badge:hover { background: #D6EAD9; }
+html body.v14 .v14today .daybar .datetitle { white-space: nowrap; }
+html body.v14 .v14today .daybar .push { flex: 1 1 auto; min-width: 0; }
+
+/* 평가 알림 팝업 */
+html body.v14 .eallist { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+html body.v14 .eal-row { border: 1px solid var(--t-ln2); background: var(--t-sf1); border-radius: 11px; padding: 8px 10px; }
+html body.v14 .eal-hd { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+html body.v14 .eal-hd b { font-size: 13.5px; font-weight: 800; color: var(--t-tx0); }
+html body.v14 .eal-hd .eal-ti { font-size: 12.5px; font-weight: 700; color: var(--t-tx1); }
+html body.v14 .eal-hd .pill { margin-left: auto; }
+html body.v14 .eal-meta { margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--t-tx2); }
+html body.v14 .eal-meta b { color: #2E6E41; }
+html body.v14 .eal-std { margin-top: 4px; font-size: 11.5px; line-height: 1.5; color: var(--t-tx1); background: var(--t-sf0); border: 1px solid var(--t-ln2); border-radius: 8px; padding: 4px 7px; }
+html body.v14 .eal-std span { font-weight: 800; color: var(--t-tx3); font-size: 10.5px; margin-right: 4px; }
+html body.v14 .eal-crits { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+html body.v14 .eal-crit { font-size: 11px; line-height: 1.5; color: var(--t-tx2); }
+html body.v14 .eal-crit b { color: var(--t-tx1); font-weight: 800; margin-right: 4px; }
+
+/* ───────── 3. 평가 — 성취기준 · 단계별 기준 · 혼합형 · 과목탭 ───────── */
+/* 과목 탭 = 메모 탭(ctabbar/ctabs/ctab/ctabtool) 스타일 그대로 */
+html body.v14 .evaltabs.ctabbar {
+  background: var(--t-sf0); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 6px 10px 0; flex: 0 0 auto;
+}
+html body.v14 .evaltabs .ctab { display: inline-flex; align-items: center; gap: 5px; }
+html body.v14 .evaltabs .ctab b,
+html body.v14 .bmtabs .ctab b {
+  font-size: 10px; font-weight: 800; color: var(--t-tx4); background: var(--t-sf3); border-radius: 5px; padding: 0 5px; line-height: 16px;
+}
+html body.v14 .evaltabs .ctab.on b,
+html body.v14 .bmtabs .ctab.on b { background: var(--mint-soft); color: var(--t-mint-tx); }
+html body.v14 .evaltabs .ctabtool,
+html body.v14 .bmtabs .ctabtool {
+  width: 28px; height: 26px; border-radius: 8px; border: 1px solid var(--t-ln2); background: var(--t-sf1);
+  color: var(--t-tx2); font-family: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+html body.v14 .evaltabs .ctabtool:hover,
+html body.v14 .bmtabs .ctabtool:hover { background: var(--t-sf3); }
+html body.v14 .evaltabs .ctabtool:disabled,
+html body.v14 .bmtabs .ctabtool:disabled { opacity: .35; cursor: default; }
+html body.v14 .subj-empty { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 2px; font-size: 12px; color: var(--t-tx3); }
+
+/* 즐겨찾기 탭바 — 카드 안 맨 위에 붙는 메모 탭 모양 */
+html body.v14 .bmtabs.ctabbar { padding: 8px 12px 0; }
+html body.v14 .bmtabs .ctabs { gap: 3px; }
+
+/* 성취기준·단계 기준 상자 (오른쪽 상세 상단) */
+html body.v14 .evstdbox {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px;
+  padding: 6px 9px; border-radius: 10px; border: 1px solid var(--t-ln2); background: var(--t-sf1);
+}
+html body.v14 .evstdrow { display: flex; align-items: flex-start; gap: 7px; font-size: 11.5px; line-height: 1.5; color: var(--t-tx1); }
+html body.v14 .evstdrow b {
+  flex: 0 0 auto; min-width: 46px; font-size: 10.5px; font-weight: 800; color: var(--t-tx3);
+  background: var(--t-sf3); border-radius: 6px; padding: 1px 6px; text-align: center; line-height: 18px;
+}
+html body.v14 .evstdrow.std b { background: #E4F0E6; color: #2E6E41; }
+html body.v14 .evstdrow span { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
+html body.v14 .evcrit .evcrit-hd { font-size: 10.5px; font-weight: 800; color: var(--t-tx3); margin-bottom: 2px; }
+html body.v14 .evcrit { max-height: 92px; }
+html body.v14 .ecmark em { margin-left: 2px; }
+
+/* 왼쪽 목록 카드의 성취기준·단계별 기준 */
+html body.v14 .evitem .evstd {
+  margin-top: 3px; font-size: 10.5px; line-height: 1.45; color: var(--t-tx2); font-weight: 600;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all;
+}
+html body.v14 .evitem .evstd b { font-size: 9.5px; font-weight: 800; color: #2E6E41; background: #E4F0E6; border-radius: 5px; padding: 0 4px; margin-right: 3px; }
+html body.v14 .evitem .evcritmini { margin-top: 3px; display: flex; flex-direction: column; gap: 1px; }
+html body.v14 .evitem .ecmini {
+  display: flex; align-items: center; gap: 4px; font-size: 10px; line-height: 1.4; color: var(--t-tx2); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body.v14 .evitem .ecmini .ecmark { min-width: 20px; height: 16px; font-size: 9px; padding: 0 4px; border-radius: 5px; flex: 0 0 auto; }
+html body.v14 .evitem .evdate { white-space: nowrap; }
+html body.v14 .evitem .evmode.mix { background: #EAE2FB; color: #5B3FA8; border-color: #D6C8F5; }
+html body.v14 .evitem.mix.on { box-shadow: 0 0 0 1px #D6C8F5 inset; }
+html body.v14 .pill.mixpill { background: #EAE2FB; border-color: #D6C8F5; color: #5B3FA8; }
+html body.v14 .lvpill.recmix { background: #EAE2FB; border-color: #D6C8F5; color: #5B3FA8; }
+
+/* 혼합형 입력 줄 — 단계(또는 점수) 한 줄 + 그 아래 한 줄 기록 */
+html body.v14 .evmixlist { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 8px; display: flex; flex-direction: column; }
+html body.v14 .evmixlist .evrow.mix { flex: 0 0 auto; }
+html body.v14 .evrow.mix {
+  display: grid; grid-template-columns: 30px 66px minmax(0, 1fr) 62px; align-items: center; column-gap: 6px;
+  padding: 4px 2px; border-bottom: 1px solid var(--t-ln2); max-height: none; min-height: 0;
+}
+html body.v14 .evrow.mix .recin.mixrec { grid-column: 2 / -1; margin: 3px 0 2px; min-height: 26px; }
+html body.v14 .evrow.mix .scin { justify-self: end; }
+html body.v14 .evrhead.mix { flex: 0 0 auto; }
+html body.v14 .evscore .evstats { align-items: center; }
+
+/* ───────── 5. 달력(월간보기) 월~금 5일 · 색 구분 ───────── */
+html body.v14 .mc14.mon5 .mdow { grid-template-columns: repeat(5, 1fr); }
+html body.v14 .mc14.mon5 .month-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+html body.v14 .monthcard .card-hd .mc-note {
+  font-size: 10px; font-weight: 800; color: #2E6E41; background: #E4F0E6; border: 1px solid #B9D9C1;
+  border-radius: 999px; padding: 1px 8px; margin-left: 4px; vertical-align: 2px;
+}
+html body.v14 .mc-legend { flex-wrap: wrap; row-gap: 2px; }
+html body.v14 .legend .lgc { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+html body.v14 .legend .lgc.school { background: #C9902F; }
+html body.v14 .legend .lgc.counsel { background: #2E8C9E; }
+html body.v14 .legend .lgc.due { background: #D9635B; }
+html body.v14 .legend .lgc.eval { background: #3F8F4F; }
+html body.v14 .legend .lgc.memo { background: #7B5BC9; }
+html body.v14 .legend .lgc.birth { background: #C64B96; }
+/* 일정 색 — 서로 겹치지 않게: 학사일정(주황) · 상담(청록) · 마감(빨강) · 평가(초록) · 메모(보라) · 생일(분홍) */
+html body.v14 .mev.school { background: #FBF0D8; border-color: #EAD2A0; color: #8A5E12; }
+html body.v14 .mev.counsel { background: #DDF1F3; border-color: #B4DCE1; color: #1E6C7C; }
+html body.v14 .mev.due { background: #FBE3DE; border-color: #F0C0B7; color: #B04238; }
+html body.v14 .mev.work { background: #E1E8FC; border-color: #BCCBF4; color: #3558B5; }
+html body.v14 .mev.eval { background: #DDF2E1; border-color: #B5DDBC; color: #26653A; font-weight: 800; }
+html body.v14 .mev.memo { background: #EAE2FB; border-color: #D2C3F3; color: #5A3DA6; }
+html body.v14 .mday .mbd {
+  background: #FADFEF; border-color: #EFBCDC; color: #9E2F74; font-weight: 800;
+}
+html body.v14 .daymemo-hd .bdaypill { background: #FADFEF; border-color: #EFBCDC; color: #9E2F74; }
+html body.v14 .daymemo-hd .evalpill { background: #DDF2E1; border-color: #B5DDBC; color: #26653A; }
+html body.v14 .wmevlist .wev.eval .wk, html body.v14 .wmevlist .wev .wk.eval { background: #DDF2E1; color: #26653A; border-color: #B5DDBC; }
+html body.v14 .wmevlist .wev.memo .wk, html body.v14 .wmevlist .wev .wk.memo { background: #EAE2FB; color: #5A3DA6; border-color: #D2C3F3; }
+/* 주간 보기 요일 옆 — 작은 점 대신 📝(메모) · 📋(평가) 이모지 */
+html body.v14 .wg14 .wd-head .nm { display: inline-flex; align-items: center; gap: 2px; }
+html body.v14 .wdot.wmemo, html body.v14 .wdot.wev {
+  display: inline-block; width: auto; height: auto; border-radius: 0; background: none; margin-left: 0; font-size: 10px; line-height: 1;
+}
+
+/* ───────── 6. 주간·월간 메모 버튼 3개 정렬 · '달력에 옮기기' 팝업 ───────── */
+html body.v14 .daymemo .dacts {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; flex: 0 0 auto; width: 100%;
+}
+html body.v14 .daymemo .dacts .btn {
+  min-width: 0; width: 100%; height: 26px; padding: 0 4px; font-size: 10.5px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body.v14 .memotocal { display: flex; flex-direction: column; gap: 8px; }
+html body.v14 .memotocal .mtc-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.8fr) minmax(0, 1.35fr); gap: 8px; }
+html body.v14 .memotocal .field { margin: 0; min-width: 0; }
+html body.v14 .memotocal .field label { display: block; font-size: 11px; font-weight: 800; color: var(--t-tx2); margin-bottom: 3px; }
+html body.v14 .memotocal .field input,
+html body.v14 .memotocal .field select {
+  width: 100%; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 8px; border-radius: 9px;
+  border: 1px solid var(--t-ln3); background: var(--t-sf0); font-family: inherit; font-size: 12px; color: var(--t-tx0);
+}
+html body.v14 .memotocal .checkline { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--t-tx2); margin-top: 2px; }
+
+/* ───────── 7. 하교 — 요약 줄에 월~금 버튼 한 줄로 ───────── */
+html body.v14 .leavesum.lvline.lvone { gap: 6px; }
+html body.v14 .leavesum.lvline.lvone .wdseg { flex: 0 0 auto; padding: 2px; border-radius: 9px; gap: 2px; margin-left: 2px; }
+html body.v14 .leavesum.lvline.lvone .wdseg button { width: 32px; height: 28px; font-size: 12.5px; }
+html body.v14 .leavesum.lvline.lvone .lvtotal { margin-left: auto; }
+html body.v14 .leavesum.lvline.lvone .lvsum,
+html body.v14 .leavesum.lvline.lvone .lvtotal { padding: 5px 10px; }
+html body.v14 .leavesum.lvline.lvone .ko { font-size: 12.5px; }
+html body.v14 .lvmulti { font-size: 10.5px; }
+
+/* ───────── 8. 업무 달력 — 학사일정 색 ───────── */
+html body.v14 .wmt.ev.school { background: #FBF0D8; border-color: #EAD2A0; color: #8A5E12; }
+html body.v14 .wmt.ev.work { background: #E1E8FC; border-color: #BCCBF4; color: #3558B5; }
+html body.v14 .wev.c-event.school { background: #FBF0D8; color: #8A5E12; }
+
+/* ───────── 9. 평가 미리보기 표의 날짜 칸(파일 시기 그대로) ───────── */
+html body.v14 .imtable.evplan .imt-row .d,
+html body.v14 .imtable.evplan .imt-row .tm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ───────── 10. 작은 화면(≤1099) 미세 조정 ───────── */
+@media (max-width: 1099px) {
+  html body.v14 header#appHeader .hright2 .iconbtn { width: 28px; min-width: 28px; height: 26px; }
+  html body.v14 header#appHeader .hright2 .yearpick select { width: 62px; min-width: 62px; height: 26px; font-size: 9px; padding: 0 9px 0 0; }
+  html body.v14 header#appHeader .hright.hright2 { gap: 3px; }
+  html body.v14 .leavesum.lvline.lvone .wdseg button { width: 29px; height: 26px; font-size: 12px; }
+  html body.v14 .leavesum.lvline.lvone .ko { font-size: 11.5px; }
+  html body.v14 .leavesum.lvline.lvone .n { font-size: 15px; }
+  html body.v14 .leavesum.lvline.lvone .lvsum,
+  html body.v14 .leavesum.lvline.lvone .lvtotal { padding: 4px 8px; gap: 4px; }
+  html body.v14 .leavesum.lvline.lvone .lvsum .ic { font-size: 15px; }
+  html body.v14 .v14today .daybar .bday-badge,
+  html body.v14 .v14today .daybar .eval-badge { font-size: 11px; padding: 0 8px; }
+  html body.v14 .evrow.mix { grid-template-columns: 26px 58px minmax(0, 1fr) 54px; }
+  /* 1024×768 처럼 좁은 가로에서도 수업 칸이 한 화면에 다 들어오게 교시 칸을 조금 낮춘다 (하단 안내 줄 삭제로 생긴 여유) */
+  html body.v14 #ttCard .period.p14 { min-height: 42px; }
+  html body.v14 #ttCard .tt14 { gap: 4px; }
+  html body.v14 header#appHeader .hright.hright2 { gap: 2px; }
+  html body.v14 header#appHeader .hright2 .iconbtn { height: 26px; }
+}

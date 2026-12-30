@@ -1,0 +1,12 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v180-phone.css — v1.8.0 📱 폰 컴팩트 모드 (≤768px)
+   · 🎉 생일 칩 — 쉬는 날 생일은 직전 등교일에 날짜(3/1)를 함께 보여 준다
+   · 생일 시트의 생일 날짜 표시
+   ══════════════════════════════════════════════════════════════ */
+#phoneApp .datebar .pbd.moved { padding: 0 8px; gap: 3px; }
+#phoneApp .datebar .pbd i {
+  font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: -0.02em;
+  background: #fff; border-radius: 999px; padding: 1px 5px; color: var(--t-coral-tx);
+}
+#phoneApp .bdrow.moved { background: #FDF1F8; border-color: #EFBCDC; }
+#phoneApp .bdrow .bdm { max-width: 62%; text-align: right; white-space: normal; line-height: 1.35; }

@@ -10,7 +10,7 @@ import {
   attStatus, attReason, attKind, attDetail, setAttDetail, setAttendance, docSubmitted, toggleDoc, touch,
   isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
   isSchoolDay, infos, ATT, reorderInfos,
-  birthdaysOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
+  birthdaysOn, birthdayMarksOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
 } from './store.js';
 import {
   esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO,
@@ -233,10 +233,12 @@ function screenTT() {
       </button>`
     : '';
 
-  /* v1.7.9 — 그 날이 생일인 학생 (🎉 + 인원) · › 버튼과 오늘 버튼 사이 */
-  const bds = birthdaysOn(date);
-  const bdChip = bds.length
-    ? `<button class="pbd" data-act="bday" title="${esc(bds.map(s => s.name).join(', '))} 생일 — 눌러서 보기" aria-label="${esc(bds.map(s => s.name).join(', '))} 생일 ${bds.length}명 — 눌러서 보기">🎉 ${bds.length}</button>`
+  /* v1.7.9 — 그 날이 생일인 학생 (🎉 + 인원) · v1.8.0 쉬는 날 생일은 직전 등교일에 날짜와 함께 */
+  const bdm = birthdayMarksOn(date);
+  const bds = bdm.map(x => x.student);
+  const bdTip = bdm.map(x => `${x.student.name}${x.moved ? ` (${Number(x.birthDate.slice(5, 7))}/${Number(x.birthDate.slice(8, 10))} 생일)` : ''}`).join(', ');
+  const bdChip = bdm.length
+    ? `<button class="pbd${bdm.some(x => x.moved) ? ' moved' : ''}" data-act="bday" title="${esc(bdTip)} — 눌러서 보기" aria-label="${esc(bdTip)} 생일 ${bdm.length}명 — 눌러서 보기">🎉 ${bdm.length}${bdm.some(x => x.moved) ? `<i>${Number(bdm.find(x => x.moved).birthDate.slice(5, 7))}/${Number(bdm.find(x => x.moved).birthDate.slice(8, 10))}</i>` : ''}</button>`
     : '';
 
   return `<div class="screen scroll ttscreen" data-screen="tt">
@@ -828,17 +830,18 @@ function sheetHTML() {
   }
   if (sh.type === 'birthday') {
     const date = sh.date || P.date;
-    const bds = birthdaysOn(date);
+    const marks = birthdayMarksOn(date);
     const mo = Number(date.slice(5, 7)), da = Number(date.slice(8, 10));
+    const movedAny = marks.some(m => m.moved);
     return `<div class="sheet-bg" data-act="close">
       <div class="sheet bdsheet" data-stop="1">
         <div class="grab"></div>
         <div class="sheet-hd">
           <div class="ic">🎉</div>
-          <div class="tt"><h2>🎉 ${mo}월 ${da}일 생일</h2><div class="sub">${esc(wdName(date))}요일 · ${esc(bds.map(s => s.name).join(' · ') || '생일 학생 없음')}</div></div>
+          <div class="tt"><h2>🎉 ${mo}월 ${da}일 생일${movedAny ? ' · 쉬는 날 생일' : ''}</h2><div class="sub">${esc(wdName(date))}요일 · ${esc(marks.map(m => m.student.name).join(' · ') || '생일 학생 없음')}</div></div>
           <button class="xbtn" data-act="close">✕</button>
         </div>
-        <div class="bdlist">${bds.length ? bds.map(s => `<div class="bdrow"><span class="no">${s.num}</span><b>${esc(s.name)}</b><span class="bdm">${esc(s.birth || '')}</span></div>`).join('') : '<div class="small">생일 학생이 없습니다</div>'}</div>
+        <div class="bdlist">${marks.length ? marks.map(m => { const s = m.student; const bmo = Number(m.birthDate.slice(5, 7)), bda = Number(m.birthDate.slice(8, 10)); return `<div class="bdrow${m.moved ? ' moved' : ''}"><span class="no">${s.num}</span><b>${esc(s.name)}</b><span class="bdm">${m.moved ? `🎂 ${bmo}월 ${bda}일 생일 · 직전 등교일에 표시` : `🎂 ${bmo}월 ${bda}일${s.birth ? ` (${esc(s.birth)})` : ''}`}</span></div>`; }).join('') : '<div class="small">생일 학생이 없습니다</div>'}</div>
         <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
       </div>
     </div>`;

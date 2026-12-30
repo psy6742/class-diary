@@ -288,20 +288,22 @@ function renderBookmarks(root) {
         <span class="meta">${list.length}개 사이트 · 이 기기에 저장</span>
         <button class="btn primary" data-newbm="1">+ 즐겨찾기 추가</button>
       </div>
-      <div class="bm-tabs" id="bmTabs" role="tablist" aria-label="즐겨찾기 세부 탭">
-        <span class="bm-tabwrap ${tab === '' ? 'on' : ''}">
-          <button type="button" role="tab" class="bm-tab ${tab === '' ? 'on' : ''}" data-bmtab="" aria-selected="${tab === ''}">밖(미분류) <b>${countOf('')}</b></button>
-        </span>
-        ${tabs.map((t, i) => {
-    const on = tab === t.id;
-    return `<span class="bm-tabwrap ${on ? 'on' : ''}">
-            <button type="button" role="tab" class="bm-tab ${on ? 'on' : ''}" data-bmtab="${esc(t.id)}" aria-selected="${on}">${esc(t.name)} <b>${countOf(t.id)}</b></button>
-            ${on ? `<button type="button" class="bm-tab-tool" data-renbmtab="${esc(t.id)}" title="탭 이름 수정" aria-label="${esc(t.name)} 탭 이름 수정">✏️</button><button type="button" class="bm-tab-tool" data-mvbmtab="${esc(t.id)}" data-dir="-1" title="탭 순서 앞으로" aria-label="${esc(t.name)} 탭 앞으로" ${i === 0 ? 'disabled' : ''}>◀</button><button type="button" class="bm-tab-tool" data-mvbmtab="${esc(t.id)}" data-dir="1" title="탭 순서 뒤로" aria-label="${esc(t.name)} 탭 뒤로" ${i === tabs.length - 1 ? 'disabled' : ''}>▶</button><button type="button" class="bm-tab-tool del" data-delbmtab="${esc(t.id)}" title="탭 삭제 — 안의 주소는 밖(미분류)으로 이동" aria-label="${esc(t.name)} 탭 삭제">✕</button>` : ''}
-          </span>`;
-  }).join('')}
-        <button type="button" class="bm-tab add" data-addbmtab="1" title="새 세부 탭 만들기">＋ 탭</button>
-      </div>
       <section class="card bmcard">
+        <div class="ctabbar bmtabs" id="bmTabs" role="tablist" aria-label="즐겨찾기 세부 탭">
+          <div class="ctabs">
+            <button type="button" role="tab" class="ctab ${tab === '' ? 'on' : ''}" data-bmtab="" aria-selected="${tab === ''}">밖(미분류) <b>${countOf('')}</b></button>
+            ${tabs.map(t => {
+    const on = tab === t.id;
+    return `<button type="button" role="tab" class="ctab ${on ? 'on' : ''}" data-bmtab="${esc(t.id)}" aria-selected="${on}">${esc(t.name)} <b>${countOf(t.id)}</b></button>`;
+  }).join('')}
+            <button type="button" class="ctab add" data-addbmtab="1" title="새 세부 탭 만들기">+ 새 탭</button>
+          </div>
+          <div class="push"></div>
+          ${curTab ? `<button type="button" class="ctabtool" data-renbmtab="${esc(curTab.id)}" title="탭 이름 수정" aria-label="${esc(curTab.name)} 탭 이름 수정">✏️</button>
+          <button type="button" class="ctabtool" data-mvbmtab="${esc(curTab.id)}" data-dir="-1" title="탭 순서 앞으로" aria-label="${esc(curTab.name)} 탭 앞으로" ${tabs.findIndex(x => x.id === curTab.id) === 0 ? 'disabled' : ''}>◀</button>
+          <button type="button" class="ctabtool" data-mvbmtab="${esc(curTab.id)}" data-dir="1" title="탭 순서 뒤로" aria-label="${esc(curTab.name)} 탭 뒤로" ${tabs.findIndex(x => x.id === curTab.id) === tabs.length - 1 ? 'disabled' : ''}>▶</button>
+          <button type="button" class="ctabtool" data-delbmtab="${esc(curTab.id)}" title="탭 삭제 — 안의 주소는 밖(미분류)으로 이동" aria-label="${esc(curTab.name)} 탭 삭제">✕</button>` : ''}
+        </div>
         <div class="card-hd"><h2>${tab === '' ? '⭐ 즐겨찾기 · 밖(미분류)' : `⭐ ${esc(curTab ? curTab.name : '')}`}</h2>
           <span class="sub">자주 쓰는 사이트 주소 · 누르면 새 탭으로 열려요 · ≡ 손잡이로 순서를 바꿉니다</span></div>
         <div class="card-bd tight">

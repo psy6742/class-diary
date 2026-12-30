@@ -463,7 +463,7 @@ function calendarSettingsSection() {
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn sm soft" id="holImport">📂 파일 불러오기</button>
-        <input type="file" id="holFile" accept=".csv,.txt,.json" hidden>
+        <input type="file" id="holFile" hidden>
         <select id="holImportMode" class="tin" style="max-width:190px">
           <option value="auto">이름 보고 나누기 (추천)</option>
           <option value="holiday">모두 공휴일로</option>
@@ -601,7 +601,7 @@ function etcSection() {
         <button class="btn sm danger" id="doWipe">전부 지우고 새로 시작</button>
       </div>
       <div class="hint" style="margin-top:6px">예시 20명을 불러오면 지금 이 기기의 학급 기록(명단·출결·평가·하교)이 예시 데이터로 바뀝니다. 남겨 둘 기록은 먼저 JSON 내보내기를 해 주세요.</div>
-      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
+      <input type="file" id="importFile" class="hidden">
       <div class="small" id="storageInfo" style="margin-top:8px">저장 공간 확인 중…</div>
     </div>
 

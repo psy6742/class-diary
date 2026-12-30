@@ -6,7 +6,7 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, ensureDay, addEvent, touch, emptyYear, defaultTimetable, flushNow, DEFAULT_CHECK_TABS,
-  normalizeStudent, EVAL_SUBJECTS,
+  normalizeStudent, EVAL_SUBJECTS, settingsSnapshot, settingsRestore,
 } from './store.js';
 import { todayISO, addDaysISO, uid } from './util.js';
 
@@ -95,20 +95,36 @@ export async function upgradeSampleIfNeeded() {
 }
 
 export async function seedSample() {
+  /* v1.8.0 — 예시를 다시 채울 때도 각종 키·주소·즐겨찾기·학급 설정은 지키다.
+     (전에는 school·air·semesterEnd 를 통째로 바꿔 넣어 사용자가 넣은 값이 덮였다) */
+  const keep = settingsSnapshot();
+  const hadSample = !!keep.sample;
   const today = todayISO();
   const year = S.year;
   const y = emptyYear(year);
   S.years[year] = y;
   S.settings.sample = true;
   S.settings.sampleSeed = SAMPLE_SEED_VERSION;
-  S.settings.className = '3학년 2반';
-  S.settings.teacherName = '김';
-  S.settings.school = Object.assign({}, S.settings.school, {
-    officeCode: 'B10', officeName: '서울특별시교육청',
-    schoolCode: 'Q000000000', schoolName: '답십리초등학교', kind: '초등학교'
+  S.settings.className = keep.className || '3학년 2반';
+  S.settings.teacherName = keep.teacherName || '김';
+  const hasMySchool = !!(keep.school && (keep.school.schoolCode || keep.school.schoolName))
+    && !(hadSample && (keep.school.schoolCode === 'Q000000000' || !keep.school.schoolCode));
+  if (!hasMySchool) {
+    S.settings.school = Object.assign({}, S.settings.school, {
+      officeCode: 'B10', officeName: '서울특별시교육청',
+      schoolCode: 'Q000000000', schoolName: '답십리초등학교', kind: '초등학교'
+    });
+  }
+  const hasMyAir = !!(keep.air && (keep.air.code || keep.air.url || keep.air.lat != null))
+    && !(hadSample && keep.air.region === '답십리1동' && keep.air.code === '09230105' && !keep.air.url);
+  if (!hasMyAir) S.settings.air = Object.assign({}, S.settings.air, { region: '답십리1동' });
+  S.settings.semesterEnd = Object.assign({}, keep.semesterEnd || {}, { [year]: (keep.semesterEnd && keep.semesterEnd[year]) || '2027-02-26' });
+  /* 한 벌 값 보호 — 키·주소·즐겨찾기·평가 단계·테마 등 */
+  ['calendarUrl', 'meal', 'bookmarks', 'bookmarkTabs', 'baseWorkdays', 'evalLevels', 'theme', 'layout', 'rotation', 'leaveEnabled', 'view', 'holidays', 'vacations'].forEach(k => {
+    if (keep[k] !== undefined) S.settings[k] = JSON.parse(JSON.stringify(keep[k]));
   });
-  S.settings.air = Object.assign({}, S.settings.air, { region: '답십리1동' });
-  S.settings.semesterEnd = { [year]: '2027-02-26' };
+  if (hasMySchool) S.settings.school = JSON.parse(JSON.stringify(keep.school));
+  if (hasMyAir) S.settings.air = JSON.parse(JSON.stringify(keep.air));
   if (!S.settings.timetable[year]) S.settings.timetable[year] = defaultTimetable();
   // 운동장 사용 스케줄 — 목 6교시(창체)는 운동장에서 (저학년이면 '통합' 안의 체육 차시처럼)
   S.settings.playground[year] = { thu: [6] };
@@ -300,13 +316,17 @@ export async function seedSample() {
   return true;
 }
 
-/** 샘플만 지우고 빈 반으로 (시간표·학급명은 유지) */
+/** 샘플만 지우고 빈 반으로 (시간표·학급명·키·주소 모두 유지) */
 export async function clearSample() {
+  /* v1.8.0 — 설정 한 벌(S.settings)은 통째로 스냅샷을 되돌려 어떤 키·주소도 지워지지 않는다 (sample 만 끈다) */
+  const keep = settingsSnapshot();
   const year = S.year;
   S.years[year] = emptyYear(year);
   S.years[year].checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
+  settingsRestore(keep);
   S.settings.sample = false;
   S.year = year;
+  S.settings.year = year;
   touch({ silent: false });
   await flushNow();
 }

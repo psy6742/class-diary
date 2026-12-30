@@ -588,47 +588,60 @@ export function holidaysFor(year) {
 }
 export function holidayOn(date) {
   const y = Number(String(date).slice(0, 4));
-  return holidaysFor(y).find(h => h.date === date) || null;
+  // v1.8.0 — 해를 넘는 학년도(예: 3월~다음 해 2월)와 앞뒤 해에 등록한 공휴일·휴업일도 찾는다
+  for (const yy of [y, y - 1, y + 1]) {
+    const hit = holidaysFor(yy).find(h => h.date === date);
+    if (hit) return hit;
+  }
+  return null;
 }
 export function vacationsFor(year) {
   return (S.settings.vacations && S.settings.vacations[year]) || [];
 }
-export function isVacation(date) {
+/** 그 날짜가 들어 있는 방학·휴업 기간 (해·학년도 경계를 넘어도 찾는다) */
+export function vacationOf(date) {
   const y = Number(String(date).slice(0, 4));
-  return vacationsFor(y).some(v => v.from && v.to && date >= v.from && date <= v.to);
+  for (const yy of [y, y - 1, y + 1]) {
+    const hit = vacationsFor(yy).find(v => v && v.from && v.to && date >= v.from && date <= v.to);
+    if (hit) return hit;
+  }
+  return null;
 }
-export function isSchoolDay(date) {
+export function isVacation(date) { return !!vacationOf(date); }
+/** 쉬는 날 — 주말 · 공휴일 · 휴업일(공휴일로 등록) · 방학 */
+export function isOffDay(date) {
   const d = new Date(date + 'T00:00:00');
   const wd = d.getDay();
-  if (wd === 0 || wd === 6) return false;
-  if (holidayOn(date)) return false;
-  if (isVacation(date)) return false;
-  return true;
+  if (wd === 0 || wd === 6) return true;
+  if (holidayOn(date)) return true;
+  if (vacationOf(date)) return true;
+  return false;
 }
+export function isSchoolDay(date) { return !isOffDay(date); }
 
 /* ───────── v1.7.7 — 출결 서류 제출 기본 마감일 ─────────
    1) 연속된 해당 출결(결석·출석인정)이 끝난 다음 등교일(복귀일) + 7일
       (예: 12/23 수요일까지 결석 → 12/24 목요일 복귀 → 12/31)
    2) 주말 · 공휴일(자율휴업일 포함)과 겹치면 → 그 다음 등교일
    3) 방학 기간과 겹치면 → 방학식(방학 전 마지막 등교일)의 직전 등교일로 당김 */
-function nextSchoolDayAfter(date, limit = 90) {
+function nextSchoolDayAfter(date, limit = 120) {
   let d = date;
-  for (let i = 0; i < limit; i++) { d = addDaysISO(d, 1); if (isSchoolDay(d)) return d; }
+  for (let i = 0; i < limit; i++) {
+    d = addDaysISO(d, 1);
+    const vac = vacationOf(d);
+    if (vac) { d = vac.to; continue; }            // 방학·휴업 기간은 건너뛴다
+    if (isSchoolDay(d)) return d;
+  }
   return '';
 }
-function schoolDayOnOrBefore(date, limit = 120) {
+export function schoolDayOnOrBefore(date, limit = 150) {
   let d = date;
   for (let i = 0; i < limit; i++) { if (isSchoolDay(d)) return d; d = addDaysISO(d, -1); }
   return '';
 }
-/** 그 날짜가 들어 있는 방학 구간 (해·학년도 경계를 넘어도 찾는다) */
-function vacationOf(date) {
-  const ys = [Number(String(date).slice(0, 4)), Number(String(date).slice(0, 4)) - 1, Number(String(date).slice(0, 4)) + 1];
-  for (const y of ys) {
-    const hit = vacationsFor(y).find(v => v && v.from && v.to && date >= v.from && date <= v.to);
-    if (hit) return hit;
-  }
-  return null;
+/** 직전 등교일 (주말·공휴일·휴업일·방학을 건너뛴다) */
+export function prevSchoolDayOf(date) {
+  return schoolDayOnOrBefore(addDaysISO(date, -1));
 }
 export function docDeadline(date, studentId) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return '';
@@ -644,15 +657,20 @@ export function docDeadline(date, studentId) {
   const ret = nextSchoolDayAfter(end);            // 등교 복귀일
   if (!ret) return '';
   let d = addDaysISO(ret, 7);
-  const vac = vacationOf(d);
-  if (vac) {                                      // 방학 기간과 겹치면 → 방학식 전날
-    const banghak = schoolDayOnOrBefore(addDaysISO(vac.from, -1));   // 방학 전 마지막 등교일 = 방학식
-    const before = banghak ? schoolDayOnOrBefore(addDaysISO(banghak, -1)) : '';
-    return before || d;
-  }
-  if (!isSchoolDay(d)) {                          // 주말 · 공휴일 · 휴업일이면 그 다음 등교일로
+  /* v1.8.0 — 주말 · 공휴일 · 휴업일(공휴일/휴업일로 등록) · 방학을 모두 건너뛴다.
+     · 방학 기간과 겹치면 → 방학식(방학 전 마지막 등교일)의 직전 등교일
+     · 휴업일·공휴일과 겹치면 → 그 다음 등교일 */
+  for (let i = 0; i < 80; i++) {
+    const vac = vacationOf(d);
+    if (vac) {
+      const banghak = schoolDayOnOrBefore(addDaysISO(vac.from, -1));   // 방학 전 마지막 등교일 = 방학식
+      const before = banghak ? schoolDayOnOrBefore(addDaysISO(banghak, -1)) : '';
+      return before || d;
+    }
+    if (isSchoolDay(d)) return d;
     const nx = nextSchoolDayAfter(d);
-    if (nx) d = nx;
+    if (!nx || nx <= d) return d;
+    d = nx;
   }
   return d;
 }
@@ -726,6 +744,15 @@ export function createYear(year, copyFrom) {
   S.settings.years.push(year);
   S.settings.years.sort((a, b) => a - b);
   S.years[year] = emptyYear(year);
+  /* v1.8.0 — 새 학년도를 만들어도 학급 설정·키·주소(S.settings 의 한 벌 값)는 그대로 둔다.
+     연도별로만 나뉘는 시간표·운동장·공휴일·방학·평가단계·학기말 날짜만 새 학년도 칸을 만든다. */
+  if (!S.settings.evalLevels || typeof S.settings.evalLevels !== 'object') S.settings.evalLevels = {};
+  if (!S.settings.evalLevels[year]) {
+    const src = S.settings.evalLevels[copyFrom];
+    S.settings.evalLevels[year] = src ? JSON.parse(JSON.stringify(src)) : { levels: defaultEvalLevelDefs(4) };
+  }
+  if (!S.settings.semesterEnd || typeof S.settings.semesterEnd !== 'object') S.settings.semesterEnd = {};
+  if (!S.settings.semesterEnd[year]) S.settings.semesterEnd[year] = `${Number(year) + 1}-02-26`;
   if (copyFrom && S.settings.timetable[copyFrom]) {
     S.settings.timetable[year] = JSON.parse(JSON.stringify(S.settings.timetable[copyFrom]));
   } else if (!S.settings.timetable[year]) {
@@ -1547,14 +1574,24 @@ export const EVAL_SCALE3 = [
 ];
 export const EVAL_SCALE4 = EVAL_LEVELS.map(l => ({ ...l }));
 export function evalKindOf(e) {
+  const mix = !!(e && e.mode === 'mix');
+  if (mix) {
+    if (e.scale === 'score') return 'mixscore';
+    if (e.scale === '3') return 'mix3';
+    return 'mix4';
+  }
   if (e && e.mode === 'record') return 'record';
   if (e && e.scale === 'score') return 'score';
   if (e && e.scale === '3') return 'level3';
   return 'level';
 }
+export function evalIsRecord(kind) { return kind === 'record' || kind === 'mix3' || kind === 'mix4' || kind === 'mixscore'; }
+export function evalIsScore(kind) { return kind === 'score' || kind === 'mixscore'; }
+export function evalHasLevels(kind) { return kind === 'level' || kind === 'level3' || kind === 'mix3' || kind === 'mix4'; }
 /** 이 평가가 쓰는 단계 목록 — 기록형·점수형은 빈 배열 */
 export function evalLevelsFor(e) {
-  if (!e || e.mode === 'record' || e.scale === 'score') return [];
+  const kind = evalKindOf(e);
+  if (!evalHasLevels(kind)) return [];
   if (e.scale === '3') return EVAL_SCALE3.map(l => ({ ...l }));
   if (e.scale === '4') return EVAL_SCALE4.map(l => ({ ...l }));
   return evalLevelsOf();
@@ -1565,10 +1602,14 @@ export function evalCriteriaOf(e) {
 /** 평가 방식 바꾸기 — scale: '3' | '4' | 'score' | 'record' | ''(기본) */
 export function setEvalScale(e, scale) {
   if (!e) return;
+  /* v1.8.0 — 혼합형: 'mix3'(3단계+기록) · 'mix4'(4단계+기록) · 'mixscore'(점수+기록) */
   if (scale === 'record') {
     e.mode = 'record';
+  } else if (scale === 'mix3' || scale === 'mix4' || scale === 'mixscore') {
+    e.mode = 'mix';
+    e.scale = scale === 'mix3' ? '3' : scale === 'mix4' ? '4' : 'score';
   } else {
-    if (e.mode === 'record') delete e.mode;
+    if (e.mode === 'record' || e.mode === 'mix') delete e.mode;
     if (scale === '3' || scale === '4' || scale === 'score') e.scale = scale;
     else delete e.scale;
   }
@@ -1623,24 +1664,106 @@ export function evalStats(e) {
   const cnt = { none: 0 };
   levels.forEach(l => { cnt[l.id] = 0; });
   let sum = 0, scored = 0, recorded = 0;
-  const record = kind === 'record';
-  const scoreOnly = kind === 'score';
+  const record = evalIsRecord(kind);        // 기록 칸을 쓰는가 (기록형 · 혼합형)
+  const scoreOnly = evalIsScore(kind);
+  const hasLevels = levels.length > 0;      // 단계 버튼을 쓰는가 (단계형 · 혼합 3/4)
   list.forEach(s => {
     if (!scoreOnly) {
-      const lv = record ? '' : evalLevelOf(e, s.id);
+      const lv = record && !hasLevels ? '' : evalLevelOf(e, s.id);
       if (lv) cnt[lv]++; else cnt.none++;
     }
     if (record && evalRecordOf(e, s.id).trim() !== '') recorded++;
     const sc = Number(evalScoreOf(e, s.id));
     if (evalScoreOf(e, s.id) !== '' && isFinite(sc)) { sum += sc; scored++; }
   });
-  const marked = scoreOnly ? 0 : list.length - cnt.none;
+  const marked = (scoreOnly || !hasLevels) ? 0 : list.length - cnt.none;
   // 달성률 가중 — 4단계 1 / .75 / .5 / 0 · 3단계 1 / .5 / 0
   const w = levels.length >= 4 ? [1, 0.75, 0.5, 0] : levels.length === 3 ? [1, 0.5, 0] : [1, 0];
   const weighted = levels.reduce((a, l, i) => a + (cnt[l.id] || 0) * (w[i] == null ? 0 : w[i]), 0);
   const pct = marked ? Math.round((weighted / marked) * 1000) / 10 : 0;
   const avg = scored ? Math.round(sum / scored * 10) / 10 : 0;
-  return { cnt, levels, marked, total: list.length, pct, sum, scored, avg, record, recorded, kind, scoreOnly };
+  return { cnt, levels, marked, total: list.length, pct, sum, scored, avg, record, recorded, kind, scoreOnly, hasLevels, mix: !!String(kind).startsWith('mix') };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.8.0 — 평가 시기(파일 형식 그대로) 와 1주 전 + 당월/당주 알림
+   · e.when: 파일에 적힌 그대로 — '4월' · '4월 3주차' (예: '4월 2주'도 '4월 2주차'로 정리)
+   · e.date: 달력·정렬용 ISO (월이면 1일 · 주차면 그 주 시작일 · 날짜면 그 날) — 기존 기록과 호환
+   ══════════════════════════════════════════════════════════════ */
+export function normWhenText(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const m = t.match(/(\d{1,2})\s*월\s*(?:(\d{1,2})\s*(?:주\s*차?|째\s*주|주))?/);
+  if (m) {
+    const mo = Number(m[1]);
+    if (mo >= 1 && mo <= 12) return m[2] ? `${mo}월 ${Number(m[2])}주차` : `${mo}월`;
+  }
+  return t;
+}
+/** '4월' · '4월 3주차' · ISO 날짜 → { from, to } (학년도 기준: 3~12월은 그 해, 1~2월은 다음 해) */
+export function whenRange(whenText, dateISO, baseYear) {
+  const y0 = Number(baseYear) || Number(S.year) || new Date().getFullYear();
+  const t = normWhenText(whenText);
+  const m = t.match(/^(\d{1,2})\s*월(?:\s*(\d{1,2})\s*주차)?$/);
+  if (m) {
+    const mo = Number(m[1]);
+    const yy = mo >= 3 ? y0 : y0 + 1;
+    const lastDay = new Date(yy, mo, 0).getDate();
+    const wk = m[2] ? Number(m[2]) : 0;
+    if (wk >= 1) {
+      const startD = Math.min(lastDay, 1 + (wk - 1) * 7);
+      const endD = Math.min(lastDay, startD + 6);
+      return { from: `${yy}-${String(mo).padStart(2, '0')}-${String(startD).padStart(2, '0')}`, to: `${yy}-${String(mo).padStart(2, '0')}-${String(endD).padStart(2, '0')}` };
+    }
+    return { from: `${yy}-${String(mo).padStart(2, '0')}-01`, to: `${yy}-${String(mo).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` };
+  }
+  const iso = String(dateISO || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { from: iso, to: iso };
+  return null;
+}
+/** 이 평가의 시기 구간 — 파일 형식(when)이 있으면 그것, 없으면 date */
+export function evalPeriodOf(e) {
+  if (!e) return null;
+  const r = whenRange(e.when, e.date, S.year);
+  if (r) return r;
+  const iso = String(e.date || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? { from: iso, to: iso } : null;
+}
+/** 평가 시기 표시 글 — when 이 있으면 그대로, 없으면 날짜(shortMD 대신 월/일) */
+export function evalWhenLabel(e) {
+  if (!e) return '';
+  const w = normWhenText(e.when);
+  if (w) return w;
+  const iso = String(e.date || '').slice(0, 10);
+  const m = iso.match(/^\d{4}-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return `${Number(m[1])}/${Number(m[2])}`;
+}
+/** 지금(dateISO)이 평가 시기 1주 전 ~ 시기 안에 들어오는 평가 목록 (임박한 순) */
+export function evalAlertsOn(dateISO) {
+  const d = String(dateISO || todayISO()).slice(0, 10);
+  const out = [];
+  evals().forEach(e => {
+    const p = evalPeriodOf(e);
+    if (!p) return;
+    if (d >= addDaysISO(p.from, -7) && d <= p.to) {
+      const phase = d < p.from ? 'soon' : 'now';
+      const dday = d < p.from ? Math.round((new Date(p.from + 'T00:00:00') - new Date(d + 'T00:00:00')) / 86400000) : 0;
+      out.push({ e, period: p, phase, dday });
+    }
+  });
+  out.sort((a, b) => String(a.period.from).localeCompare(String(b.period.from)) || String(a.e.subject).localeCompare(String(b.e.subject), 'ko'));
+  return out;
+}
+/** 그 날짜가 평가 시기 안에 들어 있는 평가 (달력 표시용) */
+export function evalPeriodsOn(dateISO) {
+  const d = String(dateISO || '').slice(0, 10);
+  const out = [];
+  evals().forEach(e => {
+    const p = evalPeriodOf(e);
+    if (p && d >= p.from && d <= p.to) out.push({ e, period: p });
+  });
+  return out;
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -1881,4 +2004,36 @@ export function birthdaysOn(dateISO) {
   const md = String(dateISO || '').slice(5, 10);
   if (!md) return [];
   return students().filter(s => birthMD(s.birth) === md);
+}
+/* v1.8.0 — 주말·공휴일·휴업일·방학 생일은 직전 등교일에 🎉 와 함께 생일 날짜를 붙인다.
+   · 그 날이 생일이면 { student, birthDate, moved:false }
+   · 쉬는 날 생일은 직전 등교일에 { student, birthDate, moved:true } */
+export function birthdayMarksOn(dateISO) {
+  const d = String(dateISO || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return [];
+  const year0 = Number(S.year) || Number(d.slice(0, 4));
+  const out = [];
+  students().forEach(s => {
+    const md = birthMD(s.birth);
+    if (!md) return;
+    const mo = Number(md.slice(0, 2));
+    const yy = mo >= 3 ? year0 : year0 + 1;
+    const bd = `${yy}-${md}`;
+    if (bd === d) { out.push({ student: s, birthDate: bd, moved: false }); return; }
+    if (!isSchoolDay(bd)) {
+      const prev = prevSchoolDayOf(bd);
+      if (prev === d) out.push({ student: s, birthDate: bd, moved: true });
+    }
+  });
+  return out.sort((a, b) => (a.student.num || 999) - (b.student.num || 999));
+}
+/** v1.8.0 — 설정 스냅샷 (예시 지우기·예시 불러오기에서 키·주소를 지키기 위해) */
+export function settingsSnapshot() { return JSON.parse(JSON.stringify(S.settings || {})); }
+export function settingsRestore(snap) {
+  if (!snap || typeof snap !== 'object') return;
+  const keepYear = S.settings && S.settings.year;
+  const keepYears = S.settings && S.settings.years;
+  S.settings = JSON.parse(JSON.stringify(snap));
+  if (keepYear != null) S.settings.year = keepYear;
+  if (Array.isArray(keepYears)) S.settings.years = keepYears;
 }

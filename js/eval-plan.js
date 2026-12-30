@@ -114,6 +114,48 @@ function isFootnoteRow(text) {
   return false;
 }
 
+/* ══════════════════ v1.8.0 — 평가 시기(파일에 적힌 그대로) ══════════════════
+   · '4월' → when '4월', date 'YYYY-04-01'
+   · '4월 3주차' / '4월 3주' → when '4월 3주차', date 그 주 첫날
+   · '2026-04-12' / '4/12' / '4월 12일' → when 'YYYY-MM-DD'(파일에 날짜가 적힌 경우 그 날), date 그 날
+   전에는 모두 'M월 1일'로 바뀌어 평가 탭에 '4/1'처럼 보였다 → 파일에 적힌 시기 글을 그대로 보관한다 */
+export function parseWhen(text, baseYear) {
+  const t = clean(text);
+  if (!t) return { when: '', date: '', kind: '' };
+  const by = Number(baseYear) || new Date().getFullYear();
+  const pad = n => String(n).padStart(2, '0');
+  const mk = (mo, da) => { const y = mo >= 3 ? by : by + 1; return `${y}-${pad(mo)}-${pad(da)}`; };
+  let m = t.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+  if (m) {
+    const iso = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+    return { when: iso, date: iso, kind: 'date' };
+  }
+  m = t.match(/(\d{1,2})\s*월\s*(?:(\d{1,2})\s*(?:주\s*차?|째\s*주))?/);
+  if (m) {
+    const mo = Number(m[1]);
+    if (mo >= 1 && mo <= 12) {
+      if (m[2]) {
+        const wk = Math.max(1, Math.min(6, Number(m[2])));
+        const lastDay = new Date(mo >= 3 ? by : by + 1, mo, 0).getDate();
+        const d0 = Math.min(lastDay, 1 + (wk - 1) * 7);
+        return { when: `${mo}월 ${wk}주차`, date: mk(mo, d0), kind: 'week' };
+      }
+      return { when: `${mo}월`, date: mk(mo, 1), kind: 'month' };
+    }
+  }
+  m = t.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (m) {
+    const mo = Number(m[1]), da = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) return { when: mk(mo, da), date: mk(mo, da), kind: 'date' };
+  }
+  m = t.match(/(?:^|[^\d])(\d{1,2})\s*[./]\s*(\d{1,2})(?!\d)/);
+  if (m) {
+    const mo = Number(m[1]), da = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) return { when: mk(mo, da), date: mk(mo, da), kind: 'date' };
+  }
+  return { when: t, date: '', kind: '' };
+}
+
 /** 문서 제목·머리 줄에서 과목 · 학기 · 평가 종류 찾기 */
 export function detectDocInfo(lines, fallbackTerm = '', baseYear = new Date().getFullYear()) {
   const arr = (Array.isArray(lines) ? lines : String(lines || '').split('\n')).map(clean).filter(Boolean);
@@ -186,6 +228,22 @@ export function parseSummaryPlan(matrix, info = {}) {
   }
 
   const baseYear = info.baseYear || new Date().getFullYear();
+  /* v1.8.0 — 요약형 표에 '단계별 평가 기준' · '평가 기준' 열이 있으면 함께 읽는다 */
+  const headRow = grid[hr] || [];
+  const critCols = [];
+  const maxLenH = grid.reduce((m, r) => Math.max(m, r.length), 0);
+  headRow.forEach((c, ci) => {
+    const t = normKey(c);
+    if (!t) return;
+    if (Object.values(col).includes(ci) && col.sub !== ci) return;
+    if (/평가기준|단계별|성취수준|기준/.test(t) && !/성취기준/.test(t)) {
+      critCols.push(ci);
+      for (let k = ci + 1; k < Math.min(maxLenH, ci + 4); k++) {
+        if (clean(headRow[k]) || critCols.includes(k)) break;
+        critCols.push(k);
+      }
+    }
+  });
   const out = [];
   const seen = new Set();
   for (let i = hr + 1; i < grid.length; i++) {
@@ -212,12 +270,38 @@ export function parseSummaryPlan(matrix, info = {}) {
     if (!subject) subject = inferSubject('', [std, unitName, area].join(' '), info);
     const title = unitName || std;
     if (!title) continue;
-    const date = monthToISO(when, baseYear) || '';
+    const w = parseWhen(when, baseYear);
+    const date = w.date || monthToISO(when, baseYear) || '';
+    /* 단계별 기준 — 한 칸에 '상: … / 중: …' 또는 상·중·하 열에 나뉘어 있을 수 있다 */
+    let criteria = null;
+    if (critCols.length) {
+      const crit = {};
+      const horiz = critCols.map(c => ({ col: c, label: levelLabel(row[c]) || levelLabel(headRow[c]) })).filter(x => x.label);
+      if (horiz.length >= 2) {
+        horiz.forEach(h => { const t2 = clean(row[h.col]); if (t2 && !levelLabel(t2)) crit[h.label] = t2; });
+      } else {
+        const one = critOfRow(row, critCols);
+        if (one) crit[one.label] = one.text;
+        // 한 칸에 '상: … 중: … 하: …' 처럼 줄줄이 적힌 경우 — 단계 이름+콜론 앞에서 나눈다
+        critCols.forEach(ci => {
+          const t2 = clean(row[ci]);
+          if (!t2) return;
+          const segs = t2.split(/(?=(?:매우잘함|잘함|보통|노력요함|상|중|하)\s*[:：·\-])/);
+          segs.forEach(seg => {
+            const mm = clean(seg).match(/^(매우잘함|잘함|보통|노력요함|상|중|하)\s*[:：·\-]\s*(.+)$/);
+            if (mm) { const k = mm[1], v = clean(mm[2]); if (v && !crit[k]) crit[k] = v; }
+          });
+        });
+      }
+      if (Object.keys(crit).length) criteria = crit;
+    }
     const key = [subject, title, std, date, area].join('|');
     if (seen.has(key)) continue;
     seen.add(key);
+    const scale = criteria ? scaleOfCriteria(criteria) : '';
     out.push({
       date,
+      when: w.when,
       term: info.term || '',
       subject,
       title,
@@ -228,8 +312,8 @@ export function parseSummaryPlan(matrix, info = {}) {
       area: area || '',
       element: '',
       method: '',
-      scale: '',
-      criteria: null,
+      scale,
+      criteria: scale ? criteria : (criteria || null),
     });
   }
   return { rows: out, format: 'summary' };
@@ -249,13 +333,15 @@ function levelLabel(text) {
 function detailedHeaderRole(cell) {
   const t = normKey(cell);
   if (!t) return '';
-  if (/^(시기|평가시기|평가일|실시일|일시|평가주간)$/.test(t)) return 'date';
-  if (/성취기준|성취수준/.test(t)) return 'standard';
-  if (/^(단원명|단원|대단원|소단원|단원·영역)$/.test(t)) return 'unit';
+  if (/^(시기|평가시기|평가일|평가일시|실시일|일시|평가주간|평가예정|예정일|주)$/.test(t)) return 'date';
+  if (/평가시기|평가일시|평가일|실시일|평가주간/.test(t) && !/기준/.test(t)) return 'date';
+  if (/성취기준|성취수준/.test(t) && !/평가기준/.test(t)) return 'standard';
+  if (/^(단원명|단원|대단원|소단원|단원명\/영역|단원·영역)$/.test(t)) return 'unit';
   if (/^평가영역$/.test(t)) return 'area';
   if (/^평가요소$/.test(t)) return 'element';
   if (/수업평가방법|평가방법|교수학습방법|주안점|연계/.test(t)) return 'method';
-  if (/^평가기준$/.test(t)) return 'criteria';
+  /* v1.8.0 — '평가 기준' · '단계별 평가 기준' · '평가기준(상/중/하)' · '단계별 성취기준' 처럼 이름이 조금 달라도 잡는다 */
+  if (/평가기준|단계별|성취수준/.test(t)) return 'criteria';
   if (/^(평가명|평가제목|평가내용|평가항목|과제|주제)$/.test(t)) return 'title';
   if (/^영역$/.test(t)) return 'area';
   return '';
@@ -314,12 +400,15 @@ export function parseDetailedPlan(matrix, info = {}) {
   }
   if (hr < 0) return { rows: [], format: 'detailed' };
 
-  // '평가 기준' 머리글이 한 칸만 잡혔으면(엑셀 병합은 윗칸만 값이 있다) 바로 오른쪽 빈 칸을 기준 문장 열로 본다
+  // '평가 기준' 머리글이 한 칸만 잡혔으면(엑셀·한글 병합은 윗칸만 값이 있다) 바로 오른쪽 빈 칸들을 기준 문장 열로 본다 (최대 3칸 더)
   if (!col.inlineLevels && col.criteria && col.criteria.length === 1) {
     const c0 = col.criteria[0];
     const used = Object.values(col).filter(v => typeof v === 'number');
     const maxLen = grid.reduce((m, r) => Math.max(m, r.length), 0);
-    if (c0 + 1 < maxLen && !used.includes(c0 + 1) && !clean(grid[hr][c0 + 1])) col.criteria.push(c0 + 1);
+    for (let c = c0 + 1; c < Math.min(maxLen, c0 + 4); c++) {
+      if (used.includes(c) || clean(grid[hr][c])) break;
+      col.criteria.push(c);
+    }
   }
 
   const critCols = col.criteria;
@@ -403,7 +492,8 @@ export function parseDetailedPlan(matrix, info = {}) {
     const title = clean(titleTxt) || standard || element || unitName;
     if (!title) return;
     const subject = inferSubject('', [standard, unitName, area, element, method, title].join(' '), info);
-    const date = monthToISO(dateTxt, baseYear) || '';
+    const w = parseWhen(dateTxt, baseYear);
+    const date = w.date || monthToISO(dateTxt, baseYear) || '';
     const criteria = {};
     Object.keys(it.criteria).forEach(k => { if (clean(it.criteria[k])) criteria[k] = clean(it.criteria[k]); });
     const scale = scaleOfCriteria(criteria);
@@ -412,6 +502,7 @@ export function parseDetailedPlan(matrix, info = {}) {
     seen.add(key);
     rows.push({
       date,
+      when: w.when,
       term: info.term || '',
       subject,
       title,
@@ -423,7 +514,7 @@ export function parseDetailedPlan(matrix, info = {}) {
       element,
       method,
       scale,
-      criteria: scale ? criteria : null,
+      criteria: Object.keys(criteria).length ? criteria : null,
     });
   });
   return { rows, format: 'detailed' };
