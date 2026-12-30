@@ -186,6 +186,7 @@ function seatBar(ym, month, placed, n) {
       <button data-iv="info">🔐 비밀번호·계정</button>
       <button data-iv="notice">📋 안내 문구</button>
       <button data-iv="seat" class="on">🪑 자리배치도</button>
+      <button data-iv="bookmark">⭐ 즐겨찾기</button>
     </div>
     <div class="seatmonths" id="seatMonths">
       ${MONTHS.map(m => {
@@ -195,7 +196,7 @@ function seatBar(ym, month, placed, n) {
   }).join('')}
     </div>
     <div class="push"></div>
-    <span class="meta">${n}명 · ${placed}자리</span>
+    <!-- v1.7.8 — 오른쪽 중복 '20명 · 20자리' 숨김(아래 카드 제목 옆 '24자리 중 20자리'에 이미 있음) → 4개 서브탭 + 월 버튼 12개 한 줄 -->
   </div>`;
 }
 

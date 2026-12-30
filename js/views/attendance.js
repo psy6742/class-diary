@@ -13,7 +13,7 @@ import { app } from '../runtime.js';
 import { esc, korDate, monthDays, isoOf, addMonthsISO, todayISO, wdName, shortMD } from '../util.js';
 import { toast, onClick } from '../ui.js';
 import { openFieldKindChooser, openNoticePopup, openSendNoticePopup, defaultReasonOf } from '../notice-ui.js';
-import { fieldDetailText } from '../notice.js';
+import { fieldDetailLine } from '../notice.js';
 
 const STATUS_ORDER = ['present', 'absent', 'late', 'early', 'field'];
 const STATUS_CLS = { present: 'present', absent: 'abs', late: 'lat', early: 'lat', field: 'fld' };   // v1.7.2 도장·알약 색
@@ -183,10 +183,11 @@ function rowInnerHTML(s, date) {
   const field = status === 'field';
   const rec = attendanceOf(date)[s.id] || {};
   const kind = field ? inferFieldKind(rec) : '';
-  const detail = field ? fieldDetailText(kind, rec.detail || '') : '';
+  /* v1.7.8 — 종류 알약 옆에는 세부 내용만 (중복 대괄호 [체험학습] 접두사 없음) */
+  const detail = field ? fieldDetailLine(kind, rec) : '';
   const mid = field
     ? `<button type="button" class="fchip" data-fnotice="${s.id}" title="눌러서 안내 문구 다시 보기" aria-label="${esc(s.name)} ${esc(fieldChipLabel(kind))} — 안내 문구 보기">${esc(fieldChipLabel(kind))}</button>
-       <span class="fdetail ${detail ? '' : 'plain'}" data-fnotice="${s.id}" title="안내 문구 팝업에서 입력한 내용 · 눌러서 다시 보기">${esc(detail || rec.reason || '사유 없음')}</span>`
+       <span class="fdetail ${detail ? '' : 'plain'}" data-fnotice="${s.id}" title="안내 문구 팝업에서 입력한 내용 · 눌러서 다시 보기">${esc(detail || '사유 없음')}</span>`
     : `<input class="areason" type="text" data-reason="${s.id}" placeholder="사유" value="${esc(attReason(date, s.id))}" ${status === 'present' ? 'disabled' : ''}>`;
   return `<span class="anm"><span class="no">${s.num}</span>${esc(s.name)}</span>
     ${pillHTML(s.id, status)}

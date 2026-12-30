@@ -1,0 +1,143 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v178.css — v1.7.8 (데스크탑·아이패드)
+   1) 체크 탭 — 미제출자만 보기 옆 항목 드롭다운
+   2) 학생 탭 — 보호자1·2(★ 주 연락처) · 학생 연락처 · 본교 형제 (목록·상세·편집 창)
+      + 엑셀 붙여넣기 열 지정 드롭다운 · 병합 성별 자동 채움
+   3) 평가 탭 — 과목탭 ✏️ 이름 바꾸기 · ✕ 삭제 · 빈 상태 안내 · 파일 import 안내/오류 상자
+   4) 정보 탭 — ⭐ 즐겨찾기 서브탭 · 서브탭 4개(13.5px·32px) · 월 버튼(11.5px·27px)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 체크 탭 — 미제출자만 보기 옆 항목 드롭다운 ───────── */
+body.v14 .daybar .missline { white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+body.v14 .daybar .miss-itemsel {
+  flex: 0 0 auto; height: 28px; max-width: 170px; padding: 0 7px;
+  border-radius: 8px; border: 1px solid var(--mint-line); background: var(--mint-soft);
+  font-family: inherit; font-size: 11.5px; font-weight: 800; color: var(--t-mint-tx);
+  text-overflow: ellipsis;
+}
+body.v14 .daybar .miss-itemsel:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+/* ───────── 2. 학생 탭 — 연락처 ───────── */
+body.v14 .roster-table td { vertical-align: top; }
+body.v14 .roster-table td.nm { white-space: nowrap; }
+body.v14 .roster-table td.nm .g { margin-right: 4px; }
+body.v14 .roster-table td.nm b { font-weight: 700; }
+body.v14 .roster-table td.phones { padding-top: 3px; padding-bottom: 3px; }
+body.v14 .roster-table .phline { display: flex; align-items: center; gap: 4px; line-height: 1.45; white-space: nowrap; font-size: 10.5px; }
+body.v14 .roster-table .phwho {
+  flex: 0 0 auto; font-size: 9px; font-weight: 800; color: var(--t-tx3);
+  background: var(--t-sf3); border-radius: 4px; padding: 0 3px; line-height: 13px;
+}
+body.v14 .roster-table .phline.pri .phwho { color: var(--t-mint-tx); background: var(--mint-soft); border: 1px solid var(--mint-line); }
+body.v14 .roster-table .phno { font-weight: 600; color: var(--t-tx1); font-variant-numeric: tabular-nums; }
+body.v14 .roster-table .phline.pri .phno { font-weight: 800; color: var(--t-tx0); }
+body.v14 .roster-table .phline .star { color: var(--t-amber-tx); font-size: 10px; font-weight: 800; }
+body.v14 .roster-table td.sib { font-size: 10.5px; line-height: 1.4; }
+
+/* 학생 상세 카드 — 보호자 · 연락처 */
+body.v14 .stucont { margin-top: 5px; display: flex; flex-direction: column; gap: 5px; }
+body.v14 .stucont .gcitem { margin: 0; align-items: center; padding: 5px 7px; gap: 7px; }
+body.v14 .stucont .gcitem .gcmain { flex: 1 1 auto; min-width: 0; }
+body.v14 .stucont .gcitem .ti { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .stucont .gcitem .ds { font-size: 9.5px; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+body.v14 .stucont .gcitem .ds a { color: var(--t-blue-tx); font-weight: 700; text-decoration: none; }
+body.v14 .stucont .gcitem.prime { border-color: var(--mint-line); background: var(--mint-soft); }
+body.v14 .stucont .pri-badge {
+  display: inline-block; margin-left: 3px; padding: 1px 5px; border-radius: 5px;
+  font-size: 9px; font-weight: 800; color: var(--t-mint-tx); background: var(--t-sf0);
+  border: 1px solid var(--mint-line); vertical-align: middle; white-space: nowrap;
+}
+body.v14 .stucont .linkbtn {
+  border: 0; background: none; padding: 0; font-family: inherit; font-size: 9.5px;
+  font-weight: 800; color: var(--t-blue-tx); cursor: pointer;
+}
+body.v14 .stucont .gccopy {
+  flex: 0 0 auto; width: 25px; height: 25px; border-radius: 7px; border: 1px solid var(--t-ln2);
+  background: var(--t-sf0); font-size: 11px; cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+body.v14 .stucont .gccopy:hover { background: var(--mint-soft); border-color: var(--mint-line); }
+
+/* 학생 편집 창 — 보호자1·2 상자 */
+body.v14 .modal .gpair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 4px 0 8px; }
+body.v14 .modal .gbox { border: 1px solid var(--t-ln2); border-radius: 11px; background: var(--t-sf1); padding: 7px 9px 8px; }
+body.v14 .modal .gbox-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+body.v14 .modal .gbox-hd b { font-size: 12px; font-weight: 800; color: var(--t-tx2); }
+body.v14 .modal .pripick { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; color: var(--t-mint-tx); cursor: pointer; white-space: nowrap; }
+body.v14 .modal .pripick input { accent-color: var(--t-mint-fill); margin: 0; }
+body.v14 .modal .gbox .field { margin-top: 0; }
+
+/* ───────── 2b. 엑셀 붙여넣기 — 열 지정 드롭다운 미리보기 ───────── */
+body.v14 .pst-preview .pst-head { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 14px; margin-bottom: 6px; }
+body.v14 .pst-preview .pst-info { font-size: 11.5px; font-weight: 700; color: var(--t-tx2); margin-right: auto; }
+body.v14 .pst-preview .pst-info b { font-size: 12.5px; color: var(--t-tx0); }
+body.v14 .pst-preview .pst-head .checkline { margin: 0; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+body.v14 .pstable { width: max-content; min-width: 100%; }
+body.v14 .pstable th.pst-th { padding: 5px 4px 4px; vertical-align: top; background: var(--t-sf2); border-bottom: 1px solid var(--t-ln2); }
+body.v14 .pstable .colrole {
+  width: 100%; min-width: 104px; height: 28px; padding: 0 4px; border-radius: 7px;
+  border: 1px solid var(--mint-line); background: var(--t-sf0);
+  font-family: inherit; font-size: 11px; font-weight: 800; color: var(--t-tx0);
+}
+body.v14 .pstable .colrole:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+body.v14 .pstable .colsample { margin-top: 3px; font-size: 9px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 124px; }
+body.v14 .pstable td { font-size: 10.5px; padding: 4px 6px; white-space: nowrap; }
+body.v14 .pstable td.skipped { opacity: .35; text-decoration: line-through; }
+
+/* ───────── 3. 평가 탭 — 과목탭 수정·삭제 · 빈 상태 · import 상자 ───────── */
+body.v14 .schipwrap { display: inline-flex; align-items: center; flex: 0 0 auto; }
+body.v14 .schipwrap.on .schip { border-radius: 8px 0 0 8px; }
+body.v14 .schip-tool {
+  flex: 0 0 auto; width: 26px; height: 27px; padding: 0; border: 1px solid var(--navy); border-left: 0;
+  background: var(--navy); color: var(--t-on-accent); font-family: inherit; font-size: 10px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+body.v14 .schip-tool.del { border-radius: 0 8px 8px 0; border-left: 1px solid rgba(255, 255, 255, .28); }
+body.v14 .schip-tool:hover { filter: brightness(1.18); }
+body.v14 .subjchips .subj-empty { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--t-tx3); white-space: nowrap; }
+body.v14 .subjchips .subj-empty .btn.sm { height: 26px; font-size: 11px; padding: 0 9px; border-radius: 8px; }
+body.v14 .imguide {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center;
+  border: 1px dashed var(--t-ln3); border-radius: 12px; background: var(--t-sf1); padding: 18px 14px;
+}
+body.v14 .imguide .img-ic { font-size: 26px; }
+body.v14 .imguide b { font-size: 13px; font-weight: 800; color: var(--t-tx0); }
+body.v14 .imguide .small { font-size: 11px; line-height: 1.65; color: var(--t-tx3); }
+body.v14 .imguide code { font-family: inherit; font-weight: 800; color: var(--t-mint-tx); background: var(--mint-soft); border-radius: 5px; padding: 0 4px; }
+body.v14 .imwarn > div { flex: 1 1 auto; min-width: 0; }
+
+/* ───────── 4. 정보 탭 — 서브탭 4개 · 월 버튼 크기 조정 (v1.7.7의 15px·36px·12.5px·30px 에서 살짝 축소) ───────── */
+body.v14 .v13info .daybar #infoSeg,
+body.v14 .v13info .seatbar #infoSeg { padding: 3px; border-radius: 12px; gap: 2px; }
+body.v14 .v13info .daybar #infoSeg button,
+body.v14 .v13info .seatbar #infoSeg button {
+  height: 32px; padding: 0 9px; border-radius: 9px;
+  font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; gap: 3px;
+}
+body.v14 .seatbar .seatmonths { height: 35px; padding: 3px 3px; gap: 1px; border-radius: 11px; }
+body.v14 .seatbar .seatmonths button { height: 27px; padding: 0 5px; border-radius: 7px; font-size: 11.5px; font-weight: 800; }
+@media (max-width: 1099px) {
+  /* v1.7.8 — 1024px 에서도 서브탭 글씨는 13.5px 그대로, 좌우 패딩만 살짝 조절 */
+  body.v14 .v13info .daybar #infoSeg button,
+  body.v14 .v13info .seatbar #infoSeg button { padding: 0 8px; }
+}
+
+/* ⭐ 즐겨찾기 서브탭 */
+body.v14 .bmview { flex: 1; min-height: 0; }
+body.v14 .bmcard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+body.v14 .bmcard .card-bd { flex: 1 1 auto; min-height: 0; overflow: auto; }
+body.v14 .bmlist { display: flex; flex-direction: column; gap: 6px; }
+body.v14 .bmrow {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  border: 1px solid var(--t-ln2); border-radius: 11px; background: var(--t-sf1);
+}
+body.v14 .bmrow:hover { background: var(--t-sf2); border-color: var(--t-ln3); }
+body.v14 .bmlink { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: inherit; }
+body.v14 .bmname { font-size: 13.5px; font-weight: 800; color: var(--t-tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .bmlink:hover .bmname { color: var(--t-blue-tx); text-decoration: underline; }
+body.v14 .bmurl { font-size: 11px; font-weight: 600; color: var(--t-tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.v14 .bmrow .ifbtns { flex: 0 0 auto; display: flex; gap: 2px; }
+body.v14 .bmempty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 42px 12px; text-align: center; }
+body.v14 .bmempty .bme-ic { font-size: 30px; }
+body.v14 .bmempty .bme-t { font-size: 14px; font-weight: 800; color: var(--t-tx1); }
+body.v14 .bmempty .small { font-size: 11.5px; color: var(--t-tx4); margin-bottom: 6px; }

@@ -368,14 +368,30 @@ export function legalNotice(v = {}) {
   return withClass(t);
 }
 
-/** 출석인정 종류 + 입력한 상세값 → 사유 칸에 보여 줄 한 줄 (v1.7.7)
- *  [체험학습] 제주도 · [경조사] 외조모상 · [법정감염병] 독감 */
+/** v1.7.8 — 저장된 상세값에 붙어 있던 중복 대괄호 접두사([체험학습] · [경조사] · [법정감염병] · [출석인정])를 떼어 낸다 */
+const DETAIL_TAG_RE = /^\s*\[(체험학습|경조사|경조사\s*\([^)]*\)|법정감염병|출석인정)\]\s*/;
+export function stripDetailTag(text) {
+  let d = String(text == null ? '' : text).trim();
+  for (let i = 0; i < 3 && DETAIL_TAG_RE.test(d); i++) d = d.replace(DETAIL_TAG_RE, '').trim();
+  return d;
+}
+
+/** 출석인정 종류 + 입력한 상세값 → 사유 칸에 보여 줄 한 줄 (v1.7.8)
+ *  종류는 앞의 알약([ 🏞 체험학습 ] · [ 🕯 경조사(상) ])이 이미 말하므로 **세부 내용만** 보여 준다
+ *  예: 제주도 · 외조모상 · 독감 */
 export function fieldDetailText(kind, detail) {
-  const d = String(detail == null ? '' : detail).trim();
-  if (!d) return '';
+  return stripDetailTag(detail);
+}
+
+/** 출결 기록 한 건(rec) → 사유 칸에 보여 줄 세부 내용. 상세값이 없으면 종류와 겹치지 않는 사유만 보여 준다 */
+export function fieldDetailLine(kind, rec = {}) {
+  const d = fieldDetailText(kind, rec && rec.detail);
+  if (d) return d;
+  const r = String((rec && rec.reason) || '').trim();
+  if (!r) return '';
   const k = keyOfKind(kind);
-  const tag = k === 'field' ? '체험학습' : (k === 'wedding' || k === 'funeral') ? '경조사' : k === 'legal' ? '법정감염병' : '출석인정';
-  return `[${tag}] ${d}`;
+  const generic = k === 'field' ? '체험학습' : k === 'wedding' ? '경조사(결혼)' : k === 'funeral' ? '경조사(상)' : k === 'legal' ? '법정감염병' : '';
+  return generic && r === generic ? '' : r;
 }
 
 /** 안내 문구 복사 팝업(체크 · 출결 서류 미제출)의 복사 문구 — 학생 이름 0건 (v1.7.7)
@@ -390,7 +406,8 @@ export function sendNoticeText(v = {}) {
   const names = (Array.isArray(v.names) ? v.names : []).map(x => String(x || '').trim()).filter(Boolean);
   const cls = String((S.settings && S.settings.className) || '').trim() || '○학년 ○반';
   const head = `안녕하세요, 학부모님. ${cls} 담임입니다.`;
-  const item = `[ ${names.join(', ')} ]`;
+  /* v1.7.8 — 여러 건이면 건마다 [ ] 로 감싸고 쉼표(, )로 구분: [항목1], [항목2] · 1건이면 [항목1] */
+  const item = names.map(n => `[${n}]`).join(', ');
   const due = sendDueText(v.date);
   return `${head} ${item} ${due ? due + ' ' : ''}제출 바랍니다. 감사합니다.`;
 }

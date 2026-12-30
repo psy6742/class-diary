@@ -6,6 +6,7 @@
    ══════════════════════════════════════════════════════════════ */
 import {
   S, ensureDay, addEvent, touch, emptyYear, defaultTimetable, flushNow, DEFAULT_CHECK_TABS,
+  normalizeStudent, EVAL_SUBJECTS,
 } from './store.js';
 import { todayISO, addDaysISO, uid } from './util.js';
 
@@ -125,7 +126,9 @@ export async function seedSample() {
   S.settings.vacations[year + 1] = [{ from: `${year + 1}-01-01`, to: `${year + 1}-01-29` }];
 
   y.checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
-  y.students = SAMPLE.map(s => Object.assign({ id: uid('st'), memo: [], lifeMemos: [], createdAt: new Date().toISOString() }, s));
+  /* v1.7.8 — 예시 과목 탭은 예시 학급에서만. 실제 학급은 빈 상태로 시작한다 */
+  y.evalSubjects = EVAL_SUBJECTS.slice();
+  y.students = SAMPLE.map(s => normalizeStudent(Object.assign({ id: uid('st'), memo: [], lifeMemos: [], createdAt: new Date().toISOString() }, s)));
 
   const st = y.students;
   const byNum = n => st[n - 1];

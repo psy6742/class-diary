@@ -1,9 +1,10 @@
 /* ══════════════════════════════════════════════════════════════
-   views/evaluation.js — 평가 (v1.4 신설)
+   views/evaluation.js — 평가 (v1.4 신설 · v1.7.8 개편)
    · 위: 1학기 / 2학기 · 전체 / 단원평가 / 수행평가 · + 과목 추가 · + 새 평가 등록
-   · 과목 칩(전체 · 국어 · 수학 …)으로 거르기
+   · 과목 칩(전체 · 국어 · 수학 …)으로 거르기 — v1.7.8: 고른 과목 칩 옆 ✏️ 이름 바꾸기 · ✕ 삭제
    · 왼쪽 평가 목록 / 오른쪽 고른 평가 상세(달성률 · ◎○△× 통계 · 전체 채우기 · 나이스 엑셀)
-   · 20명 2열 ◎ ○ △ × + 점수 칸 — 우리 학급일지 색으로
+   · v1.7.8: 기본 과목 미리 채우기 제거(빈 학급은 빈 상태 안내) · 파일 업로드 시 과목탭 자동 생성
+   · v1.7.8: 평가계획 파일 CSV·TXT·XLSX·HWPX 를 기기 안에서 실제 파싱 (가짜 예시 완전 삭제)
    ══════════════════════════════════════════════════════════════ */
 import {
   Y, S, students, touch, EVAL_SUBJECTS, EVAL_LEVELS,
@@ -11,12 +12,19 @@ import {
   evalLevelsOf, evalModeOf, evalRecordOf, setEvalRecord,
 } from '../store.js';
 import { app } from '../runtime.js';
-import { esc, uid, todayISO, shortMD, korDate, addDaysISO } from '../util.js';
-import { openModal, toast, onClick, confirmDlg } from '../ui.js';
+import { esc, uid, todayISO, shortMD, korDate } from '../util.js';
+import { openModal, toast, onClick, confirmDlg, promptDlg } from '../ui.js';
+import { readXlsx, readHwpx } from '../sheet-reader.js';
 
+/** v1.7.8 — 과목탭(평가 과목)은 실제 학급에서 미리 채우지 않는다.
+ *  · 예시 학급(settings.sample)만 예시 과목 유지
+ *  · 옛 기록에 evalSubjects 가 없으면 이미 있는 평가의 과목명에서만 가져온다 */
 function subjects() {
   const y = Y();
-  if (!Array.isArray(y.evalSubjects) || !y.evalSubjects.length) y.evalSubjects = EVAL_SUBJECTS.slice();
+  if (!Array.isArray(y.evalSubjects)) {
+    if (S.settings && S.settings.sample) y.evalSubjects = EVAL_SUBJECTS.slice();
+    else y.evalSubjects = [...new Set((y.evals || []).map(e => e.subject).filter(Boolean))];
+  }
   return y.evalSubjects;
 }
 function filtered() {
@@ -33,6 +41,8 @@ function ensureSel() {
 const TYPE_KO = { 단원: '단원평가', 수행: '수행평가' };
 
 export function renderEvaluation(root) {
+  const subs = subjects();
+  if (app.evalSubject !== 'all' && !subs.includes(app.evalSubject)) app.evalSubject = 'all';
   const list = ensureSel();
   const all = evals().filter(e => (e.term || '2') === app.evalTerm);
   const sel = app.evalId ? evalOf(app.evalId) : null;
@@ -54,11 +64,20 @@ export function renderEvaluation(root) {
       </div>
 
       <div class="subjchips" id="subjChips">
-        <button class="schip ${app.evalSubject === 'all' ? 'on' : ''}" data-subj="all">전체 <b>${all.length}</b></button>
-        ${subjects().map(s => {
+        ${subs.length ? `<button class="schip ${app.evalSubject === 'all' ? 'on' : ''}" data-subj="all">전체 <b>${all.length}</b></button>` : ''}
+        ${subs.map(s => {
     const n = all.filter(e => e.subject === s).length;
-    return `<button class="schip ${app.evalSubject === s ? 'on' : ''}" data-subj="${esc(s)}">${esc(s)} <b>${n}</b></button>`;
+    const on = app.evalSubject === s;
+    return `<span class="schipwrap${on ? ' on' : ''}">
+            <button class="schip ${on ? 'on' : ''}" data-subj="${esc(s)}">${esc(s)} <b>${n}</b></button>
+            ${on ? `<button type="button" class="schip-tool" data-editsubj="${esc(s)}" title="과목 이름 바꾸기" aria-label="${esc(s)} 과목 이름 바꾸기">✏️</button><button type="button" class="schip-tool del" data-delsubj="${esc(s)}" title="과목 삭제" aria-label="${esc(s)} 과목 삭제">✕</button>` : ''}
+          </span>`;
   }).join('')}
+        ${!subs.length ? `<div class="subj-empty">
+            <span>아직 과목이 없어요 — 평가를 넣을 과목을 먼저 만들어 주세요</span>
+            <button type="button" class="btn sm soft" data-addsubject="1">＋ 과목 추가</button>
+            <button type="button" class="btn sm soft" data-impeval="1">📄 파일로 평가 넣기</button>
+          </div>` : ''}
       </div>
 
       <div class="grid-eval">
@@ -66,12 +85,12 @@ export function renderEvaluation(root) {
           <div class="card-hd"><h2>평가 목록</h2><span class="sub">${list.length}건</span></div>
           <div class="card-bd">
             <div class="evlist" id="evalList">
-              ${list.length ? list.map(e => evItemHTML(e, e.id === app.evalId)).join('') : '<div class="empty">이 조건의 평가가 없습니다 · [+ 새 평가 등록]</div>'}
+              ${list.length ? list.map(e => evItemHTML(e, e.id === app.evalId)).join('') : `<div class="empty">${subs.length ? '이 조건의 평가가 없습니다 · [+ 새 평가 등록]' : '아직 평가가 없습니다 · [+ 과목 추가] 또는 [📄 파일로 평가 넣기]로 시작하세요'}</div>`}
             </div>
           </div>
         </section>
         <section class="card evdetail" id="evDetail">
-          ${sel ? evDetailHTML(sel) : '<div class="card-bd"><div class="empty">왼쪽에서 평가를 고르거나 새로 등록하세요</div></div>'}
+          ${sel ? evDetailHTML(sel) : `<div class="card-bd"><div class="empty">${subs.length ? '왼쪽에서 평가를 고르거나 새로 등록하세요' : '과목을 추가하고 평가를 등록하면 여기에 학생별 기록 칸이 열립니다'}</div></div>`}
         </section>
       </div>
     </div>`;
@@ -267,6 +286,41 @@ function wire(root) {
   onClick(root, '[data-addeval]', () => openEvalForm());
   onClick(root, '[data-addsubject]', () => openSubjectForm());
   onClick(root, '[data-impeval]', () => openEvalImport());
+
+  /* v1.7.8 — 과목탭(과목 칩) 이름 바꾸기 · 삭제 */
+  onClick(root, '[data-editsubj]', async (e, b) => {
+    e.stopPropagation();
+    const old = b.dataset.editsubj;
+    const name = await promptDlg({ title: '과목 이름 바꾸기', label: '새 과목 이름', value: old });
+    if (!name || name === old) return;
+    const list = subjects();
+    if (list.includes(name)) { toast('같은 이름의 과목이 이미 있어요', 'err'); return; }
+    const i = list.indexOf(old);
+    if (i >= 0) list[i] = name;
+    evals().forEach(ev => { if (ev.subject === old) ev.subject = name; });
+    if (app.evalSubject === old) app.evalSubject = name;
+    touch();
+    toast(`'${old}' → '${name}' 이름을 바꿨어요`, 'ok');
+  });
+  onClick(root, '[data-delsubj]', async (e, b) => {
+    e.stopPropagation();
+    const s = b.dataset.delsubj;
+    const n = evals().filter(ev => ev.subject === s).length;
+    const ok = await confirmDlg(
+      `<b>${esc(s)}</b> 과목을 삭제할까요?<br><span class="small">이 과목의 평가 <b>${n}건</b>과 학생별 평가 기록도 함께 지워집니다.</span>`,
+      { title: '과목 삭제', ok: '삭제', danger: true }
+    );
+    if (!ok) return;
+    const list = subjects();
+    const i = list.indexOf(s);
+    if (i >= 0) list.splice(i, 1);
+    Y().evals = evals().filter(ev => ev.subject !== s);
+    if (app.evalSubject === s) app.evalSubject = 'all';
+    app.evalId = null;
+    touch();
+    toast(n ? `'${s}' 과목과 평가 ${n}건을 지웠어요` : `'${s}' 과목을 지웠어요`);
+  });
+
   onClick(root, '[data-fillall]', async () => {
     const e = evalOf(app.evalId);
     if (!e) return;
@@ -325,6 +379,11 @@ function downloadNice() {
 /* ───────── 새 평가 · 과목 ───────── */
 function openEvalForm() {
   const subs = subjects();
+  if (!subs.length) {
+    toast('먼저 과목을 추가해 주세요', 'err');
+    openSubjectForm();
+    return;
+  }
   const levels = evalLevelsOf();
   openModal({
     title: '새 평가 등록', sub: `${app.evalTerm}학기 · ${app.evalSubject !== 'all' ? app.evalSubject : '과목 선택'}`, key: 'evalForm',
@@ -377,11 +436,12 @@ function openEvalForm() {
 
 function openSubjectForm() {
   openModal({
-    title: '과목 추가', sub: '평가 과목 칩에 더합니다', size: 'slim', key: 'subjForm',
-    body: `<div class="field"><label>과목 이름</label><input type="text" id="s-name" placeholder="예: 한자"></div>`,
+    title: '과목 추가', sub: '평가 과목 탭에 더합니다', size: 'slim', key: 'subjForm',
+    body: `<div class="field"><label>과목 이름</label><input type="text" id="s-name" placeholder="예: 한자"></div>
+      <div class="hint">평가계획 파일을 올리면 파일에 있는 과목명으로도 탭이 자동으로 생깁니다.</div>`,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">추가</button></div>`,
     onMount: ({ el, close }) => {
-      el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelector('[data-a="cancel"]').onclick = close;
       el.querySelector('[data-a=save]').onclick = () => {
         const name = el.querySelector('#s-name').value.trim();
         if (!name) { toast('과목 이름을 적어 주세요', 'err'); return; }
@@ -392,82 +452,176 @@ function openSubjectForm() {
     }
   });
 }
+
 /* ══════════════════════════════════════════════════════════════
-   📄 평가계획 파일 → 평가 목록 (v1.4-3)
-   · 목적: 평가일 · 학기 · 과목 · 평가명 · 종류 · 배점이 적힌 평가계획 표를 올려
-     평가 목록에 여러 평가를 한 번에 세팅한다. 점수·등급은 그 뒤 이 탭에서 기록한다.
-   · CSV·텍스트는 실제로 읽고, 엑셀(xlsx)·한글(hwpx·hwp)은 예시 표로 흐름을 보여 준다.
+   📄 평가계획 파일 → 평가 목록 (v1.7.8 — 기기 안 실제 파싱)
+   · CSV · TXT · XLSX · HWPX 를 브라우저 안에서만 읽는다 (서버·CDN·AI 전송 0)
+   · 구버전 .hwp / .xls 는 가짜 줄을 넣지 않고 솔직하게 안내
+   · 읽은 줄이 0건이면 "인식한 평가 항목이 없습니다. 파일 형식을 확인해 주세요."
    ══════════════════════════════════════════════════════════════ */
-const PLAN_EXAMPLE = () => ([
-  { date: addDaysISO(todayISO(), 4), term: '2', subject: '국어', title: '6단원 글쓴이의 주장과 근거', type: '단원', total: '100' },
-  { date: addDaysISO(todayISO(), 6), term: '2', subject: '수학', title: '6단원 분수의 곱셈', type: '단원', total: '100' },
-  { date: addDaysISO(todayISO(), 7), term: '2', subject: '과학', title: '온도와 열 · 실험 보고서', type: '수행', total: '30' },
-  { date: addDaysISO(todayISO(), 9), term: '2', subject: '사회', title: '2단원 인권 존중과 정의로운 사회', type: '단원', total: '100' },
-  { date: addDaysISO(todayISO(), 11), term: '2', subject: '영어', title: '11단원 말하기 · 내가 좋아하는 것', type: '수행', total: '20' },
-  { date: addDaysISO(todayISO(), 12), term: '2', subject: '체육', title: '줄넘기 30초 기록 측정', type: '수행', total: '20' },
-]);
+const HWP_OLD_MSG = '구버전 .hwp 파일은 앱에서 바로 읽지 못합니다. 한글에서 .hwpx 또는 .csv로 저장해 올려 주세요.';
+const XLS_OLD_MSG = '구버전 .xls 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 .xlsx 또는 .csv로 저장해 올려 주세요.';
+const NO_ITEMS_MSG = '인식한 평가 항목이 없습니다. 파일 형식을 확인해 주세요.';
+const UNSUPPORTED_MSG = '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx 파일을 올려 주세요.';
 
 function normImportDate(s) {
   const t = String(s || '').trim();
-  let m = t.match(/^(\d{4})[-./\s년]*(\d{1,2})[-./\s월]*(\d{1,2})/);
+  if (!t) return '';
+  let m = t.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
   if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
-  m = t.match(/^(\d{1,2})[-./월\s]*(\d{1,2})$/);
+  m = t.match(/(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
   if (m) return `${todayISO().slice(0, 4)}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
   return '';
 }
 function normTerm(s) {
-  const t = String(s || '');
-  if (/1\s*학기/.test(t)) return '1';
-  if (/2\s*학기/.test(t)) return '2';
+  const t = String(s || '').trim();
+  const m = t.match(/([12])\s*학기/);
+  if (m) return m[1];
+  if (/^[12]$/.test(t)) return t;
   return '';
 }
 
-/** 표 글 → { mode:'plan'|'score'|'none', rows } — 평가계획 표(평가일·과목·평가명)를 읽는다 */
-function parsePlanTable(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return { mode: 'none', rows: [] };
+/** 표 머리글 칸 → 역할 (과목 · 학기 · 평가일 · 종류 · 배점 · 단원/영역 · 평가명/요소/내용/성취기준) */
+function classifyPlanHeader(cell) {
+  const t = String(cell || '').replace(/\s+/g, '');
+  if (!t) return '';
+  if (/학기/.test(t)) return 'term';
+  if (/과목|교과/.test(t)) return 'subject';
+  if (/(평가일|평가시기|실시일|평가주간|일자|날짜|시기|일정)/.test(t)) return 'date';
+  if (/(종류|구분|유형|평가방법|방법)/.test(t)) return 'type';
+  if (/(배점|만점|반영비율|비율|점수)/.test(t)) return 'total';
+  if (/(단원|영역|범위)/.test(t)) return 'unit';
+  if (/(평가명|평가제목|제목|평가요소|평가내용|평가기준|성취기준|평가항목|평가도구|주제|과제)/.test(t)) return 'title';
+  return '';
+}
+
+function splitCsvLine(line, delim) {
+  if (delim === '\t') return line.split('\t').map(c => c.trim());
+  if (!delim) return [line.trim()];
+  const out = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === delim) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+function textToMatrix(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim() !== '');
+  if (!lines.length) return [];
   const tab = (lines[0].match(/\t/g) || []).length;
   const comma = (lines[0].match(/,/g) || []).length;
-  const delim = tab > comma ? '\t' : ',';
-  const cells = l => l.split(delim).map(x => x.trim().replace(/^"|"$/g, ''));
-  const head = cells(lines[0]);
-  const iName = head.findIndex(h => /이름|성명/.test(h));
-  const iScore = head.findIndex(h => /점수|성적|득점/.test(h));
-  const iDate = head.findIndex(h => /평가일|날짜|일자/.test(h));
-  const iTerm = head.findIndex(h => /학기/.test(h));
-  const iSubj = head.findIndex(h => /과목|교과/.test(h));
-  const iType = head.findIndex(h => /종류|구분/.test(h));
-  const iTotal = head.findIndex(h => /배점|만점/.test(h));
-  const iTitle = head.findIndex(h => /평가명|제목|내용|단원|주제|평가/.test(h) && !/과목|배점|평가일|날짜|일자|학기|종류|구분|점수|이름|성명/.test(h));
-  const hasHead = iDate >= 0 || iSubj >= 0 || iTitle >= 0 || iTerm >= 0 || iType >= 0 || iTotal >= 0;
-  if ((iName >= 0 && iScore >= 0) || (iScore >= 0 && !hasHead)) return { mode: 'score', rows: [] };
-  const body = hasHead ? lines.slice(1) : lines.slice();
-  const rows = [];
-  body.forEach(line => {
-    const c = cells(line);
-    if (!c.join('').trim()) return;
-    const at = i => (hasHead && i >= 0 ? String(c[i] || '') : '');
-    const row = {
-      date: normImportDate(at(iDate) || (hasHead ? '' : c[0])),
-      term: normTerm(at(iTerm)),
-      subject: (at(iSubj) || (hasHead ? '' : String(c[1] || ''))).trim(),
-      title: (at(iTitle) || (hasHead ? '' : String(c[2] || ''))).trim(),
-      type: (at(iType) || (hasHead ? '' : String(c[3] || ''))).trim(),
-      total: (at(iTotal) || (hasHead ? '' : String(c[4] || ''))).replace(/[^\d]/g, ''),
-    };
-    if (!row.title && !row.subject) return;
-    rows.push(row);
-  });
-  if (!rows.length) return { mode: 'none', rows: [] };
-  return { mode: 'plan', rows };
+  const delim = tab > 0 ? '\t' : (comma > 0 ? ',' : '');
+  return lines.map(l => splitCsvLine(l, delim));
+}
+
+/** 2차원 표(행·열) → 평가계획 줄. 엑셀·한글 표와 CSV 모두 이 함수로 들어온다 (fallbackTerm: 표에 학기 열이 없을 때 기본 학기) */
+function parsePlanMatrix(matrix, fallbackTerm = '') {
+  const rows = (matrix || []).map(r => (r || []).map(c => String(c == null ? '' : c).replace(/\s+/g, ' ').trim()));
+  const nonEmpty = rows.filter(r => r.some(c => c));
+  if (!nonEmpty.length) return { mode: 'none', rows: [] };
+
+  /* 1) 머리글 줄 찾기 — 앞 15줄 안에서 열 이름이 2개 이상 맞는 줄 */
+  let headIdx = -1; let headScore = 0; let headMap = null;
+  for (let i = 0; i < Math.min(nonEmpty.length, 15); i++) {
+    const r = nonEmpty[i];
+    if (r.filter(c => c).length < 2) continue;
+    const hasName = r.some(c => /^(이름|성명)$|성명|이름/.test(c));
+    const hasScore = r.some(c => /점수|성적|득점/.test(c));
+    if (hasName && hasScore) return { mode: 'score', rows: [] };
+    const map = {};
+    let hits = 0;
+    r.forEach((c, ci) => {
+      const key = classifyPlanHeader(c);
+      if (key && map[key] === undefined) { map[key] = ci; hits++; }
+    });
+    if (hits >= 2 && hits > headScore) { headScore = hits; headIdx = i; headMap = map; }
+  }
+
+  let dataStart; let map;
+  if (headIdx >= 0) {
+    dataStart = headIdx + 1; map = headMap;
+  } else {
+    /* 머리글이 없으면 옛 방식(위치 순서): 평가일 · 과목 · 평가명 · 종류 · 배점 */
+    dataStart = 0;
+    map = { date: 0, subject: 1, title: 2, type: 3, total: 4 };
+    const r0 = nonEmpty[0] || [];
+    if (r0.some(c => /점수|성적|득점/.test(c)) && r0.some(c => /이름|성명/.test(c))) return { mode: 'score', rows: [] };
+  }
+
+  /* 표 제목 줄(머리글 위)에 학기 힌트가 있으면 기본 학기로 */
+  let titleTerm = '';
+  for (let i = 0; i < Math.max(1, headIdx); i++) {
+    const m = nonEmpty[i].join(' ').match(/([12])\s*학기/);
+    if (m) titleTerm = m[1];
+  }
+  const baseTerm = titleTerm || fallbackTerm || '';
+
+  const out = [];
+  const last = { subject: '', term: '', unit: '' };
+  for (let i = dataStart; i < nonEmpty.length; i++) {
+    const r = nonEmpty[i];
+    const at = k => (map[k] !== undefined ? String(r[map[k]] || '').trim() : '');
+    const subjectCell = at('subject');
+    const termCell = normTerm(at('term'));
+    const rawUnit = at('unit');
+    if (subjectCell) last.subject = subjectCell;
+    if (termCell) last.term = termCell;
+    if (rawUnit) last.unit = rawUnit;
+    const unitVal = rawUnit || (headIdx >= 0 ? last.unit : '');   // 병합된 단원·영역 칸은 위 줄 값으로
+
+    let title = at('title');
+    let unit = unitVal;
+    if (!title && unitVal) { title = unitVal; unit = ''; }        // 평가명 없이 단원/영역만 있는 표
+    const subject = subjectCell || last.subject;
+    if (!title && !subject) continue;
+    if (!title) continue;
+    if (/^(합계|계|소계|총계|총점|평균)$/.test(title.replace(/\s+/g, ''))) continue;
+
+    const ty = at('type');
+    const perf = /수행/.test(ty) || /수행|과제|발표|프로젝트|포트폴리오|실기|실험|보고서|관찰|구술|토의|토론/.test(ty + ' ' + title);
+    const total = (at('total').match(/\d+(\.\d+)?/) || [''])[0].replace(/\.0+$/, '');
+    out.push({
+      date: normImportDate(at('date')),
+      term: termCell || last.term || baseTerm || '',
+      subject,
+      title,
+      type: perf ? '수행' : '단원',
+      total,
+      unit,
+    });
+  }
+  if (!out.length) return { mode: 'none', rows: [] };
+  return { mode: 'plan', rows: out };
+}
+
+/** 표 글(CSV·TXT) → 평가계획 줄 */
+function parsePlanTable(text, fallbackTerm = '') {
+  return parsePlanMatrix(textToMatrix(text), fallbackTerm);
+}
+
+/** CSV·TXT 바이트 → 글 (UTF-8 우선, 아니면 CP949/EUC-KR) */
+function decodeTextBuffer(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) {
+    return new TextDecoder('utf-8').decode(u8.subarray(3));
+  }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { /* UTF-8 아님 */ }
+  try { return new TextDecoder('euc-kr').decode(u8); } catch (e) { /* 아래 */ }
+  return new TextDecoder('utf-8').decode(u8);
 }
 
 function openEvalImport() {
-  const subs = subjects();
   const term0 = app.evalTerm || '2';
   let mode = 'none';
   let rows = [];
   let checked = [];
+  let errMsg = '';
 
   const isDup = r => evals().some(e => String(e.date).slice(0, 10) === r.date && e.subject === r.subject && e.title === r.title);
 
@@ -476,7 +630,7 @@ function openEvalImport() {
     sub: '평가일 · 학기 · 과목 · 평가명 · 종류 · 배점이 적힌 표를 올리면 평가 목록에 한꺼번에 세팅됩니다',
     key: 'evalImport', size: 'wide',
     body: `<div class="flowbox">
-        <div class="fb-step"><i>1</i><b>평가계획 파일</b><small>CSV · 엑셀 · 한글</small></div>
+        <div class="fb-step"><i>1</i><b>평가계획 파일</b><small>CSV · XLSX · HWPX</small></div>
         <div class="fb-arrow">→</div>
         <div class="fb-step"><i>2</i><b>평가 줄 확인</b><small>평가일 · 과목 · 평가명 · 종류 · 배점</small></div>
         <div class="fb-arrow">→</div>
@@ -484,30 +638,31 @@ function openEvalImport() {
       </div>
       <div class="updrop" id="imDrop">
         <div class="upic">📄</div>
-        <div><b>평가계획 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small">.csv · .xlsx · .hwpx · .hwp — 파일은 기기 안에서만 읽습니다</div>
-        <input type="file" id="imFile" accept=".csv,.txt,.xlsx,.xls,.hwpx,.hwp" hidden>
+        <div><b id="imDropTitle">평가계획 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
+        <div class="small">.csv · .txt · .xlsx · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (서버·AI 전송 0)</div>
+        <input type="file" id="imFile" accept=".csv,.txt,.xlsx,.hwpx,.hwp" hidden>
       </div>
 
       <div class="imp-prev" id="imPrev"></div>
       <div class="imphint">
         <b>표 머리글</b> · <code>평가일, 학기, 과목, 평가명, 종류, 배점</code>
-        <span class="small">— 머리글 이름이 같으면 열 순서는 달라도 됩니다. 학생 점수는 이 파일이 아니라 이 탭에서 평가를 골라 기록합니다.</span>
+        <span class="small">— 머리글이 있으면 열 순서가 달라도 되고, 단원 · 영역 · 평가요소 · 성취기준 열도 찾아 읽습니다. 과목명은 과목탭으로 자동 생성됩니다.</span>
       </div>`,
     footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push"><button class="btn primary" data-a="apply" disabled>평가 목록에 추가 (0건)</button></div>`,
     onMount: ({ el, close }) => {
       const prev = el.querySelector('#imPrev');
       const applyBtn = el.querySelector('[data-a=apply]');
+      const dropTitle = el.querySelector('#imDropTitle');
 
-      const tableHTML = (list, example) => `
+      const tableHTML = (list) => `
         <div class="imtable">
           <div class="imt-scroll">
             <div class="imt-hd"><span></span><span>평가일</span><span>학기</span><span>과목</span><span>평가명</span><span>종류</span><span>배점</span></div>
             ${list.map((r, i) => {
-        const isOn = example || checked[i];
-        const dup = !example && r._dup;
+        const isOn = checked[i];
+        const dup = r._dup;
         return `<label class="imt-row ${isOn ? '' : 'off'}">
-                ${example ? '<span></span>' : `<input class="ck" type="checkbox" data-i="${i}" ${isOn ? 'checked' : ''} ${dup ? 'title="이미 같은 평가가 목록에 있습니다"' : ''}>`}
+                <input class="ck" type="checkbox" data-i="${i}" ${isOn ? 'checked' : ''} ${dup ? 'title="이미 같은 평가가 목록에 있습니다"' : ''}>
                 <span class="d">${esc(r.date ? shortMD(r.date) : '날짜 없음')}</span>
                 <span class="tm">${esc(r.term ? r.term + '학기' : '')}</span>
                 <span class="sj">${esc(r.subject || '—')}</span>
@@ -518,8 +673,8 @@ function openEvalImport() {
       }).join('')}
           </div>
           <div class="imt-foot">
-            <span>${example ? '예시' : `${checked.filter(Boolean).length}건 등록`} · ${example ? '이런 표를 올리면 됩니다' : '체크를 풀면 그 줄은 빼고 등록합니다'}</span>
-            <span class="push">${example ? '파일을 올리면 이 자리에 읽은 줄이 그대로 나옵니다' : (list.some(r => r._dup) ? '이미 있는 평가는 체크를 풀어 두었습니다' : '')}</span>
+            <span>${checked.filter(Boolean).length}건 등록</span>
+            <span class="push">${list.some(r => r._dup) ? '이미 있는 평가는 체크를 풀어 두었습니다' : '체크를 풀면 그 줄은 빼고 등록합니다'}</span>
           </div>
         </div>`;
 
@@ -531,24 +686,33 @@ function openEvalImport() {
 
       const draw = () => {
         if (mode === 'none') {
-          prev.innerHTML = `<div class="imt-top"><span class="imtag plan">예시</span><b>이런 표를 올리면 됩니다</b>
-              <span class="small">평가일 · 학기 · 과목 · 평가명 · 종류 · 배점 — 점수는 없는 표</span></div>
-            ${tableHTML(PLAN_EXAMPLE(), true)}
-            <div class="imnote">파일을 고르면 위 예시 대신 <b>읽은 평가 줄</b>이 나오고, [평가 목록에 추가]로 그대로 등록됩니다.</div>`;
+          /* v1.7.8 — 가짜 예시 표 완전 삭제: 글 안내만 */
+          prev.innerHTML = `<div class="imguide">
+              <div class="img-ic">📄</div>
+              <b>평가계획 파일을 올려 주세요</b>
+              <div class="small">CSV · TXT · XLSX · HWPX 표를 <b>기기 안에서만</b> 읽어 평가 목록으로 바꿉니다(서버 전송 없음).<br>
+              표 머리글 예: <code>평가일 · 학기 · 과목 · 평가명 · 종류 · 배점</code> — 머리글 이름이 같으면 열 순서는 달라도 되고, 과목 · 단원 · 영역 · 평가요소 · 성취기준 열도 알아서 찾습니다.<br>
+              예시 줄은 넣지 않습니다 — 실제로 올린 파일의 내용만 보여 줍니다.</div>
+            </div>`;
+          syncApply();
+          return;
+        }
+        if (mode === 'error') {
+          prev.innerHTML = `<div class="imwarn"><span class="imwarn-ic">⚠</span><div>${esc(errMsg)}</div></div>`;
           syncApply();
           return;
         }
         if (mode === 'score') {
-          prev.innerHTML = `<div class="imwarn">⚠ 이 파일은 <b>학생 점수 파일</b>로 보입니다. 점수는 평가 목록에서 평가를 고른 뒤 적고,
-              여기에는 <b>평가계획 파일</b>(평가일 · 학기 · 과목 · 평가명 · 종류 · 배점)을 올려 주세요.</div>`;
+          prev.innerHTML = `<div class="imwarn"><span class="imwarn-ic">⚠</span><div>이 파일은 <b>학생 점수 파일</b>로 보입니다. 점수는 평가 목록에서 평가를 고른 뒤 적고,
+              여기에는 <b>평가계획 파일</b>(평가일 · 학기 · 과목 · 평가명 · 종류 · 배점)을 올려 주세요.</div></div>`;
           syncApply();
           return;
         }
         const on = checked.filter(Boolean).length;
         prev.innerHTML = `<div class="imt-top"><span class="imtag plan">읽은 평가계획</span><b>${rows.length}건</b>
             <span class="small">${rows.some(r => r._dup) ? '이미 있는 평가는 체크를 풀었습니다' : '평가 목록에 그대로 등록됩니다'}</span></div>
-          ${tableHTML(rows, false)}
-          <div class="imnote">${on}건을 넣으면 이 탭의 평가 목록에 빈 점수칸으로 생깁니다 · 점수·◎○△×는 평가를 골라 기록하세요.</div>`;
+          ${tableHTML(rows)}
+          <div class="imnote">${on}건을 넣으면 이 탭의 평가 목록에 빈 점수칸으로 생기고, 파일에 있는 과목명은 과목탭으로 자동 생성됩니다 · 점수·◎○△×는 평가를 골라 기록하세요.</div>`;
         syncApply();
       };
 
@@ -559,29 +723,76 @@ function openEvalImport() {
         draw();
       });
 
-      const read = f => {
+      const fail = msg => {
+        mode = 'error'; errMsg = msg; rows = []; checked = [];
+        dropTitle.textContent = '파일을 읽지 못했습니다 — 안내를 확인해 주세요';
+        draw();
+      };
+
+      const done = (m, list, note) => {
+        mode = m;
+        rows = list.map(r => ({ ...r, _dup: isDup(r) }));
+        checked = rows.map(r => !r._dup);
+        errMsg = '';
+        el.querySelector('#imDrop .upic').textContent = '✅';
+        dropTitle.textContent = m === 'score'
+          ? `${lastName} — 학생 점수 파일로 보입니다`
+          : `${lastName} — 평가계획 ${list.length}건을 읽었습니다${note ? ' · ' + note : ''}`;
+        draw();
+      };
+      let lastName = '';
+
+      const read = async f => {
         const name = String(f.name || '');
-        const done = (m, list, note) => {
-          mode = m;
-          rows = list.map(r => ({ ...r, _dup: isDup(r) }));
-          checked = rows.map(r => !r._dup);
-          el.querySelector('#imDrop .upic').textContent = '✅';
-          el.querySelector('#imDrop b').textContent = m === 'score'
-            ? `${name} — 학생 점수 파일로 보입니다`
-            : `${name} — 평가계획 ${list.length}건을 읽었습니다${note ? ' · ' + note : ''}`;
-          draw();
-        };
-        if (/\.(csv|txt)$/i.test(name)) {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const r = parsePlanTable(reader.result);
-            if (!r.rows.length && r.mode !== 'score') { toast('읽을 평가 줄이 없습니다 — 머리글과 줄을 확인해 주세요', 'err'); return; }
-            done(r.mode, r.rows);
-          };
-          reader.readAsText(f, 'utf-8');
-        } else {
-          // xlsx·hwpx·hwp — 지금은 파일을 고르는 자리까지 (줄은 평가계획 예시)
-          setTimeout(() => done('plan', PLAN_EXAMPLE(), '엑셀·한글은 예시 줄'), 250);
+        lastName = name;
+        const ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+        try {
+          if (ext === 'hwp') { fail(HWP_OLD_MSG); return; }
+          if (ext === 'xls') { fail(XLS_OLD_MSG); return; }
+          if (ext === 'csv' || ext === 'txt') {
+            const buf = await f.arrayBuffer();
+            const r = parsePlanTable(decodeTextBuffer(buf), term0);
+            if (r.mode === 'score') { done('score', r.rows, ''); return; }
+            if (!r.rows.length) { fail(NO_ITEMS_MSG); return; }
+            done('plan', r.rows, '');
+            return;
+          }
+          if (ext === 'xlsx') {
+            const buf = await f.arrayBuffer();
+            const res = await readXlsx(buf);
+            let best = null; let sheetName = '';
+            for (const sh of (res.sheets || [])) {
+              const r = parsePlanMatrix(sh.rows, term0);
+              if (r.mode === 'score') { best = r; sheetName = sh.name; break; }
+              if (r.rows.length > ((best && best.rows.length) || 0)) { best = r; sheetName = sh.name; }
+            }
+            if (!best || best.mode === 'none' || !best.rows.length) { fail(NO_ITEMS_MSG); return; }
+            done(best.mode, best.rows, sheetName ? `${sheetName} 시트` : '');
+            return;
+          }
+          if (ext === 'hwpx') {
+            const buf = await f.arrayBuffer();
+            const res = await readHwpx(buf);
+            const paraTerm = ((res.paragraphs || []).join(' ').match(/([12])\s*학기/) || [])[1] || term0;
+            let best = null; let where = '';
+            for (const tbl of (res.tables || [])) {
+              const r = parsePlanMatrix(tbl, paraTerm);
+              if (r.rows.length > ((best && best.rows.length) || 0)) { best = r; where = '한글 표에서 읽음'; }
+            }
+            if (!best || !best.rows.length) {
+              /* 표가 없으면 문단 줄을 탭/두 칸 이상 공백으로 나눠 표처럼 */
+              const paraRows = (res.paragraphs || []).map(l => l.split(/\t|\s{2,}/).map(c => c.trim())).filter(r => r.some(Boolean));
+              const r = parsePlanMatrix(paraRows, paraTerm);
+              if (r.rows.length) { best = r; where = '한글 문단에서 읽음'; }
+            }
+            if (!best || !best.rows.length) { fail(NO_ITEMS_MSG); return; }
+            done('plan', best.rows, where);
+            return;
+          }
+          fail(UNSUPPORTED_MSG);
+        } catch (err) {
+          console.warn('평가계획 파일 읽기 실패', err);
+          fail('파일을 읽지 못했습니다. 파일이 손상되었거나 열 수 없는 형식인지 확인해 주세요.');
         }
       };
 
@@ -602,19 +813,23 @@ function openEvalImport() {
         if (mode !== 'plan' || !rows.length) { toast('먼저 평가계획 파일을 올려 주세요', 'err'); return; }
         const picked = rows.filter((r, i) => checked[i] && r.title);
         if (!picked.length) { toast('등록할 평가를 하나 이상 체크해 주세요', 'err'); return; }
+        const subjList = subjects();
+        let madeSubj = 0;
         Y().evals = Y().evals || [];
         picked.forEach(r => {
+          const subject = String(r.subject || '').trim() || '기타';
+          if (!subjList.includes(subject)) { subjList.push(subject); madeSubj++; }   // v1.7.8 — 파일의 과목명으로 과목탭 자동 생성 (중복 없이)
           Y().evals.push({
             id: uid('ev'), term: r.term || term0, type: /수행/.test(r.type) ? '수행' : '단원',
-            subject: r.subject || subs[0] || '국어', date: r.date || todayISO(),
-            title: r.title, unit: '', total: Number(r.total) || 100, students: {},
+            subject, date: r.date || todayISO(),
+            title: r.title, unit: r.unit || '', total: Number(r.total) || 100, students: {},
             createdAt: new Date().toISOString(),
           });
         });
         app.evalTerm = picked[0].term || term0;
         app.evalFilter = 'all'; app.evalSubject = 'all'; app.evalId = null;
         touch(); close(); app.render();
-        toast(`평가계획 ${picked.length}건을 평가 목록에 넣었습니다 — 점수는 평가를 골라 기록하세요`, 'ok');
+        toast(`평가계획 ${picked.length}건을 평가 목록에 넣었습니다${madeSubj ? ` · 과목 ${madeSubj}개 자동 생성` : ''}`, 'ok');
       };
       draw();
     }

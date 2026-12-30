@@ -53,7 +53,13 @@ function counts(c) {
 export function renderChecklist(root) {
   const tabId = activeTabId();
   const list = items();
-  const listStudents = app.checkMissingOnly ? students().filter(s => list.some(c => cellOf(c, s.id) === '' || cellOf(c, s.id) === undefined)) : students();
+  /* v1.7.8 — 미제출자만 보기 옆 항목 드롭다운: 지금 탭에 없는 항목이면 전체 항목으로 초기화 */
+  if (app.checkMissingItem && !list.some(c => c.id === app.checkMissingItem)) app.checkMissingItem = null;
+  const filterItem = app.checkMissingItem ? list.find(c => c.id === app.checkMissingItem) : null;
+  const isMiss = (c, s) => { const v = cellOf(c, s.id); return v === '' || v === undefined; };
+  const listStudents = app.checkMissingOnly
+    ? students().filter(s => filterItem ? isMiss(filterItem, s) : list.some(c => isMiss(c, s)))
+    : students();
   const tab = tabs().find(t => t.id === tabId) || { name: '체크' };
   root.innerHTML = `
     <div class="view">
@@ -61,9 +67,13 @@ export function renderChecklist(root) {
         <div class="datetitle">📋 체크리스트</div>
         <span class="wd">${esc((Y().students || []).length)}명 · ${esc(korDate(todayISO(), false))} 기준</span>
         <div class="push"></div>
-        <label class="checkline" style="margin:0;font-size:12px">
+        <label class="checkline missline" style="margin:0;font-size:12px">
           <input type="checkbox" id="missOnly" ${app.checkMissingOnly ? 'checked' : ''}> 미제출자만 보기
         </label>
+        ${app.checkMissingOnly ? `<select id="missItemSel" class="miss-itemsel" aria-label="미제출자만 보기 — 항목 고르기">
+          <option value="" ${app.checkMissingItem ? '' : 'selected'}>전체 항목</option>
+          ${list.map(c => `<option value="${esc(c.id)}" ${app.checkMissingItem === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}
+        </select>` : ''}
         <!-- v1.7.7 — 건마다 버튼 대신 화면 상단에 안내 문구 복사 버튼 1개 -->
         <button class="btn soft sendbtn" data-copynote="1">📋 안내 문구 복사</button>
         <button class="btn primary" data-newitem="1">+ 새 항목 추가</button>
@@ -241,12 +251,20 @@ function moveItem(itemId, dir) {
 
 function wire(root) {
   const miss = root.querySelector('#missOnly');
-  if (miss) miss.onchange = () => { app.checkMissingOnly = miss.checked; app.render(); };
+  if (miss) miss.onchange = () => {
+    app.checkMissingOnly = miss.checked;
+    if (!miss.checked) app.checkMissingItem = null;
+    app.render();
+  };
+  /* v1.7.8 — 미제출자만 보기 옆 항목 드롭다운: 특정 항목의 미제출·미완료 학생만 왼쪽 표에 */
+  const missSel = root.querySelector('#missItemSel');
+  if (missSel) missSel.onchange = () => { app.checkMissingItem = missSel.value || null; app.render(); };
 
   // 안쪽 탭
   onClick(root, '[data-ctab]', (e, b) => {
     if (b.dataset.ctab === activeTabId()) return;
     app.checkTabId = b.dataset.ctab;
+    app.checkMissingItem = null;              // v1.7.8 — 다른 세부 탭으로 바꾸면 전체 항목으로 초기화
     app.render();
   });
   onClick(root, '[data-addtab]', async () => {

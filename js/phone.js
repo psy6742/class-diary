@@ -16,7 +16,7 @@ import {
 } from './util.js';
 import {
   NOTICE_META, NOTICE_SUB, keyOfKind, withName, fieldNotice, weddingNotice, funeralNotice, legalNotice,
-  fieldTotalDays, templateBody, allNoticeTemplates, stripSurname, fieldDetailText,
+  fieldTotalDays, templateBody, allNoticeTemplates, stripSurname, fieldDetailLine,
 } from './notice.js';
 import { loadMonth, allergyHits, dishHits } from './meal.js';
 import { copyText } from './ui.js';
@@ -331,8 +331,8 @@ function screenAtt() {
     let extra = '';
     if (st === 'field') {
       const kind = a.kind || '';
-      /* v1.7.7 — 팝업에서 입력한 목적지·사유·병명을 사유 칸 알약 바로 뒤에 [체험학습] 제주도 처럼 자동 표시 */
-      const det = fieldDetailText(kind, a.detail || '');
+      /* v1.7.8 — 종류 알약 옆에는 세부 내용만 (목적지·사유·병명) — 중복 대괄호 접두사 없음 */
+      const det = fieldDetailLine(kind, a);
       extra = `<span class="tagchip blue noticechip" data-act="notice" data-sid="${esc(s.id)}" role="button" title="눌러서 안내 문구 다시 보기" aria-label="${esc(s.name)} ${fieldKindLabel(kind)} — 안내 문구 보기">${fieldKindLabel(kind)}</span><span class="reason ${det ? 'fdetail' : ''}" data-act="reason" data-sid="${esc(s.id)}" title="눌러서 사유 고치기">${esc(det || a.reason || '사유 없음')}</span>`;
     } else if (st === 'absent') {
       const submitted = docSubmitted(date, s.id);

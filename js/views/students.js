@@ -1,16 +1,46 @@
 /* ══════════════════════════════════════════════════════════════
    views/students.js — ⑥ 학생정보 (v1.4 · 옛 명렬표)
    · 방과후·돌봄 기입은 빼고, 하교 배정은 '하교' 페이지에서
+   v1.7.8 — 연락처 확장: 보호자1 · 보호자2(★ 주 연락처) · 학생 연락처 · 본교 형제
+     · 엑셀 붙여넣기: 표 한 번에 붙여넣고 → 미리보기 각 열의 역할을 드롭다운으로 지정
+       (머리글 줄 자동 매핑 · 빈 성별 칸은 윗줄 값으로 자동 채움)
    ══════════════════════════════════════════════════════════════ */
 import {
   S, Y, students, studentById, addStudent, nextStudentNum, touch, flushNow, ALLERGENS,
-  leaveOf, quarterOf, LEAVE_DESTS
+  leaveOf, quarterOf, LEAVE_DESTS, normalizeStudent
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
-import { openModal, toast, onClick, confirmDlg } from '../ui.js';
+import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 import { openBundlePicker } from './bundle.js';
+
+/* ───────── v1.7.8 — 보호자 · 연락처 도우미 ───────── */
+function phoneOf(s) {
+  return {
+    p1: String(s.guardian1Phone || s.guardianPhone || '').trim(),
+    p2: String(s.guardian2Phone || '').trim(),
+    st: String(s.studentPhone || '').trim(),
+  };
+}
+function priGuardian(s) {
+  return (s.primaryGuardian === '2' && String(s.guardian2Phone || '').trim()) ? '2' : '1';
+}
+function relOf(s, n) {
+  if (n === 1) return String(s.guardian1Relation || s.guardianRelation || '모').trim() || '모';
+  return String(s.guardian2Relation || '').trim() || '보호자2';
+}
+function contactCellHTML(s) {
+  const { p1, p2, st } = phoneOf(s);
+  const pri = priGuardian(s);
+  const lines = [];
+  lines.push(`<div class="phline ${pri === '1' && p1 ? 'pri' : ''}"><span class="phwho">${esc(relOf(s, 1))}</span><span class="phno ${p1 ? '' : 'mut'}">${esc(p1 || '—')}</span>${pri === '1' && p1 ? '<span class="star" title="주 연락처">★</span>' : ''}</div>`);
+  if (p2 || s.guardian2Relation) {
+    lines.push(`<div class="phline ${pri === '2' && p2 ? 'pri' : ''}"><span class="phwho">${esc(relOf(s, 2))}</span><span class="phno ${p2 ? '' : 'mut'}">${esc(p2 || '—')}</span>${pri === '2' && p2 ? '<span class="star" title="주 연락처">★</span>' : ''}</div>`);
+  }
+  if (st) lines.push(`<div class="phline stu"><span class="phwho">학생</span><span class="phno">${esc(st)}</span></div>`);
+  return lines.join('');
+}
 
 export function renderStudents(root) {
   const list = students();
@@ -57,7 +87,7 @@ function tableHTML(list) {
     return `<div style="padding:30px 16px;text-align:center">
       <div style="font-size:30px">📋</div>
       <div style="font-weight:700;margin-top:8px;font-size:14px">아직 학생이 없습니다</div>
-      <div class="small" style="margin-top:6px;line-height:1.6">엑셀에서 명단을 복사해 붙여넣으면 번호·성별·이름·생일·연락처가 한 번에 들어갑니다.</div>
+      <div class="small" style="margin-top:6px;line-height:1.6">엑셀에서 명단을 복사해 붙여넣으면 번호·성별·이름·생일·연락처·본교 형제가 한 번에 들어갑니다.</div>
       <div class="row" style="justify-content:center;margin-top:14px">
         <button class="btn primary" data-paste="1">📋 엑셀 붙여넣기</button>
         <button class="btn soft" data-add="1">＋ 학생 추가</button>
@@ -67,22 +97,53 @@ function tableHTML(list) {
   return `<div class="tablewrap">
     <table class="t roster-table">
       <thead><tr>
-        <th class="num">번호</th><th style="width:30px"></th><th>이름</th><th>생일</th>
-        <th>알레르기 · 특이사항</th><th>보호자 연락</th><th style="width:36px">우유</th>
+        <th class="num">번호</th><th>이름</th><th>생일</th>
+        <th>알레르기 · 특이사항</th><th>연락처</th><th>본교 형제</th><th style="width:36px">우유</th>
       </tr></thead>
       <tbody>
         ${list.map(s => `<tr class="${s.id === app.rosterId ? 'sel' : ''}" data-stu="${s.id}">
           <td class="num">${s.num}</td>
-          <td><span class="g ${s.gender === '여' ? 'f' : 'm'}">${esc(s.gender || '')}</span></td>
-          <td class="nm">${esc(s.name)}</td>
+          <td class="nm"><span class="g ${s.gender === '여' ? 'f' : 'm'}">${esc(s.gender || '')}</span><b>${esc(s.name)}</b></td>
           <td class="mut">${esc(s.birth || '—')}</td>
           <td class="note">${allergyTags(s)} ${s.note ? noteTags(s.note) : (s.allergies || []).length ? '' : '<span class="mut">—</span>'}</td>
-          <td>${esc(s.guardianPhone || '—')}</td>
+          <td class="phones">${contactCellHTML(s)}</td>
+          <td class="sib ${s.siblings ? '' : 'mut'}">${esc(s.siblings || '—')}</td>
           <td style="text-align:center">${s.milk ? '✓' : '<span class="mut">×</span>'}</td>
         </tr>`).join('')}
       </tbody>
     </table>
   </div>`;
+}
+
+function contactSectionHTML(s) {
+  const { p1, p2, st } = phoneOf(s);
+  const pri = priGuardian(s);
+  const row = (n) => {
+    const rel = relOf(s, n);
+    const phone = n === 1 ? p1 : p2;
+    if (n === 2 && !phone && !s.guardian2Relation) return '';
+    const prime = pri === String(n) && !!phone;
+    return `<div class="gcitem gcrow ${prime ? 'prime' : ''}" data-grow="${n}">
+      <span class="tm">${esc(rel)}</span>
+      <div class="gcmain">
+        <div class="ti">${phone ? esc(phone) : '<span class="mut">연락처 없음</span>'}${prime ? ' <span class="pri-badge">★ 주 연락처</span>' : ''}</div>
+        <div class="ds">
+          ${phone ? `<a href="tel:${esc(phone)}">전화 걸기</a>` : ''}
+          ${phone && !prime ? `${phone ? ' · ' : ''}<button type="button" class="linkbtn" data-setprimary="${n}">★ 주 연락처로</button>` : ''}
+        </div>
+      </div>
+      ${phone ? `<button type="button" class="gccopy" data-copyphone="${n}" title="번호 복사" aria-label="${esc(rel)} 연락처 복사">📋</button>` : ''}
+    </div>`;
+  };
+  const hasAny = p1 || p2 || st || s.siblings || s.guardian2Relation;
+  return `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">보호자 · 연락처</div>
+    <div class="stucont" id="stuContacts">
+      ${row(1)}
+      ${row(2)}
+      ${st ? `<div class="gcitem gcrow stuline"><span class="tm">학생</span><div class="gcmain"><div class="ti">${esc(st)}</div><div class="ds"><a href="tel:${esc(st)}">전화 걸기</a></div></div><button type="button" class="gccopy" data-copyphone="student" title="번호 복사" aria-label="학생 연락처 복사">📋</button></div>` : ''}
+      ${s.siblings ? `<div class="gcitem gcrow sibline"><span class="tm">형제</span><div class="gcmain"><div class="ti">${esc(s.siblings)}</div><div class="ds">본교 형제·자매</div></div></div>` : ''}
+      ${!hasAny ? '<div class="small" style="padding:4px 0">등록된 연락처가 없습니다 · [✏️ 수정]에서 넣을 수 있어요</div>' : ''}
+    </div>`;
 }
 
 function profileCard(id) {
@@ -111,15 +172,10 @@ function profileCard(id) {
       <div class="k" style="font-size:10px;font-weight:700;color:var(--t-tx4);margin-top:10px">알레르기 · 건강</div>
       <div class="chips" style="margin-top:5px">${(s.allergies || []).length ? allergyTags(s) : ''} ${s.note ? noteTags(s.note) : ((s.allergies || []).length ? '' : '<span class="small">적어 둔 특이사항이 없습니다</span>')}</div>
 
+      ${contactSectionHTML(s)}
+
       ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 분기별로</span></div>
       <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 · ${esc(dest.icon)} ${esc(dest.ko)} — 하교 페이지에서 바꾸기 →</button>`}
-
-      <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">보호자</div>
-      <div class="gcitem" style="margin-top:5px">
-        <span class="tm">${esc(s.guardianRelation || '모')}</span>
-        <div><div class="ti">${esc(s.guardianPhone || '연락처 없음')}</div>
-          ${s.guardianPhone ? `<div class="ds"><a href="tel:${esc(s.guardianPhone)}">전화 걸기</a></div>` : ''}</div>
-      </div>
 
       <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
         <span style="margin-left:auto;font-weight:600" id="stuPadSaved"></span>
@@ -182,6 +238,26 @@ function wire(root) {
   });
   onClick(root, '[data-add]', () => openStudentForm(null));
   onClick(root, '[data-edit]', (e, b) => openStudentForm(studentById(b.dataset.edit)));
+  onClick(root, '[data-copyphone]', async (e, b) => {
+    e.stopPropagation();
+    const s = studentById(app.rosterId);
+    if (!s) return;
+    const { p1, p2, st } = phoneOf(s);
+    const k = b.dataset.copyphone;
+    const val = k === 'student' ? st : k === '2' ? p2 : p1;
+    if (!val) { toast('복사할 연락처가 없습니다', 'err'); return; }
+    const ok = await copyText(val);
+    toast(ok ? `연락처를 복사했습니다 · ${val}` : '복사하지 못했습니다', ok ? 'ok' : 'err');
+  });
+  onClick(root, '[data-setprimary]', (e, b) => {
+    e.stopPropagation();
+    const s = studentById(app.rosterId);
+    if (!s) return;
+    s.primaryGuardian = b.dataset.setprimary === '2' ? '2' : '1';
+    normalizeStudent(s);
+    touch();
+    toast('★ 주 연락처를 바꿨어요');
+  });
   onClick(root, '[data-delmemom]', (e, b) => {
     e.stopPropagation();
     const s = studentById(app.rosterId);
@@ -218,10 +294,22 @@ function wire(root) {
   });
 }
 
-/* ───────── 학생 추가·수정 ───────── */
+/* ───────── 학생 추가·수정 (v1.7.8 — 보호자1·2 · ★ 주 연락처 · 학생 연락처 · 본교 형제) ───────── */
 export function openStudentForm(stu) {
   const isNew = !stu;
-  const s = stu || { num: nextStudentNum(), gender: '남', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', milk: true };
+  if (stu) normalizeStudent(stu);
+  const s = stu || {
+    num: nextStudentNum(), gender: '남', name: '', birth: '', note: '',
+    guardian1Relation: '모', guardian1Phone: '', guardian2Relation: '', guardian2Phone: '',
+    primaryGuardian: '1', studentPhone: '', siblings: '', milk: true, allergies: [],
+  };
+  const rels = ['모', '부', '조모', '조부', '기타'];
+  const relSelect = (id, cur, allowEmpty) => {
+    const list = allowEmpty ? ['', ...rels] : rels.slice();
+    if (cur && !list.includes(cur)) list.push(cur);
+    return `<select id="${id}">${list.map(v => `<option value="${esc(v)}" ${String(cur || '') === v ? 'selected' : ''}>${v ? esc(v) : '관계 (선택)'}</option>`).join('')}</select>`;
+  };
+  const pri = (s.primaryGuardian === '2' && String(s.guardian2Phone || '').trim()) ? '2' : '1';
   const body = `
     <div class="frow three">
       <div class="field"><label>번호</label><input type="number" id="f-num" value="${s.num}" min="1"></div>
@@ -231,16 +319,31 @@ export function openStudentForm(stu) {
         <option value="여" ${s.gender === '여' ? 'selected' : ''}>여</option>
       </select></div>
     </div>
-    <div class="frow">
+    <div class="frow three">
       <div class="field"><label>생일</label><input type="text" id="f-birth" value="${esc(s.birth || '')}" placeholder="03.14"></div>
-      <div class="field"><label>보호자 관계</label><select id="f-rel">
-        <option value="모" ${s.guardianRelation === '모' ? 'selected' : ''}>모</option>
-        <option value="부" ${s.guardianRelation === '부' ? 'selected' : ''}>부</option>
-        <option value="조모" ${s.guardianRelation === '조모' ? 'selected' : ''}>조모</option>
-        <option value="기타" ${s.guardianRelation === '기타' ? 'selected' : ''}>기타</option>
-      </select></div>
+      <div class="field"><label>학생 연락처</label><input type="text" id="f-sphone" value="${esc(s.studentPhone || '')}" placeholder="010-0000-0000" autocomplete="off"></div>
+      <div class="field"><label>본교 형제·자매</label><input type="text" id="f-sib" value="${esc(s.siblings || '')}" placeholder="예: 1-3 강하린(여동생)"></div>
     </div>
-    <div class="field"><label>보호자 연락처</label><input type="text" id="f-phone" value="${esc(s.guardianPhone || '')}" placeholder="010-0000-0000"></div>
+    <div class="gpair">
+      <div class="gbox">
+        <div class="gbox-hd"><b>보호자 1</b>
+          <label class="pripick"><input type="radio" name="f-primary" value="1" ${pri === '1' ? 'checked' : ''}> ★ 주 연락처</label>
+        </div>
+        <div class="frow">
+          <div class="field"><label>관계</label>${relSelect('f-rel1', s.guardian1Relation || '모', false)}</div>
+          <div class="field"><label>연락처</label><input type="text" id="f-phone1" value="${esc(s.guardian1Phone || '')}" placeholder="010-0000-0000" autocomplete="off"></div>
+        </div>
+      </div>
+      <div class="gbox">
+        <div class="gbox-hd"><b>보호자 2</b>
+          <label class="pripick"><input type="radio" name="f-primary" value="2" ${pri === '2' ? 'checked' : ''}> ★ 주 연락처</label>
+        </div>
+        <div class="frow">
+          <div class="field"><label>관계</label>${relSelect('f-rel2', s.guardian2Relation || '', true)}</div>
+          <div class="field"><label>연락처</label><input type="text" id="f-phone2" value="${esc(s.guardian2Phone || '')}" placeholder="010-0000-0000 (선택)" autocomplete="off"></div>
+        </div>
+      </div>
+    </div>
     <div class="field"><label>알레르기 · 특이사항</label><input type="text" id="f-note" value="${esc(s.note || '')}" placeholder="예: 천식, 아토피"></div>
     <div class="field"><label>급식 알레르기 항목 <span class="tag" style="margin-left:4px">급식 탭·점심 줄에 표시</span></label>
       <div class="alpick">
@@ -258,13 +361,23 @@ export function openStudentForm(stu) {
       el.querySelector('[data-a=save]').onclick = () => {
         const name = el.querySelector('#f-name').value.trim();
         if (!name) { toast('이름을 적어 주세요', 'err'); return; }
+        const g1Rel = el.querySelector('#f-rel1').value || '모';
+        const g1Phone = el.querySelector('#f-phone1').value.trim();
+        const g2Rel = el.querySelector('#f-rel2').value;
+        const g2Phone = el.querySelector('#f-phone2').value.trim();
+        let primary = (el.querySelector('input[name=f-primary]:checked') || {}).value === '2' ? '2' : '1';
+        if (primary === '2' && !g2Phone) primary = '1';          // 보호자2 연락처가 없으면 보호자1이 주 연락처
         const data = {
           num: Number(el.querySelector('#f-num').value) || nextStudentNum(),
           name,
           gender: el.querySelector('#f-gender').value,
           birth: el.querySelector('#f-birth').value.trim(),
-          guardianRelation: el.querySelector('#f-rel').value,
-          guardianPhone: el.querySelector('#f-phone').value.trim(),
+          studentPhone: el.querySelector('#f-sphone').value.trim(),
+          siblings: el.querySelector('#f-sib').value.trim(),
+          guardian1Relation: g1Rel, guardian1Phone: g1Phone,
+          guardian2Relation: g2Rel, guardian2Phone: g2Phone,
+          primaryGuardian: primary,
+          guardianRelation: g1Rel, guardianPhone: g1Phone,      // 하위 호환 — 옛 필드와 동기
           note: el.querySelector('#f-note').value.trim(),
           allergies: [...el.querySelectorAll('input[name=f-al]:checked')].map(x => x.value),
           milk: el.querySelector('#f-milk').checked,
@@ -272,9 +385,9 @@ export function openStudentForm(stu) {
         if (isNew) {
           const created = addStudent(data);
           app.rosterId = created.id;
-          // 번호 중복 정리
         } else {
           Object.assign(s, data);
+          normalizeStudent(s);
         }
         touch(); close();
         toast(isNew ? '학생을 추가했습니다' : '저장했습니다', 'ok');
@@ -283,18 +396,192 @@ export function openStudentForm(stu) {
   });
 }
 
-/* ───────── 엑셀 붙여넣기 ───────── */
+/* ══════════════════════════════════════════════════════════════
+   엑셀 붙여넣기 (v1.7.8)
+   · 표 전체를 한 번에 붙여넣고 → 실제 표 미리보기의 각 열 머리 위 <select>로 역할 지정
+   · 머리글 줄이 있으면 자동 추천 매핑 · 없어도 값으로 추정
+   · 성별 칸이 비어 있으면(병합 셀) 윗줄 값으로 자동 채움 (기본 ON)
+   ══════════════════════════════════════════════════════════════ */
+const PASTE_ROLE_DEFS = [
+  ['skip', '건너뛰기'], ['num', '번호'], ['name', '이름'], ['gender', '성별'], ['birth', '생일'],
+  ['note', '알레르기/특이사항'], ['studentPhone', '학생 연락처'],
+  ['g1Rel', '보호자1 관계'], ['g1Phone', '보호자1 연락처'],
+  ['g2Rel', '보호자2 관계'], ['g2Phone', '보호자2 연락처'],
+  ['siblings', '본교 형제'], ['milk', '우유'],
+];
+
+function roleFromHeader(h) {
+  const t = String(h || '').replace(/\s+/g, '');
+  if (!t) return '';
+  const isPhone = /(연락|전화|휴대|폰|tel|phone)/i.test(t) || (/(학생|본인|보호자|학부모|부모|어머니|아버지)/.test(t) && /번호/.test(t));
+  const isRel = /관계|호칭/.test(t);
+  if (/학생|본인/.test(t) && isPhone) return 'studentPhone';
+  if (/(보호자|학부모|부모|가족|어머니|아버지|엄마|아빠)/.test(t)) {
+    const n2 = /2|둘|두번|두번째/.test(t);
+    if (isPhone) return n2 ? 'g2Phone' : 'g1Phone';
+    if (isRel) return n2 ? 'g2Rel' : 'g1Rel';
+  }
+  if (isPhone) {
+    if (/2/.test(t)) return 'g2Phone';
+    return 'g1Phone';
+  }
+  if (isRel) return /2/.test(t) ? 'g2Rel' : 'g1Rel';
+  if (/형제|자매|동생|언니|오빠|누나/.test(t)) return 'siblings';
+  if (/우유/.test(t)) return 'milk';
+  if (/생일|생년|출생/.test(t)) return 'birth';
+  if (/성별|남녀/.test(t)) return 'gender';
+  if (/알레르기|특이|비고|주의|건강|기타/.test(t)) return 'note';
+  if (/번호|연번/.test(t)) return 'num';
+  if (/이름|성명/.test(t)) return 'name';
+  return '';
+}
+
+function detectHeaderRow(rows) {
+  for (let i = 0; i < Math.min(rows.length, 12); i++) {
+    const r = rows[i] || [];
+    const nonEmpty = r.filter(c => String(c || '').trim() !== '').length;
+    if (nonEmpty < 2) continue;
+    const roles = new Set();
+    let matched = 0;
+    r.forEach(c => { const role = roleFromHeader(c); if (role) { matched++; roles.add(role); } });
+    if (matched >= 2 && roles.size >= 2) return i;
+  }
+  return -1;
+}
+
+function autoMapHeader(headerRow, cols) {
+  const map = new Array(cols).fill('skip');
+  const used = new Set();
+  for (let i = 0; i < cols; i++) {
+    let role = roleFromHeader(headerRow[i]);
+    if (!role || role === 'skip') continue;
+    if (used.has(role)) {
+      if (role === 'g1Phone' && !used.has('g2Phone')) role = 'g2Phone';
+      else if (role === 'g1Rel' && !used.has('g2Rel')) role = 'g2Rel';
+      else continue;
+    }
+    map[i] = role; used.add(role);
+  }
+  return map;
+}
+
+function autoMapData(rows, cols) {
+  const map = new Array(cols).fill('skip');
+  const used = new Set();
+  const colVals = i => rows.map(r => String(r[i] || '').trim()).filter(Boolean);
+  const every = (vals, re) => vals.length > 0 && vals.every(v => re.test(v));
+  const mostly = (vals, re, k = 0.7) => vals.length > 0 && vals.filter(v => re.test(v)).length >= Math.ceil(vals.length * k);
+
+  /* 1차 — 값 모양이 뚜렷한 열 (성별·번호·생일·연락처·관계·우유·형제) */
+  for (let i = 0; i < cols; i++) {
+    const vals = colVals(i);
+    if (!vals.length) continue;
+    let role = '';
+    if (!used.has('gender') && every(vals, /^(남|여|남자|여자|남아|여아|M|F)$/i)) role = 'gender';
+    else if (!used.has('num') && every(vals, /^\d{1,3}$/) && vals.every(v => Number(v) <= 200)) role = 'num';
+    else if (!used.has('birth') && mostly(vals, /(\d{1,2}\s*[./-]\s*\d{1,2}|\d{4}[-.]\d{1,2}[-.]\d{1,2}|\d{1,2}월\s*\d{1,2}일)/, 0.8)) role = 'birth';
+    else if (mostly(vals, /^(?:\+?82[-. ]?)?0?\d{1,2}[-. )]*\d{3,4}[-. ]?\d{4}$/, 0.7)) {
+      for (const k of ['g1Phone', 'g2Phone', 'studentPhone']) if (!used.has(k)) { role = k; break; }
+    } else if (every(vals, /^(모|부|조모|조부|부모|친척|기타)$/)) {
+      if (!used.has('g1Rel')) role = 'g1Rel'; else if (!used.has('g2Rel')) role = 'g2Rel';
+    } else if (!used.has('milk') && every(vals, /^(o|O|✓|✔|V|v|신청|y|Y|1|x|X|×|-|미신청|n|N|0)$/) && vals.some(v => /^(o|O|✓|✔|V|v|신청|y|Y|1|x|X|×|-|미신청|n|N|0)$/.test(v))) role = 'milk';
+    else if (!used.has('siblings') && mostly(vals, /(형|동생|오빠|언니|누나|자매)/, 0.5)) role = 'siblings';
+    if (role) { map[i] = role; used.add(role); }
+  }
+  /* 2차 — 이름 (2~4글자 한글) · 3차 — 남은 글자 열은 알레르기/특이사항 */
+  if (!used.has('name')) {
+    for (let i = 0; i < cols; i++) {
+      if (map[i] !== 'skip') continue;
+      const vals = colVals(i);
+      if (every(vals, /^[가-힣]{2,4}$/)) { map[i] = 'name'; used.add('name'); break; }
+    }
+  }
+  for (let i = 0; i < cols; i++) {
+    if (map[i] !== 'skip') continue;
+    const vals = colVals(i);
+    if (!vals.length) continue;
+    if (!used.has('note') && mostly(vals, /[가-힣a-zA-Z]/, 0.5)) { map[i] = 'note'; used.add('note'); }
+  }
+  return map;
+}
+
+function splitPasteRows(text) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n');
+  const lines = raw.split('\n').filter(l => l.trim() !== '');
+  if (!lines.length) return { rows: [] };
+  const tabN = (lines[0].match(/\t/g) || []).length;
+  const commaN = (lines[0].match(/,/g) || []).length;
+  /* 탭(엑셀·한셀 복사) 구분 우선 */
+  const delim = tabN > 0 ? '\t' : (commaN > 0 ? ',' : '');
+  const splitLine = l => {
+    if (!delim) return [l.trim()];
+    if (delim === '\t') return l.split('\t').map(c => c.trim());
+    const out = []; let cur = ''; let inQ = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (inQ) {
+        if (ch === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+        else cur += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const rows = lines.map(splitLine);
+  const cols = rows.reduce((m, r) => Math.max(m, r.length), 0);
+  rows.forEach(r => { while (r.length < cols) r.push(''); });
+  return { rows };
+}
+
+function applyGenderFill(dataRows, map) {
+  const gCol = map.indexOf('gender');
+  if (gCol < 0) return dataRows;
+  let last = '';
+  dataRows.forEach(r => {
+    const v = normGender(r[gCol]);
+    if (v) last = v;
+    else if (!String(r[gCol] || '').trim() && last) r[gCol] = last;   // 병합된 성별 칸 → 윗줄 값
+  });
+  return dataRows;
+}
+
+function objectsFromMapped(dataRows, map) {
+  const roleIdx = role => map.indexOf(role);
+  const cell = (r, role) => { const i = roleIdx(role); return i >= 0 ? String(r[i] || '').trim() : ''; };
+  const out = [];
+  dataRows.forEach(r => {
+    const name = cell(r, 'name');
+    if (!name) return;
+    const o = { name };
+    const ns = cell(r, 'num'); if (/^\d+$/.test(ns)) o.num = Number(ns);
+    const g = normGender(cell(r, 'gender')); if (g) o.gender = g;
+    const birth = cell(r, 'birth'); if (birth) o.birth = birth;
+    const note = cell(r, 'note'); if (note) o.note = note;
+    const sp = cell(r, 'studentPhone'); if (sp) o.studentPhone = sp;
+    const sib = cell(r, 'siblings'); if (sib) o.siblings = sib;
+    const g1r = cell(r, 'g1Rel'); if (g1r) o.guardian1Relation = g1r;
+    const g1p = cell(r, 'g1Phone'); if (g1p) o.guardian1Phone = g1p;
+    const g2r = cell(r, 'g2Rel'); if (g2r) o.guardian2Relation = g2r;
+    const g2p = cell(r, 'g2Phone'); if (g2p) o.guardian2Phone = g2p;
+    if (roleIdx('milk') >= 0) o.milk = normMilk(cell(r, 'milk'));
+    out.push(o);
+  });
+  return out;
+}
+
 export function openPaste(replaceMode) {
   const body = `
     <div class="field">
-      <label>엑셀·한셀에서 복사한 학생 명단을 붙여넣으세요</label>
-      <textarea id="pasteArea" rows="7" placeholder="1&#9;남&#9;김민준&#9;03.14&#9;천식&#9;010-2345-1188&#9;O"></textarea>
-      <div class="hint">열 순서: 번호 · 성별 · 이름 · 생일 · 알레르기/특이사항 · 보호자 연락 · 우유 (없는 열은 비워도 됩니다)<br>머리글(번호/이름 …) 줄은 자동으로 건너뜁니다. 이름만 있어도 넣을 수 있어요. 방과후·돌봄은 [하교 페이지]에서 분기별로 정합니다.</div>
+      <label>엑셀·한셀에서 복사한 학생 명단을 그대로 붙여넣으세요</label>
+      <textarea id="pasteArea" rows="6" placeholder="번호	성별	이름	생일	알레르기	보호자1 연락처	보호자2 연락처	학생 연락처	본교 형제	우유"></textarea>
+      <div class="hint">표 전체를 <b>딱 한 번</b> 그대로 복사해 붙여넣으세요 — 아래 <b>실제 표 미리보기</b>에서 열마다 역할을 드롭다운으로 바꿀 수 있어요.<br>머리글 줄(번호/이름 …)이 있으면 자동으로 추천하고, 없어도 값으로 추정합니다. 탭(엑셀·한셀) 구분 우선. 이름만 있어도 넣을 수 있고, 방과후·돌봄은 [하교 페이지]에서 분기별로 정합니다.</div>
     </div>
-    <div class="row">
+    <div class="row" style="flex-wrap:wrap;gap:6px 14px">
       <label class="checkline" style="margin:0"><input type="checkbox" id="keepMemo" checked> 이미 있는 학생의 메모·상담은 남기기</label>
     </div>
-    <div id="preview" style="margin-top:10px"></div>`;
+    <div id="preview" class="pst-preview" style="margin-top:10px"></div>`;
   openModal({
     title: replaceMode ? '학생정보 교체' : '엑셀 붙여넣기', sub: replaceMode ? '지금 학생정보를 지우고 새로 넣습니다' : '빈 칸이 있으면 그대로 둡니다',
     body, size: 'wide',
@@ -302,32 +589,120 @@ export function openPaste(replaceMode) {
     onMount: ({ el, close }) => {
       const ta = el.querySelector('#pasteArea');
       const pv = el.querySelector('#preview');
-      let parsed = [];
-      const update = () => {
-        parsed = parseRoster(ta.value);
-        if (!parsed.length) { pv.innerHTML = '<div class="small">붙여넣으면 미리보기가 나옵니다.</div>'; return; }
-        pv.innerHTML = `<div class="small" style="margin-bottom:6px">${parsed.length}명 인식</div>
-          <div class="tablewrap" style="max-height:220px"><table class="t">
-            <thead><tr><th>번호</th><th>이름</th><th>성별</th><th>생일</th><th>특이사항</th><th>보호자</th><th>우유</th></tr></thead>
-            <tbody>${parsed.slice(0, 40).map(r => `<tr><td>${r.num}</td><td class="nm">${esc(r.name)}</td><td>${esc(r.gender)}</td><td>${esc(r.birth)}</td><td>${esc(r.note)}</td><td>${esc(r.guardianPhone)}</td><td>${r.milk ? '✓' : '×'}</td></tr>`).join('')}</tbody>
-          </table></div>`;
+      let grid = [];            // 붙여넣은 전체 표 (2D)
+      let headIdx = -1;         // 머리글 줄 위치 (-1 없음)
+      let fillGender = true;    // 빈 성별 칸은 윗줄 값으로 채우기
+      let mapping = [];         // 열별 역할
+
+      const dataRowsOf = () => {
+        const base = (headIdx >= 0 ? grid.slice(headIdx + 1) : grid).map(r => r.slice());
+        return fillGender ? applyGenderFill(base, mapping) : base;
       };
+      const sampleCell = (rows, i) => {
+        for (const r of rows) { const v = String(r[i] || '').trim(); if (v) return v; }
+        return '';
+      };
+
+      const renderPreview = () => {
+        if (!grid.length) { pv.innerHTML = '<div class="small">붙여넣으면 실제 표 미리보기와 열 지정 드롭다운이 나옵니다.</div>'; return; }
+        const cols = grid[0].length;
+        const headerCells = headIdx >= 0 ? grid[headIdx] : null;
+        const dataRows = dataRowsOf();
+        const nameCol = mapping.indexOf('name');
+        const validName = dataRows.filter(r => nameCol >= 0 && String(r[nameCol] || '').trim()).length;
+        const prevWrap = pv.querySelector('.pstwrap');
+        const sc = prevWrap ? [prevWrap.scrollTop, prevWrap.scrollLeft] : [0, 0];
+        pv.innerHTML = `
+          <div class="pst-head">
+            <div class="pst-info">표 <b>${dataRows.length}줄</b> · 이름 인식 <b>${validName}명</b>${nameCol < 0 ? ' <span class="coral">— 「이름」 열을 골라 주세요</span>' : ''}</div>
+            <label class="checkline"><input type="checkbox" id="pstHeader" ${headIdx >= 0 ? 'checked' : ''}> 머리글 줄 건너뛰기</label>
+            <label class="checkline"><input type="checkbox" id="pstFillGender" ${fillGender ? 'checked' : ''}> 빈 성별 칸은 윗줄 값으로 채우기</label>
+          </div>
+          <div class="tablewrap pstwrap" style="max-height:300px"><table class="t pstable">
+            <thead><tr>
+              ${Array.from({ length: cols }, (_, i) => `<th class="pst-th">
+                <select class="colrole" data-colrole="${i}" aria-label="${i + 1}열 역할">
+                  ${PASTE_ROLE_DEFS.map(([v, l]) => `<option value="${v}" ${mapping[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>
+                <div class="colsample">${headerCells && String(headerCells[i] || '').trim() ? `📋 ${esc(headerCells[i])}` : `예: ${esc(sampleCell(dataRows, i))}`}</div>
+              </th>`).join('')}
+            </tr></thead>
+            <tbody>
+              ${dataRows.slice(0, 40).map(r => `<tr>${Array.from({ length: cols }, (_, i) => `<td class="${mapping[i] === 'skip' ? 'skipped' : ''}">${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table></div>
+          ${dataRows.length > 40 ? `<div class="small" style="margin-top:4px">미리보기는 앞 40줄만 · 나머지 ${dataRows.length - 40}줄도 함께 반영됩니다</div>` : ''}`;
+        const nw = pv.querySelector('.pstwrap');
+        if (nw) { nw.scrollTop = sc[0]; nw.scrollLeft = sc[1]; }
+      };
+
+      const update = () => {
+        const { rows } = splitPasteRows(ta.value);
+        grid = rows;
+        if (!grid.length) { mapping = []; headIdx = -1; pv.innerHTML = '<div class="small">붙여넣으면 실제 표 미리보기와 열 지정 드롭다운이 나옵니다.</div>'; return; }
+        const cols = grid[0].length;
+        headIdx = detectHeaderRow(grid);
+        const headerRow = headIdx >= 0 ? grid[headIdx] : null;
+        const dataRows = headIdx >= 0 ? grid.slice(headIdx + 1) : grid;
+        mapping = headerRow ? autoMapHeader(headerRow, cols) : autoMapData(dataRows, cols);
+        renderPreview();
+      };
+
+      /* 열 역할 드롭다운 · 머리글 · 성별 채움 체크박스 (이벤트 위임 — 미리보기를 다시 그려도 유지) */
+      pv.addEventListener('change', e => {
+        const sel = e.target.closest('[data-colrole]');
+        if (sel) { mapping[Number(sel.dataset.colrole)] = sel.value; renderPreview(); return; }
+        if (e.target.id === 'pstHeader') {
+          if (e.target.checked) {
+            const hi = detectHeaderRow(grid);
+            headIdx = hi >= 0 ? hi : 0;
+            mapping = autoMapHeader(grid[headIdx], grid[0].length);
+          } else {
+            headIdx = -1;
+            mapping = autoMapData(grid, grid[0].length);
+          }
+          renderPreview();
+          return;
+        }
+        if (e.target.id === 'pstFillGender') { fillGender = e.target.checked; renderPreview(); }
+      });
+
       ta.addEventListener('input', update);
       ta.addEventListener('paste', () => setTimeout(update, 30));
       update();
       el.querySelector('[data-a=cancel]').onclick = close;
       el.querySelector('[data-a=apply]').onclick = () => {
-        if (!parsed.length) { toast('붙여넣은 내용이 없습니다', 'err'); return; }
+        if (!grid.length) { toast('붙여넣은 내용이 없습니다', 'err'); return; }
+        if (mapping.indexOf('name') < 0) { toast('「이름」 열을 먼저 골라 주세요', 'err'); return; }
+        const list = objectsFromMapped(dataRowsOf(), mapping);
+        if (!list.length) { toast('이름이 있는 줄이 없습니다', 'err'); return; }
         const keep = el.querySelector('#keepMemo').checked;
         const y = Y();
         const old = y.students || [];
+        const fresh = (r, hit) => {
+          const base = Object.assign({
+            id: uid('st'), num: 0, gender: '', birth: '', note: '',
+            guardian1Relation: '모', guardian1Phone: '', guardian2Relation: '', guardian2Phone: '',
+            primaryGuardian: '1', studentPhone: '', siblings: '', allergies: [], milk: true,
+            memo: [], lifeMemos: [], createdAt: new Date().toISOString(),
+          }, r, hit ? {
+            id: hit.id, memo: hit.memo || [], lifeMemos: hit.lifeMemos || [],
+            guardian1Relation: r.guardian1Relation || hit.guardian1Relation || hit.guardianRelation || '모',
+            guardian1Phone: r.guardian1Phone || hit.guardian1Phone || hit.guardianPhone || '',
+            note: r.note || hit.note,
+          } : {});
+          base.guardianRelation = base.guardian1Relation;
+          base.guardianPhone = base.guardian1Phone;
+          if (!base.primaryGuardian || base.primaryGuardian === '1') {
+            if (!String(base.guardian1Phone || '').trim() && String(base.guardian2Phone || '').trim()) base.primaryGuardian = '2';
+          }
+          return normalizeStudent(base);
+        };
         if (replaceMode) {
           const memo = {};
           if (keep) old.forEach(s => { memo[s.name + '|' + (s.birth || '')] = s; });
-          y.students = parsed.map(r => {
-            const hit = memo[r.name + '|' + r.birth];
-            return Object.assign({ id: uid('st'), memo: [], guardianRelation: '모' }, r, hit ? { id: hit.id, memo: hit.memo || [], note: r.note || hit.note } : {});
-          });
+          y.students = list.map(r => fresh(r, memo[r.name + '|' + (r.birth || '')]));
+          y.students.forEach((s, i) => { if (!s.num) s.num = i + 1; });
           // 없어진 학생의 상담 기록·체크 칸 정리
           const ids = new Set(y.students.map(s => s.id));
           y.counsel = (y.counsel || []).filter(c => ids.has(c.studentId));
@@ -337,62 +712,50 @@ export function openPaste(replaceMode) {
           });
           app.rosterId = y.students[0] ? y.students[0].id : null;
         } else {
-          parsed.forEach(r => {
-            const exist = y.students.find(s => s.name === r.name && (s.birth || '') === (r.birth || ''));
-            if (exist) Object.assign(exist, r);
-            else y.students.push(Object.assign({ id: uid('st'), memo: [], guardianRelation: '모' }, r));
+          list.forEach(r => {
+            const exist = y.students.find(s => s.name === r.name && (r.birth === undefined || (s.birth || '') === r.birth));
+            if (exist) {
+              Object.assign(exist, r);
+              if (exist.primaryGuardian !== '2' && !String(exist.guardian1Phone || '').trim() && String(exist.guardian2Phone || '').trim()) exist.primaryGuardian = '2';
+              normalizeStudent(exist);
+            } else {
+              const base = Object.assign({
+                guardian1Relation: '모', guardian1Phone: '', guardian2Relation: '', guardian2Phone: '',
+                primaryGuardian: '1', studentPhone: '', siblings: '', milk: true, allergies: [], memo: [], lifeMemos: [],
+              }, r);
+              base.guardianRelation = base.guardian1Relation;
+              base.guardianPhone = base.guardian1Phone;
+              if (!String(base.guardian1Phone || '').trim() && String(base.guardian2Phone || '').trim()) base.primaryGuardian = '2';
+              normalizeStudent(base);
+              y.students.push(Object.assign({ id: uid('st'), createdAt: new Date().toISOString() }, base));
+            }
           });
+          const usedNums = new Set(y.students.map(s => Number(s.num) || 0));
+          let next = 1;
+          y.students.forEach(s => { if (!Number(s.num)) { while (usedNums.has(next)) next++; s.num = next; usedNums.add(next); } });
         }
         y.students.sort((a, b) => (a.num || 999) - (b.num || 999));
         touch(); close();
-        toast(`${parsed.length}명을 반영했습니다`, 'ok');
+        toast(`${list.length}명을 반영했습니다`, 'ok');
       };
     }
   });
 }
 
+/** 붙여넣은 글 → 학생 목록 (v1.7.8 — 열 역할 자동 추정 · 머리글 자동 건너뜀 · 병합 성별 자동 채움) */
 export function parseRoster(text) {
-  const raw = String(text || '').replace(/\r/g, '');
-  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return [];
-  const delim = lines[0].includes('\t') ? '\t' : (lines[0].includes(',') ? ',' : null);
-  const split = l => delim ? l.split(delim) : l.split(/\s{2,}|\s/);
-  let rows = lines.map(l => split(l).map(c => String(c).trim()));
-  if (rows.length && rows[0].some(c => /번호|성명|이름|생일|성별/.test(c))) rows = rows.slice(1);
-  const out = [];
-  rows.forEach((r, i) => {
-    if (!r.length) return;
-    let obj = { num: i + 1, gender: '', name: '', birth: '', note: '', guardianRelation: '모', guardianPhone: '', milk: true };
-    if (r.length >= 3 && /^\d+$/.test(r[0])) {
-      obj.num = Number(r[0]) || i + 1;
-      /* 번호·이름·성별 순서로 붙여넣은 경우도 알아서 맞춘다 */
-      if (!normGender(r[1]) && normGender(r[2])) {
-        obj.name = r[1] || '';
-        obj.gender = normGender(r[2]);
-      } else {
-        obj.gender = normGender(r[1]);
-        obj.name = r[2] || '';
-      }
-      obj.birth = r[3] || '';
-      obj.note = r[4] || '';
-      obj.guardianPhone = r[5] || '';
-      obj.milk = normMilk(r[6]);
-    } else if (r.length >= 3) {
-      obj.gender = normGender(r[0]);
-      obj.name = r[1] || r[0];
-      obj.birth = r[2] || '';
-      obj.note = r[3] || '';
-      obj.guardianPhone = r[4] || '';
-      obj.milk = normMilk(r[5]);
-    } else {
-      obj.name = r[0] || '';
-      obj.guardianPhone = r[1] || '';
-    }
-    if (!obj.name) return;
-    out.push(obj);
-  });
-  return out;
+  const { rows } = splitPasteRows(text);
+  if (!rows.length) return [];
+  const cols = rows.reduce((m, r) => Math.max(m, r.length), 0);
+  rows.forEach(r => { while (r.length < cols) r.push(''); });
+  const hi = detectHeaderRow(rows);
+  const headerRow = hi >= 0 ? rows[hi] : null;
+  const dataRows = (hi >= 0 ? rows.slice(hi + 1) : rows).map(r => r.slice());
+  const map = headerRow ? autoMapHeader(headerRow, cols) : autoMapData(dataRows, cols);
+  applyGenderFill(dataRows, map);
+  return objectsFromMapped(dataRows, map);
 }
+
 function normGender(v) {
   const s = String(v || '').trim();
   if (/여|여자|F|f/.test(s)) return '여';

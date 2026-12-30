@@ -7,7 +7,7 @@
      · 안내 문구: 왼쪽 목록(5종 + 추가 문구) · 오른쪽 본문 카드(✎·🗑 · 안내 문구 복사)
        위에 슬림 한 줄 — [ 학생 고르기 ▾ ] + [ 이름 직접 입력 ] (명단에서 고르면 성을 떼고 넣는다)
    ══════════════════════════════════════════════════════════════ */
-import { Y, infos, addInfo, removeInfo, reorderInfoGroup, touch, students, studentById } from '../store.js';
+import { Y, infos, addInfo, removeInfo, reorderInfoGroup, touch, students, studentById, bookmarks, addBookmark, removeBookmark, reorderBookmarks } from '../store.js';
 import { app } from '../runtime.js';
 import { esc } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
@@ -33,6 +33,7 @@ export function renderInfo(root) {
     return;
   }
   if (iv === 'notice') { renderNotice(root); return; }
+  if (iv === 'bookmark') { renderBookmarks(root); return; }
 
   const list = infos();
   const masked = it => '••••••';
@@ -43,6 +44,7 @@ export function renderInfo(root) {
           <button data-iv="info" class="on">🔐 비밀번호·계정</button>
           <button data-iv="notice">📋 안내 문구</button>
           <button data-iv="seat">🪑 자리배치도</button>
+          <button data-iv="bookmark">⭐ 즐겨찾기</button>
         </div>
         <div class="push"></div>
         <span class="meta">${list.length}개 항목 · 이 기기에만 저장</span>
@@ -93,6 +95,7 @@ function renderNotice(root) {
           <button data-iv="info">🔐 비밀번호·계정</button>
           <button data-iv="notice" class="on">📋 안내 문구</button>
           <button data-iv="seat">🪑 자리배치도</button>
+          <button data-iv="bookmark">⭐ 즐겨찾기</button>
         </div>
         <div class="push"></div>
       </div>
@@ -233,6 +236,129 @@ function openNoticeEditor(key) {
         close();
         app.render();
         toast(isNew ? '안내 문구를 추가했어요' : '안내 문구를 고쳤어요', 'ok');
+      };
+    }
+  });
+}
+
+/* ══════════════════ v1.7.8 ⭐ 즐겨찾기 (정보 서브탭) ══════════════════
+   · 주로 쓰는 인터넷 사이트 주소 — 누르면 새 탭(target=_blank · rel=noopener noreferrer)
+   · 추가 · 수정 · 삭제 · URL 복사 · ≡ 손잡이로 위·아래 순서 변경 (settings.bookmarks · 백업 포함) */
+function normBookmarkUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\/\//.test(s)) s = 'https:' + s;
+  else if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = 'https://' + s;
+  else if (!/^https?:\/\//i.test(s)) return '';       // javascript: · ftp: 같은 주소는 막는다
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.href;
+  } catch (e) { return ''; }
+}
+function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return String(url || ''); }
+}
+function renderBookmarks(root) {
+  const list = bookmarks();
+  root.innerHTML = `
+    <div class="view v13info bmview">
+      <div class="daybar">
+        <div class="seg" id="infoSeg">
+          <button data-iv="info">🔐 비밀번호·계정</button>
+          <button data-iv="notice">📋 안내 문구</button>
+          <button data-iv="seat">🪑 자리배치도</button>
+          <button data-iv="bookmark" class="on">⭐ 즐겨찾기</button>
+        </div>
+        <div class="push"></div>
+        <span class="meta">${list.length}개 사이트 · 이 기기에 저장</span>
+        <button class="btn primary" data-newbm="1">+ 즐겨찾기 추가</button>
+      </div>
+      <section class="card bmcard">
+        <div class="card-hd"><h2>⭐ 즐겨찾기</h2>
+          <span class="sub">자주 쓰는 사이트 주소 · 누르면 새 탭으로 열려요 · ≡ 손잡이로 순서를 바꿉니다</span></div>
+        <div class="card-bd tight">
+          ${list.length ? `<div class="infolist bmlist" data-sort-list="bookmarks">
+            ${list.map(b => `<div class="bmrow" data-bm="${esc(b.id)}" data-sort-id="${esc(b.id)}">
+              <button type="button" class="ifdrag" data-draghandle="${esc(b.id)}" title="끌어서 순서 바꾸기" aria-label="${esc(b.name)} 순서 바꾸기 — 위아래로 끌거나 ↑↓ 키">${DRAG_ICON}</button>
+              <a class="bmlink" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" title="${esc(b.url)}">
+                <span class="bmname">${esc(b.name)}</span>
+                <span class="bmurl">${esc(hostOf(b.url))}${b.note ? ` · ${esc(b.note)}` : ''}</span>
+              </a>
+              <div class="ifbtns">
+                <button class="ghostbtn" data-copybm="${esc(b.id)}" title="주소 복사" aria-label="${esc(b.name)} 주소 복사">📋</button>
+                <button class="ghostbtn" data-editbm="${esc(b.id)}" title="수정" aria-label="${esc(b.name)} 수정">✏️</button>
+                <button class="ghostbtn del" data-delbm="${esc(b.id)}" title="지우기" aria-label="${esc(b.name)} 지우기">✕</button>
+              </div>
+            </div>`).join('')}
+          </div>` : `<div class="bmempty">
+            <div class="bme-ic">⭐</div>
+            <div class="bme-t">아직 즐겨찾기가 없습니다</div>
+            <div class="small">자주 쓰는 인터넷 사이트 주소를 넣어 두면 여기서 한 번에 열 수 있어요</div>
+            <button type="button" class="btn primary" data-newbm="1">＋ 즐겨찾기 추가</button>
+          </div>`}
+        </div>
+      </section>
+    </div>`;
+  wireBookmarks(root);
+  onClick(root, '[data-iv]', (e, b) => { app.infoView = b.dataset.iv; app.render(); });
+}
+function wireBookmarks(root) {
+  /* ≡ 손잡이로 위·아래 순서 변경 — info-reorder.js 같은 UX */
+  attachInfoReorder(root, {
+    onReorder: ids => {
+      reorderBookmarks(ids);
+      touch();
+      toast('즐겨찾기 순서를 바꿨어요');
+    },
+  });
+  onClick(root, '[data-newbm]', () => openBookmarkForm(null));
+  onClick(root, '[data-editbm]', (e, b) => openBookmarkForm(bookmarks().find(x => x.id === b.dataset.editbm)));
+  onClick(root, '[data-copybm]', async (e, b) => {
+    const bm = bookmarks().find(x => x.id === b.dataset.copybm);
+    if (!bm) return;
+    const ok = await copyText(String(bm.url || ''));
+    toast(ok ? `주소를 복사했습니다 · ${bm.url}` : '복사하지 못했습니다', ok ? 'ok' : 'err');
+  });
+  onClick(root, '[data-delbm]', async (e, b) => {
+    const bm = bookmarks().find(x => x.id === b.dataset.delbm);
+    if (!bm) return;
+    if (!(await confirmDlg(`<b>${esc(bm.name)}</b> 즐겨찾기를 지울까요?`, { ok: '지우기', danger: true }))) return;
+    removeBookmark(bm.id);
+    touch();
+    toast('즐겨찾기를 지웠어요');
+  });
+}
+function openBookmarkForm(bm) {
+  const isNew = !bm;
+  const c = bm || { name: '', url: '', note: '' };
+  openModal({
+    key: 'bookmarkForm',
+    title: isNew ? '⭐ 즐겨찾기 추가' : '⭐ 즐겨찾기 수정',
+    sub: '사이트 주소는 http/https 가 없으면 https:// 를 붙여 저장합니다 · 이 기기에만 저장',
+    body: `<div class="field"><label>사이트 이름</label><input type="text" id="bm-name" value="${esc(c.name || '')}" placeholder="예: 에듀파인"></div>
+      <div class="field"><label>주소 (URL)</label><input type="text" id="bm-url" value="${esc(c.url || '')}" placeholder="예: www.neis.go.kr" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="field"><label>짧은 메모 (선택)</label><input type="text" id="bm-note" value="${esc(c.note || '')}" placeholder="예: 출결·급식 입력"></div>`,
+    footer: `${isNew ? '' : '<button class="btn danger" data-a="del">지우기</button>'}<div class="push">
+      <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
+    onMount: ({ el, close }) => {
+      el.querySelector('[data-a=cancel]').onclick = close;
+      const del = el.querySelector('[data-a=del]');
+      if (del) del.onclick = async () => {
+        if (!(await confirmDlg(`<b>${esc(c.name)}</b> 즐겨찾기를 지울까요?`, { ok: '지우기', danger: true }))) return;
+        removeBookmark(c.id); touch(); close(); toast('즐겨찾기를 지웠어요');
+      };
+      el.querySelector('[data-a=save]').onclick = () => {
+        const name = el.querySelector('#bm-name').value.trim();
+        const urlRaw = el.querySelector('#bm-url').value.trim();
+        const url = normBookmarkUrl(urlRaw);
+        if (!name) { toast('사이트 이름을 적어 주세요', 'err'); return; }
+        if (!urlRaw) { toast('사이트 주소를 적어 주세요', 'err'); return; }
+        if (!url) { toast('http/https 주소만 넣을 수 있어요', 'err'); return; }
+        const note = el.querySelector('#bm-note').value.trim();
+        if (isNew) addBookmark({ name, url, note });
+        else Object.assign(c, { name, url, note });
+        touch(); close(); toast('즐겨찾기를 저장했습니다', 'ok');
       };
     }
   });

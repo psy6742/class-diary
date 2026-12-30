@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.7.7';
+export const APP_VERSION = '1.7.8';
 
 export const app = {
   tab: 'today',
@@ -23,6 +23,7 @@ export const app = {
   counselQuery: '',
   counselId: null,
   checkMissingOnly: false,
+  checkMissingItem: null,    // v1.7.8 — 미제출자만 보기에서 고른 항목 (null = 전체 항목 · 다른 탭으로 바꾸면 초기화)
   checkTabId: null,          // 체크리스트 내부 탭
   memoTabId: null,           // v1.5.2 메모 내부 탭
   memoQuery: '',

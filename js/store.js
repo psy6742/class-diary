@@ -54,6 +54,7 @@ export function defaultSettings(year) {
     layout: 'auto',                            // v1.4.4 — 화면 배치 (auto·landscape·portrait)
     rotation: 0,                               // v1.5 — 화면 돌리기 (0·90·-90)
     evalLevels: { [year]: defaultEvalLevelDefs(4) },  // v1.5 — 학년도별 평가 단계 (3·4단계 · 기호 · 문구)
+    bookmarks: [],                             // v1.7.8 — 정보 탭 ⭐ 즐겨찾기 (사이트 이름·주소·메모)
     view: { tab: 'today' },
   };
 }
@@ -104,6 +105,7 @@ export function ensureSettingsSchema() {
     st.rotation = r === 90 || r === -90 ? r : 0;
   } else if (![0, 90, -90].includes(Number(st.rotation))) st.rotation = 0;
   st.sample = !!st.sample;
+  if (!Array.isArray(st.bookmarks)) st.bookmarks = [];          // v1.7.8 — ⭐ 즐겨찾기
   if (!Number.isFinite(Number(st.baseWorkdays)) || Number(st.baseWorkdays) < 1) st.baseWorkdays = 15;
   if (st.className == null) st.className = '3학년 2반';
   if (st.teacherName == null) st.teacherName = '';
@@ -135,7 +137,7 @@ export function ensureSettingsSchema() {
     if (!Array.isArray(d.memoTabs) || !d.memoTabs.length) d.memoTabs = DEFAULT_MEMO_TABS.map(t => ({ ...t }));
     if (!d.days || typeof d.days !== 'object' || Array.isArray(d.days)) d.days = {};
     if (!Array.isArray(d.checkTabs) || !d.checkTabs.length) d.checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
-    d.students.forEach(s => { if (!Array.isArray(s.allergies)) s.allergies = []; });
+    d.students.forEach(s => { if (!Array.isArray(s.allergies)) s.allergies = []; normalizeStudent(s); });
   });
   return st;
 }
@@ -244,7 +246,7 @@ export async function bootStore() {
     if (!S.years[y].leaveSubjects || typeof S.years[y].leaveSubjects !== 'object') S.years[y].leaveSubjects = {};
     if (!S.years[y].afterPrograms || typeof S.years[y].afterPrograms !== 'object') S.years[y].afterPrograms = {};
     if (!Array.isArray(S.years[y].checkTabs) || !S.years[y].checkTabs.length) S.years[y].checkTabs = DEFAULT_CHECK_TABS.map(t => ({ ...t }));
-    (S.years[y].students || []).forEach(st => { if (!Array.isArray(st.allergies)) st.allergies = []; });
+    (S.years[y].students || []).forEach(st => { if (!Array.isArray(st.allergies)) st.allergies = []; normalizeStudent(st); });
   }
   if (!S.settings.school) S.settings.school = defaultSettings(year).school;
   if (!S.settings.meal) S.settings.meal = defaultSettings(year).meal;
@@ -265,6 +267,22 @@ export function yd(year) { return S.years[year || S.year]; }
 export function Y() { return S.years[S.year]; }
 
 /* ───────── 학생 ───────── */
+/** v1.7.8 — 보호자1(기존 guardianRelation/guardianPhone 과 동기) · 보호자2 · ★ 주 연락처 · 학생 연락처 · 본교 형제
+ *  옛 저장값(guardianRelation/guardianPhone 만 있는 학생)도 그대로 보호자 1로 읽는다 */
+export function normalizeStudent(s) {
+  if (!s || typeof s !== 'object') return s;
+  if (s.guardian1Relation == null || s.guardian1Relation === '') s.guardian1Relation = s.guardianRelation || '모';
+  if (s.guardian1Phone == null || s.guardian1Phone === '') s.guardian1Phone = s.guardianPhone || '';
+  s.guardianRelation = s.guardian1Relation;          // 하위 호환 — 옛 이름으로 읽는 곳도 그대로 동작
+  s.guardianPhone = s.guardian1Phone;
+  if (s.guardian2Relation == null) s.guardian2Relation = '';
+  if (s.guardian2Phone == null) s.guardian2Phone = '';
+  if (s.primaryGuardian !== '1' && s.primaryGuardian !== '2') s.primaryGuardian = '1';
+  if (s.primaryGuardian === '2' && !String(s.guardian2Phone || '').trim()) s.primaryGuardian = '1';
+  if (s.studentPhone == null) s.studentPhone = '';
+  if (s.siblings == null) s.siblings = '';
+  return s;
+}
 export function students() { return (Y().students || []).slice().sort(sortByNum); }
 export function studentById(id) { return (Y().students || []).find(s => s.id === id) || null; }
 export function nextStudentNum() {
@@ -272,11 +290,13 @@ export function nextStudentNum() {
   return (nums.length ? Math.max(...nums) : 0) + 1;
 }
 export function addStudent(data) {
-  const s = Object.assign({
+  const s = normalizeStudent(Object.assign({
     id: uid('st'), num: nextStudentNum(), name: '', gender: '남', birth: '', note: '',
-    guardian: '', guardianPhone: '', afterSchool: '', milk: true, memo: [],
+    guardian: '', guardianRelation: '모', guardianPhone: '', guardian1Relation: '모', guardian1Phone: '',
+    guardian2Relation: '', guardian2Phone: '', primaryGuardian: '1', studentPhone: '', siblings: '',
+    afterSchool: '', milk: true, memo: [],
     allergies: [], lifeMemos: [], createdAt: new Date().toISOString()
-  }, data);
+  }, data));
   Y().students.push(s);
   return s;
 }
@@ -432,7 +452,8 @@ export function setAttendance(date, studentId, status, reason, extra) {
     const kind = (extra && extra.kind !== undefined) ? extra.kind : (status === 'field' ? prev.kind : undefined);
     if (kind) rec.kind = kind;
     // v1.7.7 — 안내 문구 팝업에서 입력한 상세값(목적지 · 사유 · 병명)을 사유 칸 뒤에 보여 준다
-    const detail = (extra && extra.detail !== undefined) ? extra.detail : (status === 'field' ? prev.detail : undefined);
+    // v1.7.8 — 저장할 때 앞에 붙은 중복 대괄호 접두사([체험학습] 등)는 떼어 낸다
+    const detail = (extra && extra.detail !== undefined) ? cleanAttDetail(extra.detail) : (status === 'field' ? prev.detail : undefined);
     if (detail) rec.detail = detail;
     d.attendance[studentId] = rec;
   }
@@ -447,9 +468,16 @@ export function setAttDetail(date, studentId, detail) {
   const d = ensureDay(date);
   const rec = d.attendance && d.attendance[studentId];
   if (!rec) return;
-  const v = String(detail == null ? '' : detail).trim();
+  const v = cleanAttDetail(detail);
   if (v) rec.detail = v; else delete rec.detail;
   d.updatedAt = new Date().toISOString();
+}
+/** v1.7.8 — 출석인정 상세값에서 중복 대괄호 접두사([체험학습] · [경조사] · [법정감염병] · [출석인정]) 제거 */
+function cleanAttDetail(text) {
+  let d = String(text == null ? '' : text).trim();
+  const re = /^\s*\[(체험학습|경조사|경조사\s*\([^)]*\)|법정감염병|출석인정)\]\s*/;
+  for (let i = 0; i < 3 && re.test(d); i++) d = d.replace(re, '').trim();
+  return d;
 }
 /** v1.7.0 — 출석인정 사유 종류 (체험학습 · 경조사-결혼 · 경조사-상). 옛 기록은 없을 수 있다 */
 export function attKind(date, studentId) {
@@ -1129,6 +1157,37 @@ export function reorderInfoGroup(group, orderedIds) {
     if (it) list[slotIdx] = it;
   });
   return list;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   v1.7.8 — 정보 탭 ⭐ 즐겨찾기 (settings.bookmarks · 백업·드라이브에 함께 실린다)
+   ══════════════════════════════════════════════════════════════ */
+export function bookmarks() {
+  if (!S.settings) return [];
+  if (!Array.isArray(S.settings.bookmarks)) S.settings.bookmarks = [];
+  return S.settings.bookmarks;
+}
+export function addBookmark(data) {
+  const b = Object.assign({ id: uid('bm'), name: '', url: '', note: '', createdAt: new Date().toISOString() }, data || {});
+  bookmarks().push(b);
+  return b;
+}
+export function removeBookmark(id) {
+  S.settings.bookmarks = bookmarks().filter(x => x.id !== id);
+}
+/** 즐겨찾기 순서 바꾸기 — 화면에 놓인 ids 순서대로 다시 채운다 (모르는 항목은 뒤에 그대로) */
+export function reorderBookmarks(orderedIds) {
+  const list = bookmarks();
+  const byId = new Map(list.map(x => [x.id, x]));
+  const next = [];
+  const seen = new Set();
+  (orderedIds || []).forEach(id => {
+    const it = byId.get(id);
+    if (it && !seen.has(it.id)) { seen.add(it.id); next.push(it); }
+  });
+  list.forEach(it => { if (!seen.has(it.id)) next.push(it); });
+  S.settings.bookmarks = next;
+  return next;
 }
 
 /* ══════════════════════════════════════════════════════════════
