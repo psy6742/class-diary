@@ -240,8 +240,7 @@ function screenTT() {
     <section class="card ttv2">
       ${ps.length ? `<div class="trows">${rows.join('')}</div>` : `<div class="hintbar" style="margin:4px 2px 10px">이 날은 시간표가 없습니다</div>`}
     </section>
-
-    <div class="hintbar">✎ 교시를 누르면 쪽수·진도·손글씨를 고칠 수 있어요</div>
+    <!-- v1.7.5 — 아래 '교시를 누르면~' 안내 바는 삭제 (수업 탭을 한 화면에 고정) -->
   </div>`;
 }
 function shortMD0(iso) { const d = parseISO(iso); return `${d.getMonth() + 1}/${d.getDate()}`; }
@@ -442,7 +441,7 @@ function screenCounsel() {
   }).join('');
 
   return `<div class="screen scroll" data-screen="counsel">
-    <div class="scr-head"><h2>💬 상담</h2><span class="sub">출근길 1줄 기록 · 아이패드 상담 탭으로</span></div>
+    <div class="scr-head"><h2>💬 상담</h2></div>
 
     <section class="card qlog">
       <div class="crow">
@@ -451,7 +450,6 @@ function screenCounsel() {
       </div>
       <textarea class="memo" id="counselMemo" placeholder="한 줄 메모" spellcheck="false">${esc(c.memo)}</textarea>
       <div class="qlog-ft">
-        <span class="hint">☁️ 저장하면 아이패드 <b>상담</b> 탭에 바로 추가</span>
         <button class="btn primary" data-act="csave">저장</button>
       </div>
     </section>

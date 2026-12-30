@@ -1,0 +1,56 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v175.css — v1.7.5 (데스크탑·아이패드)
+   1) 월간 보기 — 아래 두 카드(학기말까지 남은 수업시수 · 이번 달 한눈에)를
+      내용 높이에 맞춰 낮추고 세로 높이를 똑같이 · 하단 빈 여유 없음
+      → 아낀 높이만큼 위쪽 달력 · 그 날 메모 칸이 커진다
+   2) 자리배치도 — 학생 칸 '1. 강하윤' (출신번호 + 이름)에 맞춰 글씨 크기 정리
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 월간 보기 — 아래 두 카드 높이 맞추기 · 빈 여유 제거 ───────── */
+/* 세로(portrait) · 낮은 가로(<700px)는 원래 배치 그대로 둔다 (v144·v15 규칙이 맡는다) */
+@media (min-height: 700px) {
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  /* 두 .col 을 거쳐 카드가 바로 그리드 칸을 차지하게 → 아래 칸(2행)은 두 카드 중
+     내용이 더 큰 카드의 높이로 정해지고, 두 카드(남은 수업시수 · 이번 달 한눈에)의
+     세로 높이가 똑같아진다 */
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm > .col { display: contents; }
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm > .col > .monthcard {
+    grid-column: 1; grid-row: 1; min-height: 0;
+  }
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm > .col > .remaincard {
+    grid-column: 1; grid-row: 2; min-height: 0;
+  }
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm > .col > #dayMemoCard {
+    grid-column: 2; grid-row: 1; min-height: 0;
+  }
+  html[data-layout="landscape"] body.v14 .v14wm.wm-month .grid-wm > .col > .glancecard {
+    grid-column: 2; grid-row: 2; min-height: 0;
+  }
+}
+
+/* 왼쪽 아래 — 📊 학기말까지 남은 수업시수: 과목 칩은 제 높이만큼만 (남는 칸을 채우지 않는다) */
+body.v14 .v14wm.wm-month #remainCard .remchips { flex: 0 0 auto; overflow: visible; }
+
+/* 오른쪽 아래 — 📊 이번 달 한눈에: 남는 높이는 3칸 지표 상자(.glance)가 받아
+   카드 아래에 빈 곳이 남지 않게 (숫자·라벨도 그만큼 시원하게) */
+body.v14 .v14wm.wm-month #glanceCard .card-bd { gap: 4px; padding: 4px 12px 6px; }
+body.v14 .v14wm.wm-month #glanceCard .glance {
+  flex: 1 1 auto; min-height: 36px; padding: 0; align-items: center;
+}
+body.v14 .v14wm.wm-month #glanceCard .glance .g { justify-content: center; gap: 3px; }
+body.v14 .v14wm.wm-month #glanceCard .glance .g b { font-size: 22px; line-height: 1.05; }
+body.v14 .v14wm.wm-month #glanceCard .glance .g span { font-size: 11.5px; }
+body.v14 .v14wm.wm-month #glanceCard .glance-note { margin-top: 0; }
+/* 남은 수업시수 카드의 아래 메모 줄도 남는 높이가 있으면 아래쪽에 붙인다 */
+body.v14 .v14wm.wm-month #remainCard .remnote { margin-top: 0; }
+
+/* ───────── 2. 자리배치도 — '1. 강하윤' 글씨 ───────── */
+/* 줄 배치 — 책상 모서리 번호(.dn)가 빠졌으니 이름 칸이 책상 높이를 모두 쓴다 */
+body.v14 .seatcard .rowsdesk { padding: 4px 8px; gap: 0; }
+body.v14 .seatcard .rowsdesk .dcell { min-height: 34px; padding: 0 3px; }
+body.v14 .seatcard .rowsdesk .dname { white-space: nowrap; }
+body.v14 .seatcard .rowsdesk .dnames[data-n="3"] .dname { font-size: 13px; }
+/* 모둠·옛 배치 — 모서리 번호(.dn) 없이 '1. 강하윤'만 */
+body.v14 .seatcard .desk .dname { white-space: nowrap; }

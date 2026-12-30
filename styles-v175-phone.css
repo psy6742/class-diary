@@ -1,0 +1,26 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v175-phone.css — v1.7.5 📱 폰 컴팩트 모드 (≤768px)
+   1) 수업 탭 — '교시를 누르면~' 안내 바 삭제(phone.js) 뒤에도 간격을 다른 탭과 같게
+      (datebar 아래 8px) → 수업·출결 첫 카드의 위 y좌표가 똑같아진다
+   2) 출결 — 상태 알약 5가지(출석·결석·지각·조퇴·출석인정) 폭을 64px 하나로 통일
+   3) 상담 · 안내 — '학생 고르기' 드롭다운의 위치(위·왼쪽)·높이·폭·스타일을 똑같이
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 ↔ 출결 — 첫 카드 위 y좌표 통일 ───────── */
+#phoneApp .ttscreen { gap: 8px; }
+
+/* ───────── 2. 출결 — 우측 상태 알약 폭 64px 통일 ───────── */
+#phoneApp .attscreen .stpill {
+  width: 64px; min-width: 64px; padding: 0 4px;
+  justify-content: center; text-align: center;
+}
+
+/* ───────── 3. 상담 ↔ 안내 — 학생 고르기 드롭다운 동일 ───────── */
+/* 카드 안쪽 여백을 상담(.qlog 8px 10px 9px)과 같게 → 드롭다운 위·왼쪽 시작점이 같아진다 */
+#phoneApp .picker.nt-slim { padding: 8px 10px 9px; }
+/* 폭은 안내 탭과 같은 116px 고정 (남는 자리는 상담의 유형 칩이, 안내의 이름 칸이 쓴다) */
+#phoneApp .qlog .ntsel.csel { flex: 0 0 116px; width: 116px; }
+#phoneApp .ntsel { width: 116px; }
+/* 상담 유형 칩 3개는 남는 자리를 나눠 가져 줄 오른쪽까지 꽉 채운다 */
+#phoneApp .qlog .ctypechips { flex: 1 1 auto; min-width: 0; }
+#phoneApp .qlog .ctypechips .chip.type { flex: 1 1 0; min-width: 0; justify-content: center; }

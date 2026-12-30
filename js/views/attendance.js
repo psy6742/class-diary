@@ -44,11 +44,12 @@ export function renderAttendance(root) {
       <div class="daybar">
         <div class="nav"><button data-nav="-1" title="이전 달">◀</button><button data-nav="1" title="다음 달">▶</button></div>
         <div class="datetitle">${year}년 ${month}월</div>
+        <!-- v1.7.5 — '이번 달' 버튼을 다른 탭처럼 *년 *월 바로 옆으로 (우측 끝에서 이동) -->
+        <button class="todaybtn" data-today="1">이번 달</button>
         <span class="wd">수업일 ${st.school}일</span>
         <div class="push"></div>
         <span class="meta">${st.elapsed}일 지남 · 출석률 ${st.rate}%</span>
         <button class="btn sm ${app.attMissingOnly ? 'primary' : 'soft'} missbtn" data-missbtn="1" title="이 달 결석·출석인정 중 서류가 안 낸 학생만 모아 봅니다">📄 서류 미제출자만 보기 <b id="missBtnN">${missing.length}</b></button>
-        <button class="todaybtn" data-today="1">이번 달</button>
       </div>
       <div class="grid-att13">
         <div class="col">

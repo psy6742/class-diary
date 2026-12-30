@@ -29,7 +29,7 @@ export function renderWeekMonth(root) {
   const sel = selectedDay(date, mode);
   if (mode === 'week') app.wmSel = sel;
   root.innerHTML = `
-    <div class="view v14wm">
+    <div class="view v14wm wm-${mode}">
       ${toolbarHTML(date, mode)}
       <div class="grid-wm">
         <div class="col wmleft">

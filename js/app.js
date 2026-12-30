@@ -22,7 +22,7 @@ import { renderLeave } from './views/leave.js';
 import { renderEvaluation } from './views/evaluation.js';
 import { openSettings } from './views/settings.js';
 import * as gdrive from './gdrive.js';
-import { seedSample, isSampleMode, upgradeSampleIfNeeded } from './seed.js';
+import { seedSample, upgradeSampleIfNeeded } from './seed.js';
 import { startAirClock } from './air.js';
 import { applySavedTheme } from './theme.js';
 import { applySavedLayout, watchLayout, applyRotation, rotationDeg } from './layout.js';
@@ -181,10 +181,7 @@ function renderHeader() {
   if (chip) chip.textContent = S.settings.className || '우리 반';
   document.title = `${S.settings.className || '우리 반'} 학급일지`;
 
-  // 예시 모드 배지 (상단 노란 배너 대신 제목 옆에만)
-  const ex = $('exBadge');
-  if (ex) ex.classList.toggle('hidden', !isSampleMode());
-
+  // v1.7.5 — 제목 옆 '예시' 알약은 없앴다 (실제 사용 화면 느낌으로)
   const tabs = $('tabs');
   if (tabs) {
     const active = SUBPAGES[app.tab] ? 'today' : app.tab;
