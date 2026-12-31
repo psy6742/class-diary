@@ -189,9 +189,12 @@ function renderHeader() {
   const tabs = $('tabs');
   if (tabs) {
     const active = SUBPAGES[app.tab] ? 'today' : app.tab;
-    const evalN = evalAlertsOn(todayISO()).length;      // v1.8.0 — 1주 전 ~ 평가 시기 알림 숫자 배지
+    const evalAlerts = evalAlertsOn(todayISO());      // v1.8.1 — 3단계 평가 알림: 오늘 평가 · 1주 전 예고 · 2주 전 시기 확인
+    const evalN = evalAlerts.length;
+    const evalTier = evalAlerts.some(a => a.phase === 'today') ? 'today' : evalAlerts.some(a => a.phase === 'soon') ? 'soon' : (evalN ? 'check' : '');
+    const evalTip = evalN ? `평가 알림 ${evalN}건 — ${['today', 'soon', 'check'].map(p => `${({ today: '오늘 평가', soon: '1주 전 예고', check: '2주 전 시기 확인' })[p]} ${evalAlerts.filter(a => a.phase === p).length}`).join(' · ')}` : '';
     tabs.innerHTML = TABS.map(t => {
-      const badge = t.id === 'evaluation' && evalN ? `<span class="tabbadge" title="평가 시기 1주 전 ~ 시기 안인 평가 ${evalN}건">${evalN > 9 ? '9+' : evalN}</span>` : '';
+      const badge = t.id === 'evaluation' && evalN ? `<span class="tabbadge tier-${evalTier}" title="${esc(evalTip)}">${evalN > 9 ? '9+' : evalN}</span>` : '';
       return `<button data-tab="${t.id}" class="${active === t.id ? 'on' : ''}">${t.label}${badge}</button>`;
     }).join('');
     tabs.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => app.go(b.dataset.tab));

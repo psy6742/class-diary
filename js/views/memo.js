@@ -13,7 +13,7 @@ import { Y, memoTabs, memosOfTab, addMemoTab, renameMemoTab, deleteMemoTab, touc
 import { app } from '../runtime.js';
 import { esc, uid, isoOf, shortMD } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, promptDlg } from '../ui.js';
-import { PenPad, PEN_COLORS } from '../pen.js';
+import { PenPad, PEN_COLORS, penOnlyPref, setPenOnlyPref } from '../pen.js';
 
 function tabs() { return memoTabs(); }
 
@@ -266,7 +266,7 @@ function openMemoForm(memo, tabId) {
   const curTab = isNew ? tabId : (m.tabId || tabId);
   const tabsNow = tabs().find(t => t.id === curTab) || tabs()[0] || { id: '', name: '메모' };
   let pad = null;
-  let penOnly0 = false;
+  let penOnly0 = penOnlyPref();       // v1.8.1 — 🖐 펜 전용 기본 ON · 기기에 기억
 
   openModal({
     key: 'memo-form',
@@ -319,6 +319,7 @@ function openMemoForm(memo, tabId) {
         po.setAttribute('aria-pressed', penOnly0 ? 'true' : 'false');
         po.onclick = () => {
           penOnly0 = !penOnly0;
+          setPenOnlyPref(penOnly0);
           pad.setPenOnly(penOnly0);
           po.classList.toggle('on', penOnly0);
           po.setAttribute('aria-pressed', penOnly0 ? 'true' : 'false');

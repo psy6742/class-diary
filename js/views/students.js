@@ -14,6 +14,7 @@ import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 import { openBundlePicker } from './bundle.js';
+import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 
 /* ───────── v1.7.8 — 보호자 · 연락처 도우미 ───────── */
 function phoneOf(s) {
@@ -53,6 +54,7 @@ export function renderStudents(root) {
         <div class="datetitle">👥 ${list.length}명 <span class="wd">남 ${boys} · 여 ${girls}</span> <span class="wd">번호순</span></div>
         <div class="push"></div>
         <button class="btn sm soft" data-paste="1">📋 엑셀 붙여넣기</button>
+        <button class="btn sm soft" data-pastefile="1" title=".xlsx · .xls · .csv · .hwpx 파일로 학생 명단을 바로 불러옵니다 (기기 안에서만)">📂 파일 불러오기</button>
         <button class="btn sm mint" data-bundle="1" title="고른 학생을 1명당 A4 1장으로 모아 봅니다">📋 모아보기</button>
         <button class="btn sm dark" data-replace="1">🔁 학생정보 교체</button>
         <button class="btn sm primary" data-add="1">+ 학생 추가</button>
@@ -90,6 +92,7 @@ function tableHTML(list) {
       <div class="small" style="margin-top:6px;line-height:1.6">엑셀에서 명단을 복사해 붙여넣으면 번호·성별·이름·생일·연락처·본교 형제가 한 번에 들어갑니다.</div>
       <div class="row" style="justify-content:center;margin-top:14px">
         <button class="btn primary" data-paste="1">📋 엑셀 붙여넣기</button>
+        <button class="btn soft" data-pastefile="1">📂 파일 불러오기</button>
         <button class="btn soft" data-add="1">＋ 학생 추가</button>
       </div>
     </div>`;
@@ -271,6 +274,7 @@ function wire(root) {
     toast('학생 메모를 지웠습니다');
   });
   onClick(root, '[data-paste]', () => openPaste(false));
+  onClick(root, '[data-pastefile]', () => openPaste(false, { pickFile: true }));
   onClick(root, '[data-bundle]', () => openBundlePicker());
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
@@ -575,10 +579,15 @@ function objectsFromMapped(dataRows, map) {
   return out;
 }
 
-export function openPaste(replaceMode) {
+export function openPaste(replaceMode, opts = {}) {
   const body = `
+    <div class="pst-drop" id="pstDrop">
+      <button type="button" class="btn sm primary" id="pstFileBtn">📂 파일 불러오기</button>
+      <span class="small">.xlsx · .xls · .csv · .hwpx 파일을 여기에 끌어다 놓거나 눌러서 고르세요 — 파일은 기기 안에서만 읽습니다</span>
+      <input type="file" id="pstFile" hidden>
+    </div>
     <div class="field">
-      <label>엑셀·한셀에서 복사한 학생 명단을 그대로 붙여넣으세요</label>
+      <label>또는 엑셀·한셀에서 복사한 학생 명단을 그대로 붙여넣으세요</label>
       <textarea id="pasteArea" rows="6" placeholder="번호	성별	이름	생일	알레르기	보호자1 연락처	보호자2 연락처	학생 연락처	본교 형제	우유"></textarea>
       <div class="hint">표 전체를 <b>딱 한 번</b> 그대로 복사해 붙여넣으세요 — 아래 <b>실제 표 미리보기</b>에서 열마다 역할을 드롭다운으로 바꿀 수 있어요.<br>머리글 줄(번호/이름 …)이 있으면 자동으로 추천하고, 없어도 값으로 추정합니다. 탭(엑셀·한셀) 구분 우선. 이름만 있어도 넣을 수 있고, 방과후·돌봄은 [하교 페이지]에서 분기별로 정합니다.</div>
     </div>
@@ -587,7 +596,7 @@ export function openPaste(replaceMode) {
     </div>
     <div id="preview" class="pst-preview" style="margin-top:10px"></div>`;
   openModal({
-    title: replaceMode ? '학생정보 교체' : '엑셀 붙여넣기', sub: replaceMode ? '지금 학생정보를 지우고 새로 넣습니다' : '빈 칸이 있으면 그대로 둡니다',
+    title: replaceMode ? '학생정보 교체' : '학생 명단 불러오기', sub: replaceMode ? '지금 학생정보를 지우고 새로 넣습니다 — 파일 · 엑셀 붙여넣기 모두 가능' : '파일(.xlsx · .xls · .csv · .hwpx) 또는 엑셀 붙여넣기 · 빈 칸은 그대로 둡니다',
     body, size: 'wide',
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="apply">${replaceMode ? '교체하기' : '넣기'}</button></div>`,
     onMount: ({ el, close }) => {
@@ -670,6 +679,59 @@ export function openPaste(replaceMode) {
         }
         if (e.target.id === 'pstFillGender') { fillGender = e.target.checked; renderPreview(); }
       });
+
+      /* v1.8.1 — 파일(.xlsx · .xls · .csv · .hwpx)로 바로 불러오기 (기기 안에서만) */
+      const fileIn = el.querySelector('#pstFile');
+      const dropBox = el.querySelector('#pstDrop');
+      const decodeTxt = buf => {
+        const u8 = new Uint8Array(buf);
+        if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
+        let text = new TextDecoder('utf-8').decode(u8);
+        if ((text.match(/\uFFFD/g) || []).length > 1) { try { const alt = new TextDecoder('euc-kr').decode(u8); if ((alt.match(/\uFFFD/g) || []).length < (text.match(/\uFFFD/g) || []).length) text = alt; } catch (e) { /* 무시 */ } }
+        return text;
+      };
+      const textMatrix = text => {
+        const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim() !== '');
+        if (!lines.length) return [];
+        const tab = (lines[0].match(/\t/g) || []).length;
+        const comma = (lines[0].match(/,/g) || []).length;
+        const delim = tab ? '\t' : (comma ? ',' : '');
+        if (delim === '\t') return lines.map(l => l.split('\t').map(x => x.replace(/\s+/g, ' ').trim()));
+        if (delim === ',') return lines.map(l => { const out = []; let cur = ''; let q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; } else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.replace(/\s+/g, ' ').trim()); cur = ''; } else cur += ch; } out.push(cur.replace(/\s+/g, ' ').trim()); return out; });
+        return lines.map(l => l.split(/\s{2,}/).map(x => x.trim()).filter(Boolean));
+      };
+      const bestTable = tables => {
+        const ok = (tables || []).map(t => (t || []).map(r => (r || []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()))).filter(t => t.some(r => r.some(c => c)));
+        ok.sort((a, b) => b.length - a.length || (b[0] || []).length - (a[0] || []).length);
+        return ok[0] || [];
+      };
+      const loadRosterFile = async f => {
+        if (!f) return;
+        const ext = (String(f.name || '').match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+        try {
+          let matrix = [];
+          if (ext === 'hwp') { toast('구버전 .hwp 파일은 바로 읽지 못합니다 — .hwpx 또는 .csv로 저장해 올려 주세요', 'err'); return; }
+          if (ext === 'csv' || ext === 'txt') matrix = textMatrix(decodeTxt(await f.arrayBuffer()));
+          else if (ext === 'xlsx') { const res = await readXlsx(await f.arrayBuffer()); matrix = bestTable((res.sheets || []).map(sh => sh.rows)); }
+          else if (ext === 'xls') { const res = await readXls(await f.arrayBuffer()); matrix = bestTable((res.sheets || []).map(sh => sh.rows)); }
+          else if (ext === 'hwpx') { const res = await readHwpx(await f.arrayBuffer()); matrix = bestTable(res.tables || []); }
+          else { toast('지원하지 않는 파일 형식입니다 — .xlsx · .xls · .csv · .hwpx', 'err'); return; }
+          if (!matrix.length) { toast('파일에서 학생 명단 표를 찾지 못했습니다', 'err'); return; }
+          ta.value = matrix.map(r => r.join('\t')).join('\n');
+          update();
+          toast(`${f.name} — ${matrix.length}줄을 읽었습니다. 아래 미리보기에서 열을 확인하세요`, 'ok');
+        } catch (e) {
+          toast('파일을 읽지 못했습니다 — ' + ((e && e.message === 'XLS_LOAD') ? '.xls 읽기 도구를 불러오지 못했습니다' : (e && e.message) || e), 'err');
+        }
+      };
+      el.querySelector('#pstFileBtn').onclick = () => fileIn.click();
+      fileIn.onchange = () => { const f = fileIn.files && fileIn.files[0]; if (f) loadRosterFile(f); fileIn.value = ''; };
+      if (dropBox) {
+        dropBox.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dropBox.classList.add('over'); });
+        dropBox.addEventListener('dragleave', e => { e.preventDefault(); dropBox.classList.remove('over'); });
+        dropBox.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dropBox.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadRosterFile(f); });
+      }
+      if (opts.pickFile) setTimeout(() => { try { fileIn.click(); } catch (e) { /* 무시 */ } }, 80);
 
       ta.addEventListener('input', update);
       ta.addEventListener('paste', () => setTimeout(update, 30));

@@ -15,7 +15,7 @@ import {
 import { app } from '../runtime.js';
 import { esc, uid, todayISO, shortMD, korDate } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, promptDlg, adjustDropText, isTouchOnlyDevice } from '../ui.js';
-import { readXlsx, readHwpx } from '../sheet-reader.js';
+import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 import {
   detectDocInfo, parseAnyPlan, inferSubject, normalizeSubject, monthToISO, normTermText,
   subjectFromStdCode, subjectFromText,
@@ -186,9 +186,8 @@ function evDetailHTML(e) {
       <button class="btn sm soft" data-deleval="${e.id}">삭제</button>
     </div>
     <div class="card-bd">
-      ${(e.standard || e.unit || e.area || e.element)
+      ${(e.standard || e.area || e.element)
       ? `<div class="evstdbox" id="evStd">
-          ${e.unit ? `<div class="evstdrow"><b>단원</b><span>${esc(e.unit)}</span></div>` : ''}
           ${e.area ? `<div class="evstdrow"><b>영역</b><span>${esc(e.area)}</span></div>` : ''}
           ${e.element ? `<div class="evstdrow"><b>평가 요소</b><span>${esc(e.element)}</span></div>` : ''}
           ${e.standard ? `<div class="evstdrow std"><b>성취기준</b><span>${esc(e.standard)}</span></div>` : ''}
@@ -527,6 +526,33 @@ function downloadNice() {
   toast('나이스에 붙여넣을 엑셀(CSV)을 받았습니다', 'ok');
 }
 
+
+/* v1.8.1 — 시기 글에서 날짜 읽기 · 실제 날짜 확정(e.dateFixed) 판단 */
+function p2n(n) { return String(n).padStart(2, '0'); }
+function dateFromWhenText(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  let m = t.match(/^(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})$/);
+  if (m) { const mo = Number(m[2]), da = Number(m[3]); if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) return `${m[1]}-${p2n(mo)}-${p2n(da)}`; }
+  m = t.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일$/);
+  if (m) { const mo = Number(m[1]), da = Number(m[2]); if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) { const yy = mo >= 3 ? Number(S.year) : Number(S.year) + 1; return `${yy}-${p2n(mo)}-${p2n(da)}`; } }
+  m = t.match(/^(\d{1,2})\s*[./]\s*(\d{1,2})$/);
+  if (m) { const mo = Number(m[1]), da = Number(m[2]); if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) { const yy = mo >= 3 ? Number(S.year) : Number(S.year) + 1; return `${yy}-${p2n(mo)}-${p2n(da)}`; } }
+  return '';
+}
+const PERIOD_ONLY_RE = /^\d{1,2}\s*월(?:\s*\d{1,2}\s*주차)?$/;
+/** 시기·날짜 입력값 → { when, date, dateFixed } */
+function resolveEvalDate(whenRaw, dateInp, dateWasChanged, prev) {
+  const dFromWhen = dateFromWhenText(whenRaw);
+  if (dFromWhen) return { when: dFromWhen, date: dFromWhen, dateFixed: true };
+  const w = whenRaw ? normWhenText(whenRaw) : '';
+  if (w && PERIOD_ONLY_RE.test(w)) {
+    if (dateWasChanged && dateInp) return { when: w, date: dateInp, dateFixed: true };
+    return { when: w, date: dateInp || (prev && prev.date) || todayISO(), dateFixed: false };
+  }
+  return { when: w, date: dateInp || (prev && prev.date) || todayISO(), dateFixed: true };
+}
+
 /* ───────── 새 평가 · 과목 ───────── */
 function openEvalForm() {
   const subs = subjects();
@@ -553,10 +579,9 @@ function openEvalForm() {
       </div>
       <div class="frow three">
         <div class="field"><label>학기</label><select id="e-term"><option value="1" ${app.evalTerm === '1' ? 'selected' : ''}>1학기</option><option value="2" ${app.evalTerm === '2' ? 'selected' : ''}>2학기</option></select></div>
-        <div class="field"><label>시기 (파일에 적힌 대로)</label><input type="text" id="e-when" placeholder="예: 4월 · 4월 3주차" autocomplete="off"></div>
-        <div class="field"><label>날짜 (달력용)</label><input type="date" id="e-date" value="${todayISO()}"></div>
+        <div class="field"><label>시기 (파일에 적힌 대로)</label><input type="text" id="e-when" placeholder="예: 4월 · 4월 3주차 · 5월 12일" autocomplete="off"></div>
+        <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="e-date" value="${todayISO()}"><div class="hint">날짜를 바꾸면 그 날 1주 전 📢 예고 + 당일 📝 · 시기만 적으면 2주 전 🗓️ 시기 확인</div></div>
       </div>
-      <div class="field"><label>단원 (선택)</label><input type="text" id="e-unit" placeholder="5단원"></div>
       <div class="field"><label>성취기준 (선택)</label><textarea id="e-standard" rows="2" placeholder="예: [2수01-02] …"></textarea></div>`,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">등록</button></div>`,
     onMount: ({ el, close }) => {
@@ -567,14 +592,17 @@ function openEvalForm() {
         const scheme = el.querySelector('#e-scheme').value;
         const whenRaw = el.querySelector('#e-when').value.trim();
         const dateInp = el.querySelector('#e-date').value;
+        const dateChanged = !!dateInp && dateInp !== todayISO();
+        const dd = resolveEvalDate(whenRaw, dateInp, dateChanged);
         const e = {
           id: uid('ev'), term: el.querySelector('#e-term').value, type: el.querySelector('#e-type').value,
-          subject: el.querySelector('#e-subject').value, date: dateInp || todayISO(),
-          title, unit: el.querySelector('#e-unit').value.trim(), total: Number(el.querySelector('#e-total').value) || 100,
+          subject: el.querySelector('#e-subject').value, date: dd.date || todayISO(),
+          title, total: Number(el.querySelector('#e-total').value) || 100,
           standard: el.querySelector('#e-standard').value.trim(),
           students: {}, createdAt: new Date().toISOString(),
         };
-        if (whenRaw) e.when = normWhenText(whenRaw);
+        if (dd.when) e.when = dd.when;
+        if (dd.dateFixed) e.dateFixed = true; else delete e.dateFixed;
         if (scheme !== 'default') setEvalScale(e, scheme);
         Y().evals = Y().evals || [];
         Y().evals.push(e);
@@ -648,11 +676,10 @@ function openEvalEdit(id) {
           <div class="field"><label>구분</label><select id="ed-type"><option value="단원" ${e.type === '단원' ? 'selected' : ''}>단원평가</option><option value="수행" ${e.type === '수행' ? 'selected' : ''}>수행평가</option></select></div>
         </div>
         <div class="frow three">
-          <div class="field"><label>평가 시기 (파일에 적힌 대로)</label><input type="text" id="ed-when" value="${esc(when0)}" placeholder="예: 4월 · 4월 3주차" autocomplete="off"><div class="hint">비우면 날짜로만 표시합니다</div></div>
-          <div class="field"><label>날짜 (달력·정렬용)</label><input type="date" id="ed-date" value="${esc(String(e.date || '').slice(0, 10))}"></div>
+          <div class="field"><label>평가 시기 (파일에 적힌 대로)</label><input type="text" id="ed-when" value="${esc(when0)}" placeholder="예: 4월 · 4월 3주차" autocomplete="off"><div class="hint">시기만 적으면 평가 2주 전에 🗓️ 시기 확인으로 알립니다</div></div>
+          <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="ed-date" value="${esc(String(e.date || '').slice(0, 10))}"><div class="hint">날짜를 정해 바꾸면 그 날 1주 전 📢 예고 + 당일 📝 로 알립니다</div></div>
           <div class="field"><label>배점</label><input type="number" id="ed-total" value="${Number(e.total) || 100}" min="1"></div>
         </div>
-        <div class="field"><label>단원 (선택)</label><input type="text" id="ed-unit" value="${esc(unit0)}" placeholder="단원명"></div>
         <div class="field"><label>성취기준 (선택)</label><textarea id="ed-standard" rows="2" placeholder="예: [2수01-02] …">${esc(std0)}</textarea></div>
         <div class="field"><label>평가 방식</label>
           <select id="ed-scheme">
@@ -698,16 +725,19 @@ function openEvalEdit(id) {
           if (!subs.includes(ns)) subs.push(ns);
           subject = ns;
         }
+        const origDate = String(e.date || '').slice(0, 10);
         const date = el.querySelector('#ed-date').value || e.date;
+        const dateChanged = !!date && date !== origDate;
         const v = schSel.value;
         e.term = el.querySelector('#ed-term').value;
         e.type = el.querySelector('#ed-type').value;
         e.subject = subject;
-        e.date = date;
         e.title = title;
         const whenTxt = el.querySelector('#ed-when').value.trim();
-        if (whenTxt) e.when = normWhenText(whenTxt); else delete e.when;
-        e.unit = el.querySelector('#ed-unit').value.trim();
+        const dd = resolveEvalDate(whenTxt, date, dateChanged, e);
+        e.date = dd.date || date;
+        if (dd.when) e.when = dd.when; else delete e.when;
+        if (dd.dateFixed) e.dateFixed = true; else delete e.dateFixed;
         e.total = Number(el.querySelector('#ed-total').value) || 100;
         const stdEl = el.querySelector('#ed-standard');
         if (stdEl) { const sv = stdEl.value.trim(); if (sv) e.standard = sv; else delete e.standard; }
@@ -757,7 +787,7 @@ function openSubjectForm() {
 const HWP_OLD_MSG = '구버전 .hwp 파일은 앱에서 바로 읽지 못합니다. 한글에서 .hwpx 또는 .csv로 저장해 올려 주세요.';
 const XLS_OLD_MSG = '구버전 .xls 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 .xlsx 또는 .csv로 저장해 올려 주세요.';
 const NO_ITEMS_MSG = '인식한 평가 항목이 없습니다. 파일 형식을 확인해 주세요.';
-const UNSUPPORTED_MSG = '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx 파일을 올려 주세요.';
+const UNSUPPORTED_MSG = '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .xls · .hwpx 파일을 올려 주세요.';
 
 function normImportDate(s) {
   const t = String(s || '').trim();
@@ -936,7 +966,7 @@ function openEvalImport() {
       <div class="updrop" id="imDrop">
         <div class="upic">📄</div>
         <div><b id="imDropTitle">평가계획 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small">.csv · .txt · .xlsx · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (서버·AI 전송 0)</div>
+        <div class="small">.csv · .txt · .xlsx · .xls · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (서버·AI 전송 0)</div>
         <input type="file" id="imFile" hidden>
       </div>
 
@@ -1049,7 +1079,6 @@ function openEvalImport() {
         const ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
         try {
           if (ext === 'hwp') { fail(HWP_OLD_MSG); return; }
-          if (ext === 'xls') { fail(XLS_OLD_MSG); return; }
           if (ext === 'csv' || ext === 'txt') {
             const buf = await f.arrayBuffer();
             const text = decodeTextBuffer(buf);
@@ -1068,9 +1097,9 @@ function openEvalImport() {
             done('plan', r.rows, '');
             return;
           }
-          if (ext === 'xlsx') {
+          if (ext === 'xlsx' || ext === 'xls') {
             const buf = await f.arrayBuffer();
-            const res = await readXlsx(buf);
+            const res = ext === 'xls' ? await readXls(buf) : await readXlsx(buf);
             let best = null; let sheetName = ''; let note = '';
             for (const sh of (res.sheets || [])) {
               const info = detectDocInfo(sh.rows.map(r => r.join(' ')), term0, baseYear);
@@ -1140,7 +1169,7 @@ function openEvalImport() {
       const drop = el.querySelector('#imDrop');
       const file = el.querySelector('#imFile');
       adjustDropText(drop, '#imDropTitle');
-      if (isTouchOnlyDevice()) { const sm = drop.querySelector('.small'); if (sm) sm.textContent = '.csv · .txt · .xlsx · .hwpx — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서 · 서버·AI 전송 0)'; }
+      if (isTouchOnlyDevice()) { const sm = drop.querySelector('.small'); if (sm) sm.textContent = '.csv · .txt · .xlsx · .xls · .hwpx — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서 · 서버·AI 전송 0)'; }
       drop.onclick = () => file.click();
       drop.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -1174,6 +1203,7 @@ function openEvalImport() {
             createdAt: new Date().toISOString(),
           };
           if (r.when) ev.when = r.when;                 // v1.8.0 — 파일에 적힌 시기 그대로 ('4월' · '4월 3주차')
+          if (r.when && dateFromWhenText(r.when)) ev.dateFixed = true;   // v1.8.1 — 파일에 날짜가 적혀 있으면 확정 날짜
           if (r.standard) ev.standard = r.standard;
           if (r.area) ev.area = r.area;
           if (r.element) ev.element = r.element;

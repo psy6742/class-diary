@@ -11,7 +11,9 @@ import {
   isSpecialist, setSpecialist, isPlaygroundPeriod, setPeriodField,
   isSchoolDay, infos, ATT, reorderInfos,
   birthdaysOn, birthdayMarksOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
+  specialRoomOn, roomIcon, lunchRunOn, evalAlertsOn, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf,
 } from './store.js';
+import { airIsBad, airBadShort, airBadLabel } from './air.js';
 import {
   esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO,
 } from './util.js';
@@ -48,6 +50,11 @@ const CTYPE = {
   obs: { ko: '관찰', ic: '👀', cls: 'obs' },
 };
 const CTYPE_LABEL = { phone: '전화', text: '문자', obs: '관찰', face: '면담' };
+const EVAL_TIER = {
+  today: { ic: '📝', label: '오늘 평가' },
+  soon: { ic: '📢', label: '예고' },
+  check: { ic: '🗓️', label: '시기 확인' },
+};
 
 const P = {
   tab: 'tt',
@@ -160,7 +167,7 @@ function periodRowHTML(p, idx, st) {
   const isNext = st.kind === 'next' && st.p && st.p.no === p.no;
   const isNow = st.kind === 'now' && st.p && st.p.no === p.no;
   const spec = isSpecialist(P.date, idx);
-  const pg = isPlaygroundPeriod(P.date, p.no);
+  const room = specialRoomOn(P.date, p.no);              // v1.8.1 — 특별실(운동장 포함)
   const note = slimNote(p);
   const empty = !String(p.page || '').trim() && !String(p.progress || '').trim();
   const flag = isNow ? '<span class="pflag now">지금</span>' : (isNext ? '<span class="pflag next">다음</span>' : '');
@@ -168,7 +175,7 @@ function periodRowHTML(p, idx, st) {
   return `<button class="prow2 ${isNow ? 'isnow' : ''} ${isNext ? 'isnext' : ''}" data-act="editper" data-idx="${idx}">
     <span class="pno2 ${subjCls(p.subject)}">${p.no}</span>
     <span class="pmain">
-      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${pg ? '<span class="proom">🏃 운동장</span>' : ''}${flag}</span>
+      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${room ? `<span class="proom">${roomIcon(room)} ${esc(room)}</span>` : ''}${flag}</span>
     </span>
     <span class="ptime">${esc(p.start || '')}–${esc(p.end || '')}</span>
     <span class="pnote ${empty ? 'empty' : ''}">${esc(note)}</span>
@@ -182,6 +189,8 @@ function screenTT() {
   const st = ttStatus(date, ps);
   const p4 = ps[3], p5 = ps[4];
   const lunchTime = (p4 && p5 && p4.end && p5.start) ? `${p4.end}–${p5.start}` : '12:10–13:00';
+  const lunchRun = lunchRunOn(date);                     // v1.8.1 — 점심시간 운동장 놀이 가능한 날
+  const lunchRunBad = lunchRun && date === todayISO() && airIsBad();
   const rows = [];
   ps.forEach((p, i) => {
     rows.push(periodRowHTML(p, i, st));
@@ -189,7 +198,7 @@ function screenTT() {
       rows.push(`<button class="lunch2" data-act="lunch" title="점심 ${esc(lunchTime)} · 눌러서 급식 식단 보기">
         <span class="lic">🍚</span>
         <span class="lmain">
-          <span class="ll1"><b>점심</b></span>
+          <span class="ll1"><b>점심</b>${lunchRun ? `<span class="prun${lunchRunBad ? ' bad' : ''}" title="${lunchRunBad ? esc(airBadLabel()) + ' — 실내 놀이로 바꿔 주세요' : '점심시간 운동장 놀이 가능한 날'}">🏃</span>` : ''}</span>
           <span class="lmenu" id="pLunchMenu">불러오는 중…</span>
         </span>
         <span class="lgo">급식 ›</span>
@@ -240,6 +249,17 @@ function screenTT() {
   const bdChip = bdm.length
     ? `<button class="pbd${bdm.some(x => x.moved) ? ' moved' : ''}" data-act="bday" title="${esc(bdTip)} — 눌러서 보기" aria-label="${esc(bdTip)} 생일 ${bdm.length}명 — 눌러서 보기">🎉 ${bdm.length}${bdm.some(x => x.moved) ? `<i>${Number(bdm.find(x => x.moved).birthDate.slice(5, 7))}/${Number(bdm.find(x => x.moved).birthDate.slice(8, 10))}</i>` : ''}</button>`
     : '';
+  /* v1.8.1 — 평가 알림 3단계 칩 (오늘 평가 · 1주 전 예고 · 2주 전 시기 확인) */
+  const evAlerts = evalAlertsOn(date);
+  const evCnt = { today: 0, soon: 0, check: 0 };
+  evAlerts.forEach(a => { if (evCnt[a.phase] != null) evCnt[a.phase]++; });
+  const evChips = ['today', 'soon', 'check'].filter(p => evCnt[p]).map(p => {
+    const t = EVAL_TIER[p];
+    return `<button class="pev tier-${p}" data-act="eval" title="${esc(t.label)} ${evCnt[p]}건 — 눌러서 보기" aria-label="${esc(t.label)} ${evCnt[p]}건">${t.ic} ${evCnt[p]}</button>`;
+  }).join('');
+  if (date === todayISO() && lunchRunBad) {
+    /* 오늘 점심 운동장 놀이 날 미세먼지 나쁨 — 점심 줄에 경고를 붙인다 */
+  }
 
   return `<div class="screen scroll ttscreen" data-screen="tt">
     <div class="datebar">
@@ -247,11 +267,12 @@ function screenTT() {
       <button class="navbtn" data-act="daymove" data-dir="-1" aria-label="이전 날">‹</button>
       <div class="dt">${dateLabel(date)}</div>
       <button class="navbtn" data-act="daymove" data-dir="1" aria-label="다음 날">›</button>
-      ${bdChip}
+      ${bdChip}${evChips}
       <span class="push"></span>
       <button class="today" data-act="daytoday">오늘</button>
     </div>
 
+    ${lunchRunBad ? `<div class="runwarnbar"><b>😷 ${esc(airBadShort())}</b> 미세먼지 나쁨 — 점심시간 운동장 놀이(🏃)는 실내 놀이로 바꿔 주세요</div>` : ''}
     ${nb}
 
     <section class="card ttv2">
@@ -846,6 +867,40 @@ function sheetHTML() {
       </div>
     </div>`;
   }
+  if (sh.type === 'eval') {
+    const date = sh.date || P.date;
+    const alerts = evalAlertsOn(date);
+    const rowsE = alerts.map(a => {
+      const e = a.e;
+      const t = EVAL_TIER[a.phase] || EVAL_TIER.check;
+      const kind = evalKindOf(e);
+      const levels = evalLevelsFor(e);
+      const crit = evalCriteriaOf(e);
+      const critRows = (kind !== 'record' && levels.length)
+        ? levels.filter(l => crit[l.ko]).map(l => `<div class="eal-crit"><b>${esc(l.mark)}${l.mark === l.ko ? '' : ' ' + esc(l.ko)}</b> ${esc(crit[l.ko])}</div>`).join('')
+        : '';
+      const when = a.phase === 'check' ? `🗓 시기 ${esc(evalWhenLabel(e))} · 날짜 미정` : `📅 ${a.dateISO ? `${Number(a.dateISO.slice(5, 7))}월 ${Number(a.dateISO.slice(8, 10))}일` : esc(evalWhenLabel(e))}`;
+      const pill = a.phase === 'today' ? '📝 오늘 평가' : a.phase === 'soon' ? `📢 예고 · ${a.dday}일 뒤` : `🗓️ 시기 확인 · ${a.dday}일 뒤 시작`;
+      return `<div class="eal-row tier-${a.phase}">
+        <div class="eal-hd"><span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span><b>${esc(e.subject)}</b><span class="eal-ti">${esc(e.title)}</span></div>
+        <div class="eal-meta"><span class="evalpill tier-${a.phase}">${pill}</span> ${when}</div>
+        ${e.standard ? `<div class="eal-std"><span>성취기준</span> ${esc(e.standard)}</div>` : ''}
+        ${critRows ? `<div class="eal-crits">${critRows}</div>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet evsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">📝</div>
+          <div class="tt"><h2>${esc(shortMD0(date))} (${wdName(date)}) 평가 알림</h2><div class="sub">오늘 평가 · 1주 전 예고 · 2주 전 시기 확인</div></div>
+          <button class="xbtn" data-act="close">✕</button>
+        </div>
+        <div class="eallist pevlist">${rowsE || '<div class="small">예정된 평가가 없습니다</div>'}</div>
+        <div class="sheet-actions"><button class="btn soft big grow" data-act="close">닫기</button></div>
+      </div>
+    </div>`;
+  }
   if (sh.type === 'leave') {
     const date = P.date;
     const q = quarterOf(date);
@@ -1115,6 +1170,7 @@ async function onShellClick(e) {
   }
   if (act === 'lunch') { openLunchSheet(); return; }
   if (act === 'bday') { P.sheet = { type: 'birthday', date: P.date }; renderPhone(); return; }
+  if (act === 'eval') { P.sheet = { type: 'eval', date: P.date }; renderPhone(); return; }
   if (act === 'leave') { P.sheet = { type: 'leave' }; renderPhone(); return; }
   /* v1.7.9 — 머리말 ☁️ 1탭 올리기 (연동 설정 시트 안 들어가고 바로 올림, 결과는 토스트) */
   if (act === 'cloudpush') {

@@ -13,7 +13,7 @@ import {
   evalAlertsOn, evalPeriodOf, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf, students as _students,
   nextClassDay, prevClassDay, upcomingClassDay,
   isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
-  isSpecialist, setSpecialist,
+  isSpecialist, setSpecialist, specialRoomOn, roomBadgeText, roomIcon, lunchRunOn,
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
@@ -21,7 +21,7 @@ import {
   subjectClass, isWeekend, pad2, uid, shortMD, addDaysISO
 } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, promptDlg, copyText, openDatePicker } from '../ui.js';
-import { PenPad, PEN_COLORS } from '../pen.js';
+import { PenPad, PEN_COLORS, penOnlyPref, setPenOnlyPref } from '../pen.js';
 import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, eventTimeLabel } from '../gcal.js';
 import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
@@ -32,7 +32,12 @@ import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notic
 /** v1.4.2 — 설정의 '하교 기능 사용' (기본 켜짐) */
 function leaveEnabled() { return S.settings.leaveEnabled !== false; }
 
-const penState = { tool: 'pen', color: PEN_COLORS[0], penOnly: false };
+const penState = { tool: 'pen', color: PEN_COLORS[0], penOnly: penOnlyPref() };   // v1.8.1 — 🖐 펜 전용 기본 ON
+const EVAL_TIER = {
+  today: { ic: '📝', label: '오늘 평가', title: '오늘 하는 평가' },
+  soon: { ic: '📢', label: '예고', title: '1주 전 예고' },
+  check: { ic: '🗓️', label: '시기 확인', title: '평가 시기 2주 전 — 실제 날짜를 정해 주세요' },
+};
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
 
 export function periodStatus(date) {
@@ -135,9 +140,13 @@ function dayBarHTML(date) {
   const badge = off ? `<span class="pill ${off.kind === 'vac' ? 'blue' : 'coral'}">${esc(off.ko)}</span>` : '';
   const bday = bdayBadgeHTML(date);
   const alerts = evalAlertsOn(date);
-  const ebadge = alerts.length
-    ? `<button type="button" class="eval-badge" data-evalalert="1" title="평가 시기 1주 전부터 알려줍니다 — 눌러서 과목·단원·시기·성취기준 확인">📝 평가 ${alerts.length}건</button>`
-    : '';
+  const cnt = { today: 0, soon: 0, check: 0 };
+  alerts.forEach(a => { if (cnt[a.phase] != null) cnt[a.phase]++; });
+  const ebadges = ['today', 'soon', 'check'].filter(p => cnt[p]).map(p => {
+    const t = EVAL_TIER[p];
+    const n = cnt[p];
+    return `<button type="button" class="eval-badge tier-${p}" data-evalalert="${p}" title="${esc(t.title)} ${n}건 — 눌러서 과목·단원·시기·성취기준 확인">${t.ic} ${esc(t.label)}${p === 'soon' ? ' ' + n : ' ' + n}</button>`;
+  }).join('');
   return `<div class="daybar">
     <div class="nav">
       <button data-nav="-1" title="이전 날 (←)">◀</button>
@@ -145,14 +154,14 @@ function dayBarHTML(date) {
     </div>
     <div class="datetitle">${korDate(date, false)} <span class="wd">${wdName(date)}요일</span> ${badge}</div>
     <button class="todaybtn" data-today="1">오늘</button>
-    ${ebadge}
+    ${ebadges}
     ${bday}
     <div class="push"></div>
     ${airHTML()}
   </div>`;
 }
 
-/* 📝 평가 알약 → 과목·단원·시기·성취기준·단계별 기준 팝업 */
+/* 📝 평가 알약 → 과목·단원·시기·성취기준·단계별 기준 팝업 (v1.8.1 — 3단계 색·형태) */
 function openEvalAlertPop(date) {
   const alerts = evalAlertsOn(date);
   const rows = alerts.map(a => {
@@ -163,16 +172,27 @@ function openEvalAlertPop(date) {
     const critRows = (kind !== 'record' && levels.length)
       ? levels.filter(l => crit[l.ko]).map(l => `<div class="eal-crit"><b>${esc(l.mark)}${l.mark === l.ko ? '' : ' ' + esc(l.ko)}</b> ${esc(crit[l.ko])}</div>`).join('')
       : '';
-    const phase = a.phase === 'now' ? `<span class="pill coral">지금 평가 시기</span>` : `<span class="pill amber">${a.dday}일 뒤 시작</span>`;
-    return `<div class="eal-row">
-      <div class="eal-hd"><span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span><b>${esc(e.subject)}</b><span class="eal-ti">${esc(e.title)}</span>${phase}</div>
-      <div class="eal-meta">🗓 평가 시기 <b>${esc(evalWhenLabel(e))}</b>${e.unit ? ` · 단원 ${esc(e.unit)}` : ''}</div>
+    const tier = EVAL_TIER[a.phase] || EVAL_TIER.check;
+    const phase = a.phase === 'today'
+      ? `<span class="evalpill tier-today">📝 오늘 평가</span>`
+      : a.phase === 'soon'
+        ? `<span class="evalpill tier-soon">📢 예고 · ${a.dday}일 뒤</span>`
+        : `<span class="evalpill tier-check">🗓️ 시기 확인 · ${a.dday}일 뒤 시작</span>`;
+    const whenLine = a.phase === 'check'
+      ? `🗓 시기 <b>${esc(evalWhenLabel(e))}</b> · 아직 날짜 미정 — 실제 날짜를 정하면 1주 전에 📢 예고로 알려 드려요`
+      : `📅 평가일 <b>${esc(a.dateISO ? `${Number(a.dateISO.slice(5, 7))}월 ${Number(a.dateISO.slice(8, 10))}일` : evalWhenLabel(e))}</b>`;
+    return `<div class="eal-row tier-${a.phase}">
+      <div class="eal-hd"><span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span><b>${esc(e.subject)}</b><span class="eal-ti">${esc(e.title)}</span><span class="push"></span>${phase}</div>
+      <div class="eal-meta">${whenLine}${e.unit ? ` · 단원 ${esc(e.unit)}` : ''}</div>
       ${e.standard ? `<div class="eal-std"><span>성취기준</span> ${esc(e.standard)}</div>` : ''}
       ${critRows ? `<div class="eal-crits">${critRows}</div>` : ''}
     </div>`;
   }).join('');
+  const cnt = { today: 0, soon: 0, check: 0 };
+  alerts.forEach(a => { if (cnt[a.phase] != null) cnt[a.phase]++; });
+  const sub = `${korDate(date)} · 오늘 평가 ${cnt.today} · 1주 전 예고 ${cnt.soon} · 2주 전 시기 확인 ${cnt.check}`;
   openModal({
-    key: 'evalAlert', title: '📝 평가 시기 알림', sub: `${korDate(date)} · 1주 전 ~ 평가 시기 안에 있는 평가 ${alerts.length}건`,
+    key: 'evalAlert', title: '📝 평가 알림', sub,
     body: `<div class="eallist">${rows || '<div class="small">예정된 평가가 없습니다</div>'}</div>`,
     footer: `<button class="btn soft" data-a="cancel">닫기</button><div class="push"><button class="btn primary" data-a="go">📝 평가 탭 열기</button></div>`,
     onMount: ({ el, close }) => {
@@ -190,8 +210,7 @@ function wireDayBar(root, date) {
     app.selPeriod = null;
     app.render();
   });
-  const ev = root.querySelector('[data-evalalert]');
-  if (ev) ev.onclick = () => openEvalAlertPop(date);
+  root.querySelectorAll('[data-evalalert]').forEach(ev => ev.onclick = () => openEvalAlertPop(date));
   const t = root.querySelector('[data-today]');
   if (t) t.onclick = () => {
     const today = todayISO();
@@ -786,11 +805,12 @@ function timetableCardHTML(date) {
   ps.forEach((p, i) => {
     const inNow = isToday && minutesOf(p.start) != null && minutesOf(p.end) != null && nowMin >= minutesOf(p.start) && nowMin < minutesOf(p.end);
     const bad = airWarnOn(p, date);
-    const pg = isPlaygroundPeriod(date, p.no);
+    const room = specialRoomOn(date, p.no);            // v1.8.1 — 특별실(운동장 포함)
+    const pg = room === '운동장';
     const spec = isSpecialist(date, i);
-    rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : ''} — 눌러서 필기·쪽수 적기">
+    rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : (room ? ' · ' + esc(room) + ' 사용' : '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${pg && !bad ? '<span class="pgmark" title="운동장 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">🏃</span>' : ''}</div>
+      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${room && !bad ? `<span class="roommark${pg ? ' pgmark' : ''}" title="${esc(room)} 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">${roomIcon(room)} ${esc(room)}</span>` : ''}</div>
       <div class="pg14 ${p.page ? '' : 'none'}">${p.page ? esc(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
@@ -799,10 +819,12 @@ function timetableCardHTML(date) {
     // 점심 — 4교시와 5교시 사이 (나머지 교시와 같은 크기)
     if (i === 3 && ps.length >= 5) {
       const from = ps[3].end || '12:10', to = ps[4].start || '13:00';
+      const run = lunchRunOn(date);                     // v1.8.1 — 점심시간 운동장 놀이 가능한 날
+      const runBad = run && date === todayISO() && airIsBad();
       /* v1.7.4 — 본문을 누르면 오늘 급식 상세 팝업 · 오른쪽 [ 급식 → ] 버튼을 누르면 급식 화면 */
       rows.push(`<div class="period p14 lunch14" data-lunch="1" title="점심 — 본문을 누르면 오늘 급식 자세히 보기 · [급식 →] 버튼을 누르면 식단 화면${' · ' + esc(from)}–${esc(to)}">
         <div class="no">🍚</div>
-        <div class="sj14"><span class="subj14">점심</span></div>
+        <div class="sj14"><span class="subj14">점심</span>${run ? `<span class="runmark${runBad ? ' airbad' : ''}" title="${runBad ? esc(airBadLabel()) + ' — 점심시간 운동장 놀이는 실내 놀이로 바꿔 주세요' : '점심시간 운동장 놀이 가능한 날'}">🏃</span>` : ''}${runBad ? `<span class="runwarn" title="${esc(airBadLabel())} — 점심시간 운동장 놀이는 실내 놀이로 바꿔 주세요">😷 ${esc(airBadShort())}</span>` : ''}</div>
         <div class="pr14 lunchbody" id="lunchMenu"><span class="lmenu">불러오는 중…</span></div>
         <button type="button" class="go14" data-lunch-go="1" title="이번 달 식단 화면으로 이동">급식 →</button>
       </div>`);
@@ -957,6 +979,7 @@ export function openDayTimetable(date) {
             if (prev.progress) out.progress = prev.progress;
             if (Array.isArray(prev.strokes) && prev.strokes.length) out.strokes = prev.strokes;
             if (prev.specialist !== undefined) out.specialist = prev.specialist;
+            if (prev.room) out.room = prev.room;      // v1.8.1 — 특별실 유지
           }
           return out;
         });
@@ -1169,6 +1192,7 @@ function wirePen(root, date) {
   po.classList.toggle('on', penState.penOnly);
   po.onclick = () => {
     penState.penOnly = !penState.penOnly;
+    setPenOnlyPref(penState.penOnly);                 // v1.8.1 — 토글 상태를 기기에 기억
     pad.setPenOnly(penState.penOnly);
     po.classList.toggle('on', penState.penOnly);
     toast(penState.penOnly ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');

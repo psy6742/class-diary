@@ -56,6 +56,9 @@ export function renderChecklist(root) {
   /* v1.7.8 — 미제출자만 보기 옆 항목 드롭다운: 지금 탭에 없는 항목이면 전체 항목으로 초기화 */
   if (app.checkMissingItem && !list.some(c => c.id === app.checkMissingItem)) app.checkMissingItem = null;
   const filterItem = app.checkMissingItem ? list.find(c => c.id === app.checkMissingItem) : null;
+  /* v1.8.1 — 항목을 고르면 그 항목만 보이고 나머지 열·목록은 화면에서만 숨긴다 (데이터는 절대 지우지 않는다) */
+  const hideOthers = !!(app.checkMissingOnly && filterItem);
+  const showList = hideOthers ? [filterItem] : list;
   const isMiss = (c, s) => { const v = cellOf(c, s.id); return v === '' || v === undefined; };
   const listStudents = app.checkMissingOnly
     ? students().filter(s => filterItem ? isMiss(filterItem, s) : list.some(c => isMiss(c, s)))
@@ -90,12 +93,12 @@ export function renderChecklist(root) {
             <button class="ctabtool" data-deltab="1" title="이 탭 지우기">✕</button>
           </div>
           <div class="card-bd tight">
-            ${tableHTML(listStudents, list)}
+            ${tableHTML(listStudents, showList)}
           </div>
-          <div class="card-ft">칸을 누르면 <b>미완료 → 완료 → 해당없음</b> 순서로 바뀝니다 · 항목 이름을 누르면 이름·마감일·기록 방식을 고칩니다.</div>
+          <div class="card-ft">칸을 누르면 <b>미완료 → 완료 → 해당없음</b> 순서로 바뀝니다 · 항목 이름을 누르면 이름·마감일·기록 방식을 고칩니다.${hideOthers ? ' · 지금은 <b>고른 항목만</b> 보입니다(다른 항목은 숨김만, 기록 그대로 유지)' : ''}</div>
         </section>
         <div class="col miss-col">
-          ${missingCard(list, tab.name)}
+          ${missingCard(showList, tab.name)}
         </div>
       </div>
     </div>`;
@@ -358,7 +361,9 @@ function paintMissing(root) {
   const box = root.querySelector('.misscard');
   if (!box || !box.parentNode) return;
   const tabName = (tabs().find(t => t.id === activeTabId()) || {}).name || '체크';
-  const html = missingCard(items(), tabName);
+  const all = items();
+  const showList = (app.checkMissingOnly && app.checkMissingItem) ? all.filter(c => c.id === app.checkMissingItem) : all;   // v1.8.1 — 필터 중에는 그 항목만
+  const html = missingCard(showList.length ? showList : all, tabName);
   const tmp = document.createElement('div');
   tmp.innerHTML = html;
   box.replaceWith(tmp.firstElementChild);

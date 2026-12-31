@@ -8,6 +8,7 @@ import {
   exportObject, importObject, wipeAll, flushNow, ensureSettingsSchema,
   playgroundBase, setPlaygroundBase, upcomingClassDay,
   EVAL_LEVELS, evalLevelsOf, evalLevelsFull, setEvalLevelDefs, hiddenEvalRecordCount,
+  ROOM_PRESETS, roomRules, lunchRules, roomRuleSummary, roomIcon,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
@@ -33,13 +34,13 @@ const OFFICES = [
 
 const SECTIONS = [
   { id: 'class', label: '학급 정보' },
-  { id: 'timetable', label: '시간표' },
-  { id: 'calendar', label: '공휴일·방학' },
+  { id: 'schedule', label: '학사일정' },
+  { id: 'eval', label: '평가' },
   { id: 'features', label: '화면·기능' },
   { id: 'etc', label: '기타 설정' },
 ];
-/* v1.5 — 예전 탭 이름으로 열던 곳(급식·학년도)을 새 5탭으로 잇는다 */
-const SECTION_ALIAS = { year: 'class', school: 'class', air: 'timetable', gcal: 'etc', backup: 'etc', data: 'etc' };
+/* v1.8.1 — 예전 탭 이름(시간표·공휴일·방학·급식·학년도·미세먼지)을 새 5탭으로 잇는다 */
+const SECTION_ALIAS = { year: 'class', school: 'class', air: 'class', timetable: 'schedule', calendar: 'schedule', gcal: 'etc', backup: 'etc', data: 'etc' };
 
 export function openSettings(startSection) {
   ensureSettingsSchema();            // v1.4.2 — 옛 설정에 school·meal·air 가 없어도 화면이 깨지지 않게
@@ -52,8 +53,8 @@ export function openSettings(startSection) {
     </div>
     <div class="setbody" id="setBody">
       ${classSection()}
-      ${timetableSection()}
-      ${calendarSettingsSection()}
+      ${scheduleSection()}
+      ${evalSection()}
       ${featuresSection()}
       ${etcSection()}
       ${aboutSection()}
@@ -168,17 +169,14 @@ function featuresSection() {
   </div>`;
 }
 
-/* ───────── ① 학급 정보 — 학년도 · 학급 · 학교·급식 · 평가 단계 · 하교 기능 ───────── */
+/* ───────── ① 학급 정보 — 학년도 · 학급 · 학교·급식 · 미세먼지 · 하교 기능 (v1.8.1 간격 압축) ───────── */
 function classSection() {
   const s = S.settings;
   const sc = s.school || {};
   const meal = s.meal || {};
   const on = s.leaveEnabled !== false;
-  const levels = evalLevelsOf();
-  const isFour = levels.length >= 4;
-  const full = evalLevelsFull();
   return `<div class="section" id="sec-class">
-    <h4>🏫 학급 정보 <span class="sub">학년도 · 학교 · 급식 · 평가 단계 · 하교</span></h4>
+    <h4>🏫 학급 정보 <span class="sub">학년도 · 학교 · 급식 · 미세먼지 · 하교</span></h4>
 
     <div class="setblock">
       <div class="themehd"><b>📆 학년도</b><span class="themehint">지금 · ${S.year}학년도</span></div>
@@ -186,45 +184,40 @@ function classSection() {
         ${S.settings.years.map(y => `<button class="btn ${y === S.year ? 'dark' : 'soft'} sm" data-year="${y}">${y}학년도${y === S.year ? ' · 사용 중' : ''}</button>`).join('')}
         <button class="btn sm soft" data-newyear="1">＋ 새 학년도</button>
       </div>
-      <div class="hint" style="margin-top:7px">학년도마다 명단·일지·상담·평가 단계를 따로 보관합니다. 새 학년도를 만들면 기본 시간표·학급 설정은 이어집니다.</div>
-      ${S.settings.years.length > 1 ? `<button class="btn sm danger" style="margin-top:8px" data-delyear="1">지금 학년도(${S.year}) 기록 지우기</button>` : ''}
+      <div class="hint" style="margin-top:5px">학년도마다 명단·일지·상담·평가 단계를 따로 보관합니다. 새 학년도를 만들어도 키·주소 설정은 그대로 남습니다.</div>
+      ${S.settings.years.length > 1 ? `<button class="btn sm danger" style="margin-top:6px" data-delyear="1">지금 학년도(${S.year}) 기록 지우기</button>` : ''}
     </div>
 
     <div class="setblock">
       <div class="themehd"><b>✏️ 학급</b></div>
-      <div class="frow">
-        <div class="field"><label>학급 이름</label><input type="text" data-set="className" value="${esc(s.className || '')}" placeholder="예: 3학년 2반"></div>
-        <div class="field"><label>담임 (동그라미 글자)</label><input type="text" data-set="teacherName" maxlength="2" value="${esc(s.teacherName || '')}" placeholder="김"></div>
-      </div>
-      <div class="frow">
-        <div class="field"><label>기준 정상근무일 (월)</label><input type="number" data-set="baseWorkdays" min="1" max="31" value="${Number(s.baseWorkdays) || 15}">
-          <div class="hint">월간 ‘이번 달 한눈에’의 기준 일수입니다.</div></div>
-        <div class="field"><label>학교 이름</label><input type="text" id="schoolQ" value="${esc(sc.schoolName || s.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
+      <div class="crow crow-class">
+        <div class="cfield"><label>학급 이름</label><input type="text" data-set="className" value="${esc(s.className || '')}" placeholder="예: 3학년 2반"></div>
+        <div class="cfield csm" title="월간 ‘이번 달 한눈에’의 기준 정상근무일"><label>기준 근무일</label><input type="number" data-set="baseWorkdays" min="1" max="31" value="${Number(s.baseWorkdays) || 15}"></div>
+        <div class="cfield"><label>학교 이름</label><input type="text" id="schoolQ" value="${esc(sc.schoolName || s.schoolName || '')}" placeholder="예: 답십리초등학교"></div>
       </div>
     </div>
 
     <div class="setblock">
       <div class="themehd"><b>🍚 학교 정보 · 급식</b><span class="themehint">NEIS</span></div>
-      <div class="frow">
-        <div class="field"><label>교육청</label>
+      <div class="crow crow-meal">
+        <div class="cfield"><label>교육청</label>
           <select data-school="officeCode">
             <option value="">교육청 선택</option>
             ${OFFICES.map(([c, n]) => `<option value="${c}" ${sc.officeCode === c ? 'selected' : ''}>${n}</option>`).join('')}
           </select>
         </div>
-        <div class="field"><label>NEIS 인증키</label><input type="text" data-meal="key" value="${esc(meal.key || '')}" placeholder="open.neis.go.kr 에서 발급" autocomplete="off">
-          <div class="hint">키가 없으면 <b>예시 식단</b>으로 채웁니다.</div></div>
+        <div class="cfield"><label>NEIS 인증키</label><input type="text" data-meal="key" value="${esc(meal.key || '')}" placeholder="open.neis.go.kr 에서 발급" autocomplete="off"></div>
+        <div class="crow-act">
+          <button class="btn sm soft" id="schoolSearch">🔍 학교 찾기</button>
+          <button class="btn sm soft" id="mealTest">이번 달 급식</button>
+          <label class="checkline"><input type="checkbox" data-meal="useExample" ${meal.useExample ? 'checked' : ''}> 예시 식단</label>
+        </div>
       </div>
-      <div class="row" style="gap:8px;margin-top:6px">
-        <button class="btn sm soft" id="schoolSearch">🔍 학교 찾기</button>
-        <button class="btn sm soft" id="mealTest">이번 달 급식 불러오기</button>
-        <label class="checkline"><input type="checkbox" data-meal="useExample" ${meal.useExample ? 'checked' : ''}> 예시 식단 보기</label>
-      </div>
-      <div class="small" id="schoolMsg" style="margin-top:6px">${sc.schoolCode ? `등록됨 · ${esc(sc.schoolName || '')} (${esc(sc.schoolCode)})` : '학교를 찾아 등록하면 급식 탭에 식단이 들어옵니다'}</div>
-      <div id="schoolResults" style="margin-top:8px"></div>
+      <div class="small" id="schoolMsg" style="margin-top:4px">${sc.schoolCode ? `등록됨 · ${esc(sc.schoolName || '')} (${esc(sc.schoolCode)})` : '학교를 찾아 등록하면 급식 탭에 식단이 들어옵니다 · 키가 없으면 예시 식단'}</div>
+      <div id="schoolResults" style="margin-top:6px"></div>
     </div>
 
-    ${evalLevelBlock(levels, isFour, full)}
+    ${airBlock()}
 
     <div class="setrow" id="setLeaveRow">
       <div class="srow-ic">🚸</div>
@@ -237,6 +230,27 @@ function classSection() {
         <i></i>
       </label>
     </div>
+  </div>`;
+}
+
+/* ───────── v1.8.1 새 탭: 평가 (학급정보에서 분리) ───────── */
+function evalSection() {
+  const levels = evalLevelsOf();
+  const isFour = levels.length >= 4;
+  const full = evalLevelsFull();
+  return `<div class="section" id="sec-eval">
+    <h4>📊 평가 <span class="sub">평가 단계 · 기호 · 문구</span></h4>
+    ${evalLevelBlock(levels, isFour, full)}
+  </div>`;
+}
+
+/* ───────── v1.8.1 학사일정 탭 — 시간표 + 특별실 · 점심 운동장 놀이 + 공휴일·방학 + 학기 종료일 ───────── */
+function scheduleSection() {
+  return `<div class="section" id="sec-schedule">
+    <h4>🕘 학사일정 <span class="sub">시간표 · 특별실 · 점심 운동장 · 공휴일 · 방학 · 학기 종료일</span></h4>
+    ${timetableBlock()}
+    ${specialRulesBlock()}
+    ${calendarSettingsBlock()}
   </div>`;
 }
 
@@ -274,13 +288,11 @@ function evalLevelBlock(levels, isFour, full) {
     </div>`;
 }
 
-/* ───────── 요일별 시간표 ───────── */
-function timetableSection() {
+/* ───────── 요일별 시간표 (v1.8.1 — 하단 중복 '전담 교과'·'운동장 스케줄' 삭제, 특별실은 교시 편집에) ───────── */
+function timetableBlock() {
   const tt = yearTimetable(S.year);
-  const maxP = Math.max(6, ...WEEKDAYS.map(w => (tt[w.key] || []).length));
-  const pg = playgroundBase(S.year);
-  return `<div class="section" id="sec-timetable">
-    <h4>🕘 요일별 기본 시간표 <span class="sub">${S.year}학년도 · 요일마다 교시·시간·과목을 다르게</span></h4>
+  return `<div class="setblock ttblock">
+    <div class="themehd"><b>🕘 요일별 기본 시간표</b><span class="themehint">${S.year}학년도 · 교시마다 전담·특별실</span></div>
     <div class="tablewrap">
       <table class="t">
         <thead><tr><th>요일</th><th>교시 · 시간 · 과목</th><th style="width:64px"></th></tr></thead>
@@ -289,62 +301,41 @@ function timetableSection() {
     const arr = tt[w.key] || [];
     return `<tr>
               <td class="nm">${w.ko}요일</td>
-              <td>${arr.length ? arr.map(p => `<span class="tag" style="margin:1px 2px">${p.no}. ${esc(p.subject || '—')} <span style="color:var(--t-tx5)">${esc(p.start || '')}~${esc(p.end || '')}</span></span>`).join('') : '<span class="mut">비어 있음</span>'}</td>
+              <td>${arr.length ? arr.map(p => `<span class="tag" style="margin:1px 2px">${p.no}. ${esc(p.subject || '—')} <span style="color:var(--t-tx5)">${esc(p.start || '')}~${esc(p.end || '')}</span>${p.specialist === true ? ' <b class="ttspec">전담</b>' : ''}${p.room ? ` <b class="ttroom">${roomIcon(p.room)} ${esc(p.room)}</b>` : ''}</span>`).join('') : '<span class="mut">비어 있음</span>'}</td>
               <td><button class="btn sm soft" data-tt="${w.key}">편집</button></td>
             </tr>`;
   }).join('')}
         </tbody>
       </table>
     </div>
-    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요.</div>
+    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요. <b>편집</b>에서 교시마다 <b>전담</b>·<b>특별실</b>을 고릅니다.</div>
+  </div>`;
+}
 
-    <div class="pgbox">
-      <div class="pgbox-hd">
-        <b>🏃 운동장 사용 스케줄</b>
-        <span class="sub">운동장을 쓰는 교시를 체크해 두면, 미세먼지·초미세먼지가 ‘나쁨’ 이상인 날 경고가 뜹니다.</span>
-      </div>
-      <div class="pggrid">
-        <div class="pgrow pgh" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))"><span class="pgwd"></span>${Array.from({ length: maxP }, (_, i) => `<span class="pgnum">${i + 1}교시</span>`).join('')}</div>
-        ${WEEKDAYS.map(w => {
-    const arr = tt[w.key] || [];
-    const on = pg[w.key] || [];
-    return `<div class="pgrow" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))">
-            <span class="pgwd">${w.ko}</span>
-            ${Array.from({ length: maxP }, (_, i) => {
-      const no = i + 1;
-      const p = arr[i];
-      const isOn = on.includes(no);
-      return `<button class="pgcell ${isOn ? 'on' : ''} ${p ? '' : 'void'}" data-pg="${w.key}" data-no="${no}" title="${w.ko}요일 ${no}교시 ${p ? esc(p.subject || '과목 없음') : '(교시 없음)'}">${p ? esc(p.subject || '—') : '·'}</button>`;
-    }).join('')}
-          </div>`;
-  }).join('')}
-      </div>
-      <div class="pgnote">누른 칸이 운동장 사용 교시입니다 — 오늘 일지에서는 발바닥(🏃) 표시가 뜨고, 그 날만 바꾸려면 <b>✏️ 시간표 수정</b>에서 🏃를 누르세요.</div>
+/* v1.8.1 — 특별실 사용 조건 · 점심시간 운동장 놀이 규칙 목록 */
+function specialRulesBlock() {
+  const rr = roomRules(S.year);
+  const lr = lunchRules(S.year);
+  const row = (r, i, kind) => `<div class="rulerow" data-rule="${kind}:${i}">
+      <span class="rroom">${kind === 'lunch' ? '🏃 점심 운동장' : `${roomIcon(r.room)} ${esc(r.room)}`}</span>
+      <span class="rsum">${esc(roomRuleSummary(r))}</span>
+      <button class="btn sm soft" data-editrule="${kind}:${i}">수정</button>
+      <button class="btn sm danger" data-delrule="${kind}:${i}" aria-label="규칙 삭제">✕</button>
+    </div>`;
+  return `<div class="setblock specrules">
+    <div class="themehd"><b>🏫 특별실 사용 조건</b><span class="themehint">매주 · 격주 · 요일 · 월 · 특정 날짜 · 학기 조합</span></div>
+    <div class="rulelist" id="roomRuleList">
+      ${rr.length ? rr.map((r, i) => row(r, i, 'room')).join('') : '<div class="small">등록된 특별실 조건이 없습니다 — [+ 특별실 규칙 추가]로 만드세요.</div>'}
     </div>
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm soft" id="addRoomRule" data-addrule="room">＋ 특별실 규칙 추가</button></div>
+    <div class="rulehint">· 요일별 시간표 편집에서 고른 특별실은 <b>매주</b> 그 요일·교시에 적용됩니다.<br>· 여기 규칙은 조건을 골라 조합합니다 — 안 고른 조건은 ‘제한 없음’(요일을 안 고르면 월~금 모두). <b>운동장</b>이면 미세먼지 ‘나쁨’ 때 실내 대체 경고가 뜹니다.</div>
 
-    <div class="pgbox specbox">
-      <div class="pgbox-hd">
-        <b>👩‍🏫 전담 교과</b>
-        <span class="sub">교과전담 교사가 들어오는 교시를 켜 두면 오늘 일지 왼쪽 시간표에 보라색 <b>전담</b> 배지가 뜹니다.</span>
-      </div>
-      <div class="pggrid">
-        <div class="pgrow pgh" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))"><span class="pgwd"></span>${Array.from({ length: maxP }, (_, i) => `<span class="pgnum">${i + 1}교시</span>`).join('')}</div>
-        ${WEEKDAYS.map(w => {
-    const arr = tt[w.key] || [];
-    return `<div class="pgrow" style="grid-template-columns:22px repeat(${maxP},minmax(0,1fr))">
-            <span class="pgwd">${w.ko}</span>
-            ${Array.from({ length: maxP }, (_, i) => {
-      const no = i + 1;
-      const p = arr[i];
-      const isOn = !!(p && p.specialist === true);
-      return `<button class="pgcell spcell ${isOn ? 'on' : ''} ${p ? '' : 'void'}" data-specrow="${w.key}" data-no="${no}" data-spec="${isOn ? '1' : '0'}" aria-pressed="${isOn ? 'true' : 'false'}" title="${w.ko}요일 ${no}교시 ${p ? esc(p.subject || '과목 없음') : '(교시 없음)'} — ${isOn ? '전담 켜짐 (누르면 끄기)' : '전담 아님 (누르면 켜기)'}">${isOn ? '전담' : (p ? esc(p.subject || '—') : '·')}</button>`;
-    }).join('')}
-          </div>`;
-  }).join('')}
-      </div>
-      <div class="pgnote">누른 칸이 <b>전담 교과</b>입니다 — 오늘 일지 왼쪽에 <b>전담</b> 배지가 뜨고, 그 날 하루만 바꾸려면 오늘 일지 오른쪽 수업 필기 머리의 <b>[ 전담 ]</b>을 누르세요.</div>
+    <div class="themehd" style="margin-top:12px"><b>🏃 점심시간 운동장 놀이 가능한 날</b><span class="themehint">수업 탭 ‘점심’ 옆에 🏃</span></div>
+    <div class="rulelist" id="lunchRuleList">
+      ${lr.length ? lr.map((r, i) => row(r, i, 'lunch')).join('') : '<div class="small">등록된 점심 운동장 놀이 날이 없습니다.</div>'}
     </div>
-    ${airBlock()}
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm soft" id="addLunchRule" data-addrule="lunch">＋ 점심 운동장 규칙 추가</button></div>
+    <div class="rulehint">· 특별실과 같은 조건(매주·격주·요일·월·특정 날짜·학기)으로 정합니다. 그 날 수업 탭 ‘점심’ 옆에 <b>🏃</b>가 뜨고, 미세먼지 나쁨이면 실내 놀이 안내로 바뀝니다.</div>
   </div>`;
 }
 
@@ -353,14 +344,45 @@ function openTimetableEditor(key) {
   const w = WEEKDAYS.find(x => x.key === key);
   const list = JSON.parse(JSON.stringify(tt[key] || []));
   openModal({
-    key: 'ttEditor', title: `${w.ko}요일 기본 시간표`, sub: `${S.year}학년도`, size: 'wide',
+    key: 'ttEditor', title: `${w.ko}요일 기본 시간표`, sub: `${S.year}학년도 · 교시마다 전담·특별실`, size: 'wide',
     body: `<div id="ttRows"></div>
       <button class="addline" id="ttAdd">+ 교시 추가</button>
-      <div class="hint" style="margin-top:8px">여기서 고친 내용은 앞으로의 ${w.ko}요일에 적용됩니다. 이미 적어 둔 날짜의 기록은 바뀌지 않습니다.</div>`,
+      <div class="hint" style="margin-top:8px">여기서 고친 내용은 앞으로의 ${w.ko}요일에 적용됩니다. 이미 적어 둔 날짜의 기록은 바뀌지 않습니다.<br><b>전담</b>을 켜면 ‘전담’ 배지가, <b>특별실</b>을 고르면 수업 탭 교시 칸에 특별실 배지가 뜹니다(운동장은 미세먼지 경고 연동).</div>`,
     footer: `<button class="btn soft" data-a="copy">다른 요일에서 가져오기</button><div class="push">
       <button class="btn soft" data-a="cancel">취소</button><button class="btn primary" data-a="save">저장</button></div>`,
     onMount: ({ el, close }) => {
       const rows = el.querySelector('#ttRows');
+      const openRoomPicker = (i) => {
+        if (!list[i]) return;
+        const cur = list[i].room || '';
+        openModal({
+          key: 'ttRoomPick', title: '특별실 선택', sub: `${w.ko}요일 ${list[i].no}교시 · 매주 적용`, size: 'slim',
+          body: `<div class="roompick">
+            <button type="button" class="roomopt ${!cur ? 'on' : ''}" data-roompick="">없음</button>
+            ${ROOM_PRESETS.map(r => `<button type="button" class="roomopt ${cur === r.name ? 'on' : ''}" data-roompick="${esc(r.name)}">${r.icon} ${esc(r.name)}</button>`).join('')}
+            <button type="button" class="roomopt ${cur && !ROOM_PRESETS.some(r => r.name === cur) ? 'on' : ''}" data-roompick="__custom">✏️ 직접 입력…</button>
+            <input type="text" id="roomCustom" class="tin" placeholder="예: 가사실 · 어학실" value="${cur && !ROOM_PRESETS.some(r => r.name === cur) ? esc(cur) : ''}" style="margin-top:6px;width:100%">
+            <button type="button" class="btn sm primary" id="roomCustomOk" style="margin-top:6px;width:100%">직접 입력 이름으로 고르기</button>
+          </div>`,
+          onMount: ({ el: e2, close: c2 }) => {
+            const setRoom = (name) => {
+              if (!list[i]) return;
+              if (name) list[i].room = name; else delete list[i].room;
+              draw(); c2();
+              toast(name ? `${name} 특별실로 정했습니다 — 저장을 눌러 주세요` : '특별실을 해제했습니다');
+            };
+            e2.querySelectorAll('[data-roompick]').forEach(b => b.onclick = () => {
+              if (b.dataset.roompick === '__custom') { const inp = e2.querySelector('#roomCustom'); inp.focus(); inp.select(); return; }
+              setRoom(b.dataset.roompick);
+            });
+            e2.querySelector('#roomCustomOk').onclick = () => {
+              const v = e2.querySelector('#roomCustom').value.trim();
+              if (!v) { toast('특별실 이름을 적어 주세요', 'err'); return; }
+              setRoom(v);
+            };
+          }
+        });
+      };
       const draw = () => {
         rows.innerHTML = list.map((p, i) => `<div class="dttrow">
           <input type="number" value="${p.no}" data-i="${i}" data-f="no" class="ttin" style="width:52px">
@@ -368,6 +390,7 @@ function openTimetableEditor(key) {
           <input type="time" value="${esc(p.end || '')}" data-i="${i}" data-f="end" class="ttin" style="width:108px">
           <input type="text" value="${esc(p.subject || '')}" data-i="${i}" data-f="subject" class="ttin" placeholder="과목" style="flex:1;min-width:0">
           <button class="spbtn ${p.specialist === true ? 'on' : ''}" data-sprow="${i}" title="교과전담 교사가 들어오는 교시">전담</button>
+          <button class="roombtn ${p.room ? 'on' : ''}" data-roomrow="${i}" title="특별실 선택">${p.room ? `${roomIcon(p.room)} ${esc(p.room)}` : '특별실'}</button>
           <button class="btn sm danger" data-del="${i}">✕</button>
         </div>`).join('') || '<div class="small">교시가 없습니다 · [+ 교시 추가]</div>';
         rows.querySelectorAll('.ttin').forEach(inp => {
@@ -382,6 +405,7 @@ function openTimetableEditor(key) {
           p.specialist = p.specialist !== true;
           b.classList.toggle('on', p.specialist);
         });
+        rows.querySelectorAll('[data-roomrow]').forEach(b => b.onclick = () => openRoomPicker(Number(b.dataset.roomrow)));
         rows.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
           list.splice(Number(b.dataset.del), 1);
           list.forEach((p, i) => { p.no = i + 1; });
@@ -413,6 +437,7 @@ function openTimetableEditor(key) {
         yearTimetable(S.year)[key] = list.map((p, i) => {
           const out = { no: i + 1, start: p.start, end: p.end, subject: p.subject };
           if (p.specialist === true) out.specialist = true;      // v1.7.0 — 전담 교과
+          if (p.room) out.room = String(p.room).trim();          // v1.8.1 — 특별실 (매주)
           return out;
         });
         touch(); close();
@@ -422,18 +447,173 @@ function openTimetableEditor(key) {
     }
   });
 }
+function mondayOfTodayISO() {
+  const dt = new Date(todayISO() + 'T00:00:00');
+  const dow = (dt.getDay() + 6) % 7;
+  dt.setDate(dt.getDate() - dow);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+/* ───────── v1.8.1 특별실 · 점심 운동장 놀이 규칙 편집 (조건 조합) ───────── */
+function openRoomRuleEditor(kind, idx) {
+  const isLunch = kind === 'lunch';
+  const list = isLunch ? lunchRules(S.year) : roomRules(S.year);
+  const isNew = idx == null || idx < 0 || !list[idx];
+  const r0 = isNew
+    ? { room: '운동장', wd: [], periods: [], repeat: 'weekly', ref: mondayOfTodayISO(), months: [], dates: [], terms: [] }
+    : JSON.parse(JSON.stringify(list[idx]));
+  const draft = {
+    id: r0.id || ('rr-' + Date.now().toString(36)),
+    room: isLunch ? '운동장' : (r0.room || '운동장'),
+    wd: Array.isArray(r0.wd) ? r0.wd.slice() : [],
+    periods: Array.isArray(r0.periods) ? r0.periods.map(Number).slice() : [],
+    repeat: r0.repeat === 'odd' || r0.repeat === 'even' ? r0.repeat : 'weekly',
+    ref: r0.ref || mondayOfTodayISO(),
+    months: Array.isArray(r0.months) ? r0.months.map(Number) : [],
+    dates: Array.isArray(r0.dates) ? r0.dates.slice() : [],
+    terms: Array.isArray(r0.terms) ? r0.terms.slice() : [],
+  };
+  const body = `<div class="rform">
+    ${isLunch ? '' : `<div class="rsec"><label>특별실</label>
+      <div class="opts roomopts">${ROOM_PRESETS.map(r => `<button type="button" class="optbtn" data-rr-room="${esc(r.name)}">${r.icon} ${esc(r.name)}</button>`).join('')}</div>
+      <input type="text" id="rrRoomCustom" class="tin" placeholder="직접 입력 (예: 가사실 · 어학실)" value="${ROOM_PRESETS.some(r => r.name === draft.room) ? '' : esc(draft.room)}" style="margin-top:5px;width:100%">
+    </div>
+    <div class="rsec"><label>교시</label>
+      <div class="opts">${Array.from({ length: 8 }, (_, i) => `<button type="button" class="optbtn" data-rr-period="${i + 1}">${i + 1}교시</button>`).join('')}</div>
+    </div>`}
+    <div class="rsec"><label>요일 <span class="small">안 고르면 월~금 모두</span></label>
+      <div class="opts">${WEEKDAYS.map(w => `<button type="button" class="optbtn" data-rr-wd="${w.key}">${w.ko}</button>`).join('')}</div>
+    </div>
+    <div class="rsec"><label>반복</label>
+      <div class="opts">
+        <button type="button" class="optbtn" data-rr-repeat="weekly">매주</button>
+        <button type="button" class="optbtn" data-rr-repeat="odd">격주(홀주)</button>
+        <button type="button" class="optbtn" data-rr-repeat="even">격주(짝주)</button>
+      </div>
+      <div class="row rrref" style="gap:6px;margin-top:5px;align-items:center"><span class="small">격주 기준일 — 기준일이 든 주가 홀주</span><input type="date" id="rrRef" value="${esc(draft.ref)}"></div>
+    </div>
+    <div class="rsec"><label>학기</label>
+      <div class="opts">
+        <button type="button" class="optbtn" data-rr-term="all">1·2학기 전체</button>
+        <button type="button" class="optbtn" data-rr-term="1">1학기</button>
+        <button type="button" class="optbtn" data-rr-term="2">2학기</button>
+      </div>
+    </div>
+    <div class="rsec"><label>월 <span class="small">안 고르면 모든 달</span></label>
+      <div class="opts">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => `<button type="button" class="optbtn" data-rr-month="${m}">${m}월</button>`).join('')}</div>
+    </div>
+    <div class="rsec"><label>특정 날짜 직접 지정 <span class="small">넣으면 그 날짜에만 적용 · 비우면 날짜 제한 없음</span></label>
+      <div class="row" style="gap:6px"><input type="date" id="rrDate"><button type="button" class="btn sm soft" id="rrDateAdd">＋ 날짜 추가</button></div>
+      <div class="datechips" id="rrDates"></div>
+    </div>
+  </div>`;
+  openModal({
+    key: 'roomRule', size: 'wide',
+    title: isLunch ? (isNew ? '점심시간 운동장 놀이 규칙 추가' : '점심시간 운동장 놀이 규칙 수정') : (isNew ? '특별실 규칙 추가' : '특별실 규칙 수정'),
+    sub: `${S.year}학년도 · 조건을 골라 조합합니다 (안 고른 조건은 제한 없음)`,
+    body,
+    footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">저장</button></div>`,
+    onMount: ({ el, close }) => {
+      const paint = () => {
+        el.querySelectorAll('[data-rr-room]').forEach(b => b.classList.toggle('on', b.dataset.rrRoom === draft.room));
+        el.querySelectorAll('[data-rr-period]').forEach(b => b.classList.toggle('on', draft.periods.includes(Number(b.dataset.rrPeriod))));
+        el.querySelectorAll('[data-rr-wd]').forEach(b => b.classList.toggle('on', draft.wd.includes(b.dataset.rrWd)));
+        el.querySelectorAll('[data-rr-repeat]').forEach(b => b.classList.toggle('on', b.dataset.rrRepeat === draft.repeat));
+        el.querySelectorAll('[data-rr-term]').forEach(b => {
+          const k = b.dataset.rrTerm;
+          const on = k === 'all' ? draft.terms.length === 0 : (draft.terms.length === 1 && draft.terms[0] === k);
+          b.classList.toggle('on', on);
+        });
+        el.querySelectorAll('[data-rr-month]').forEach(b => b.classList.toggle('on', draft.months.includes(Number(b.dataset.rrMonth))));
+        const dc = el.querySelector('#rrDates');
+        if (dc) dc.innerHTML = draft.dates.length
+          ? draft.dates.slice().sort().map(d => `<span class="tag blue">${esc(d)} <button type="button" data-rr-deldate="${esc(d)}" style="color:var(--t-coral-tx);font-weight:700">✕</button></span>`).join('')
+          : '<span class="small">지정한 날짜 없음</span>';
+        el.querySelectorAll('[data-rr-deldate]').forEach(b => b.onclick = () => { draft.dates = draft.dates.filter(x => x !== b.dataset.rrDeldate); paint(); });
+      };
+      if (!isLunch) {
+        el.querySelectorAll('[data-rr-room]').forEach(b => b.onclick = () => { draft.room = b.dataset.rrRoom; el.querySelector('#rrRoomCustom').value = ''; paint(); });
+        const rc = el.querySelector('#rrRoomCustom');
+        if (rc) rc.oninput = () => { if (rc.value.trim()) { draft.room = rc.value.trim(); paint(); } };
+        el.querySelectorAll('[data-rr-period]').forEach(b => b.onclick = () => {
+          const no = Number(b.dataset.rrPeriod);
+          const at = draft.periods.indexOf(no);
+          if (at >= 0) draft.periods.splice(at, 1); else draft.periods.push(no);
+          paint();
+        });
+      }
+      el.querySelectorAll('[data-rr-wd]').forEach(b => b.onclick = () => {
+        const k = b.dataset.rrWd;
+        const at = draft.wd.indexOf(k);
+        if (at >= 0) draft.wd.splice(at, 1); else draft.wd.push(k);
+        paint();
+      });
+      el.querySelectorAll('[data-rr-repeat]').forEach(b => b.onclick = () => { draft.repeat = b.dataset.rrRepeat; paint(); });
+      const refInp = el.querySelector('#rrRef');
+      if (refInp) refInp.onchange = () => { draft.ref = refInp.value || mondayOfTodayISO(); };
+      el.querySelectorAll('[data-rr-term]').forEach(b => b.onclick = () => { draft.terms = b.dataset.rrTerm === 'all' ? [] : [b.dataset.rrTerm]; paint(); });
+      el.querySelectorAll('[data-rr-month]').forEach(b => b.onclick = () => {
+        const m = Number(b.dataset.rrMonth);
+        const at = draft.months.indexOf(m);
+        if (at >= 0) draft.months.splice(at, 1); else draft.months.push(m);
+        paint();
+      });
+      el.querySelector('#rrDateAdd').onclick = () => {
+        const d = el.querySelector('#rrDate').value;
+        if (!d) { toast('날짜를 고르세요', 'err'); return; }
+        if (!draft.dates.includes(d)) draft.dates.push(d);
+        paint();
+      };
+      el.querySelector('[data-a=cancel]').onclick = close;
+      el.querySelector('[data-a=save]').onclick = () => {
+        if (isLunch) draft.room = '운동장';
+        if (!isLunch && (!String(draft.room || '').trim())) { toast('특별실을 골라 주세요', 'err'); return; }
+        if (!isLunch && !draft.periods.length) { toast('교시를 하나 이상 골라 주세요', 'err'); return; }
+        if (draft.repeat !== 'weekly' && !/^\d{4}-\d{2}-\d{2}$/.test(String(draft.ref || ''))) { toast('격주 기준일을 골라 주세요', 'err'); return; }
+        const out = {
+          id: draft.id, room: String(draft.room).trim(),
+          wd: draft.wd.slice(),
+          periods: isLunch ? [] : draft.periods.slice().sort((a, b) => a - b),
+          repeat: draft.repeat, ref: draft.ref,
+          months: draft.months.slice().sort((a, b) => a - b),
+          dates: draft.dates.slice().sort(),
+          terms: draft.terms.slice(),
+        };
+        if (isNew) list.push(out); else list[idx] = out;
+        touch(); close();
+        openSettings('schedule');
+        app.render();
+        toast(isLunch ? '점심시간 운동장 놀이 규칙을 저장했습니다' : `${out.room} 특별실 규칙을 저장했습니다`, 'ok');
+      };
+      paint();
+    }
+  });
+}
+
 function addMin(hhmm, n) {
   const [h, m] = String(hhmm || '09:00').split(':').map(Number);
   const t = h * 60 + m + n;
   return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 }
 
-/* ───────── 공휴일 · 방학 ───────── */
-function calendarSettingsSection() {
+/* ───────── 공휴일 · 방학 · 학기 종료일 (v1.8.1 — 학사일정 탭 안) ───────── */
+function calendarSettingsBlock() {
   const hol = (S.settings.holidays[S.year] || []);
   const vac = (S.settings.vacations[S.year] || []);
-  return `<div class="section" id="sec-calendar">
-    <h4>🎌 공휴일 · 방학 <span class="sub">월간 수업일수 계산에 반영됩니다</span></h4>
+  const se1 = (S.settings.semesterEnd1 || {})[S.year] || '';
+  const se2 = (S.settings.semesterEnd2 || {})[S.year] || '';
+  const fb = (S.settings.semesterEnd || {})[S.year] || '';
+  return `<div class="setblock calholblock" id="calSettBlock">
+    <div class="themehd"><b>📆 학기 종료일</b><span class="themehint">월간 ‘남은 수업시수’ 계산</span></div>
+    <div class="crow crow-sem">
+      <div class="cfield"><label>1학기 종료일</label><input type="date" id="semEnd1" value="${esc(se1)}"></div>
+      <div class="cfield"><label>2학기 종료일</label><input type="date" id="semEnd2" value="${esc(se2)}"></div>
+    </div>
+    <div class="hint" style="margin-top:4px">비워 두면 기존 학기말(${esc(fb)}) 기준으로 계산합니다. 3~8월은 1학기, 9~2월은 2학기로 나눕니다.</div>
+  </div>
+
+  <div class="setblock calholblock">
+    <div class="themehd"><b>🎌 공휴일 · 방학</b><span class="themehint">월간 수업일수 계산에 반영</span></div>
     <div class="row" style="gap:6px;margin-bottom:6px">
       <input type="date" id="holDate">
       <input type="text" id="holName" placeholder="이름 (예: 성탄절)" class="tin">
@@ -813,6 +993,41 @@ function wireSettings(el, close) {
 
   el.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => openTimetableEditor(b.dataset.tt));
 
+  /* ═══ v1.8.1 — 학기 종료일 (1·2학기 남은 수업시수 계산) ═══ */
+  const sem1 = el.querySelector('#semEnd1');
+  if (sem1) {
+    sem1.onchange = () => {
+      if (!S.settings.semesterEnd1) S.settings.semesterEnd1 = {};
+      S.settings.semesterEnd1[S.year] = sem1.value || '';
+      touch({ silent: true });
+      app.render();
+    };
+  }
+  const sem2 = el.querySelector('#semEnd2');
+  if (sem2) {
+    sem2.onchange = () => {
+      if (!S.settings.semesterEnd2) S.settings.semesterEnd2 = {};
+      S.settings.semesterEnd2[S.year] = sem2.value || '';
+      touch({ silent: true });
+      app.render();
+    };
+  }
+  /* ═══ v1.8.1 — 특별실 · 점심 운동장 놀이 규칙 추가/수정/삭제 ═══ */
+  el.querySelectorAll('[data-addrule]').forEach(b => b.onclick = () => openRoomRuleEditor(b.dataset.addrule, -1));
+  el.querySelectorAll('[data-editrule]').forEach(b => b.onclick = () => {
+    const [kind, i] = String(b.dataset.editrule).split(':');
+    openRoomRuleEditor(kind, Number(i));
+  });
+  el.querySelectorAll('[data-delrule]').forEach(b => b.onclick = async () => {
+    const [kind, i] = String(b.dataset.delrule).split(':');
+    const list = kind === 'lunch' ? lunchRules(S.year) : roomRules(S.year);
+    if (!list[Number(i)]) return;
+    if (!(await confirmDlg('이 규칙을 지울까요?', { ok: '지우기', danger: true }))) return;
+    list.splice(Number(i), 1);
+    touch(); close(); openSettings('schedule'); app.render();
+    toast('규칙을 지웠습니다');
+  });
+
   // 운동장 사용 스케줄 — 요일·교시를 눌러 켜고 끈다
   el.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => {
     const wd = b.dataset.pg, no = Number(b.dataset.no);
@@ -1028,7 +1243,7 @@ function wireSettings(el, close) {
       touch();
       app.render();
       close();
-      openSettings('class');
+      openSettings('eval');
       toast(`${S.year}학년도 평가를 ${n}단계(${levels.map(l => l.mark).join(' ')} ${levels.map(l => l.ko).join(' · ')})로 저장했습니다${hidden ? ` — 보관한 ‘노력요함’ 기록 ${hidden}건은 다시 4단계로 돌리면 살아납니다` : ''}`, 'ok');
     };
     const lvResetBtn = el.querySelector('#lvReset');
@@ -1037,7 +1252,7 @@ function wireSettings(el, close) {
       touch();
       app.render();
       close();
-      openSettings('class');
+      openSettings('eval');
       toast('평가 단계를 기본값(◎ ○ △ ×)으로 되돌렸습니다', 'ok');
     };
   }

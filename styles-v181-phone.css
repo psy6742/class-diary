@@ -1,0 +1,57 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v181-phone.css — v1.8.1 📱 폰 컴팩트 모드 (≤768px)
+   · 특별실 배지 (운동장과 같은 모양 · 종류별 이름)
+   · 점심 🏃 · 미세먼지 나쁨 경고 띠
+   · 평가 알림 3단계 칩 (오늘 평가 · 예고 · 시기 확인) + 알림 시트
+   ══════════════════════════════════════════════════════════════ */
+
+/* 특별실 배지 — 기존 운동장(🏃 운동장) 배지와 같은 모양 */
+#phoneApp .proom { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 점심 줄 🏃 */
+#phoneApp .lunch2 .ll1 { display: flex; align-items: center; gap: 4px; }
+#phoneApp .lunch2 .prun {
+  display: inline-flex; align-items: center; justify-content: center; height: 19px; padding: 0 4px;
+  border-radius: 6px; font-size: 12px; line-height: 1;
+  background: var(--t-mint-soft); border: 1px solid var(--t-mint-line);
+}
+#phoneApp .lunch2 .prun.bad { background: #FBE3DE; border-color: #F0C0B7; }
+#phoneApp .runwarnbar {
+  flex: 0 0 auto; margin: 0 2px 6px; padding: 6px 9px; border-radius: 9px;
+  background: #FBE3DE; border: 1px solid #F0C0B7; color: #B04238; font-size: 11.5px; font-weight: 700; line-height: 1.4;
+}
+#phoneApp .runwarnbar b { margin-right: 4px; }
+
+/* 평가 알림 3단계 칩 (날짜 띠) */
+#phoneApp .datebar .pev {
+  flex: 0 0 auto; height: 27px; padding: 0 7px; border-radius: 999px;
+  font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; line-height: 1;
+  display: inline-flex; align-items: center; gap: 2px; cursor: pointer;
+}
+#phoneApp .datebar .pev.tier-check { background: #FFF8DC; border: 1.5px dashed #D9A520; color: #8A6608; }
+#phoneApp .datebar .pev.tier-soon { background: #FFE8CC; border: 1px solid #F0B069; color: #A5520A; }
+#phoneApp .datebar .pev.tier-today { background: #1F7A3D; border: 1px solid #1F7A3D; color: #fff; }
+#phoneApp .datebar .pev:active { transform: scale(.95); }
+
+/* 평가 알림 시트 */
+#phoneApp .evsheet .evsheet-list, #phoneApp .evsheet .eallist { display: flex; flex-direction: column; gap: 7px; max-height: 50vh; overflow: auto; margin-top: 8px; }
+#phoneApp .evsheet .eal-row { border-radius: 10px; padding: 7px 9px; background: var(--t-sf1); border: 1px solid var(--t-ln2); }
+#phoneApp .evsheet .eal-row.tier-check { border: 1.5px dashed #D9A520; background: #FFFDF2; }
+#phoneApp .evsheet .eal-row.tier-soon { border: 1px solid #F0B069; background: #FFF8F0; }
+#phoneApp .evsheet .eal-row.tier-today { border: 1.5px solid #1F7A3D; background: #F0F8F2; }
+#phoneApp .evsheet .eal-hd { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+#phoneApp .evsheet .eal-hd b { font-size: 13.5px; font-weight: 800; color: var(--t-tx0); }
+#phoneApp .evsheet .eal-hd .eal-ti { font-size: 12px; font-weight: 700; color: var(--t-tx1); }
+#phoneApp .evsheet .eal-meta { margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--t-tx2); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+#phoneApp .evsheet .evalpill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+#phoneApp .evsheet .evalpill.tier-check { background: #FFF8DC; border: 1.5px dashed #D9A520; color: #8A6608; }
+#phoneApp .evsheet .evalpill.tier-soon { background: #FFE8CC; border: 1px solid #F0B069; color: #A5520A; }
+#phoneApp .evsheet .evalpill.tier-today { background: #1F7A3D; color: #fff; }
+#phoneApp .evsheet .eal-std { margin-top: 4px; font-size: 11px; line-height: 1.5; color: var(--t-tx1); background: var(--t-sf0); border: 1px solid var(--t-ln2); border-radius: 8px; padding: 4px 7px; }
+#phoneApp .evsheet .eal-std span { font-weight: 800; color: var(--t-tx3); font-size: 10px; margin-right: 4px; }
+#phoneApp .evsheet .eal-crit { font-size: 10.5px; line-height: 1.5; color: var(--t-tx2); }
+#phoneApp .evsheet .eal-crit b { color: var(--t-tx1); font-weight: 800; margin-right: 4px; }
+
+@media (max-width: 380px) {
+  #phoneApp .datebar .pev { padding: 0 5px; font-size: 10.5px; height: 25px; }
+}

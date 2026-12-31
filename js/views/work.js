@@ -55,17 +55,11 @@ function filteredList() {
 const isWorkEvent = ev => String(ev.calendarName || '') === '업무';
 const isWorkTabEvent = ev => String(ev.calendarName || '') === '업무' || String(ev.calendarName || '') === '학사일정';
 
-/** 일정 제목으로 색만 골라 준다 (회의·점검·연구·연수·보고·행사) */
-function kindOf(title) {
-  const t = String(title || '');
-  if (/연수|연구|협의회|워크숍|강의/.test(t)) return 'study';
-  if (/회의|위원회|협의|면담|상담/.test(t)) return 'meet';
-  if (/점검|확인|실사|마감|입력/.test(t)) return 'check';
-  if (/보고|제출|공문|안내|계획/.test(t)) return 'report';
-  if (/행사|식|축제|발표|송년|방학|개학/.test(t)) return 'event';
-  return 'etc';
+/** v1.8.1 — 업무 달력은 학사일정 / 업무(구글 업무 캘린더) / 메모 3종만 — 키워드 자동 분류(회의·점검·연구연수·보고·행사) 삭제 */
+function kindOf(ev) {
+  const cal = typeof ev === 'string' ? ev : String((ev && ev.calendarName) || '');
+  return cal === '학사일정' ? 'school' : 'work';
 }
-const KIND_LABEL = { meet: '회의', check: '점검', study: '연구·연수', report: '보고', event: '행사' };
 
 /* 손글씨 획 → SVG (미니 미리보기용, 0~1 좌표를 1000 칸으로 옮긴다) */
 const INK_OK = /^[#0-9a-zA-Z(),.%\s-]*$/;
@@ -123,9 +117,9 @@ export function renderWork(root) {
           <div class="wcal-wd">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
           <div class="wcal" id="wcalGrid" style="--rows:${calRows(ym)}">${calCellsHTML(ym, sel)}</div>
           <div class="wcal-legend">
-            ${Object.keys(KIND_LABEL).map(k => `<span class="lg"><i class="sw c-${k}"></i>${KIND_LABEL[k]}</span>`).join('')}
-            <span class="lg school">📌 학사일정</span>
-            <span class="lg mint">✎ 업무 메모</span>
+            <span class="lg"><i class="sw c-school"></i>학사일정</span>
+            <span class="lg"><i class="sw c-work"></i>업무 (구글 업무 캘린더)</span>
+            <span class="lg"><i class="sw c-memo"></i>✎ 메모</span>
           </div>
         </div>
       </section>
@@ -201,7 +195,7 @@ function calCellsHTML(ym, sel) {
     /* v1.8.0 — 업무 탭 달력에는 학급일지의 학사일정·업무도 함께 보인다 */
     const localEvs = eventsOn(iso).filter(e => e.kind === 'work' || e.kind === 'school');
     let left = n;
-    let titles = localEvs.slice(0, 2).map(e => `<span class="wmt ev ${e.kind === 'school' ? 'school' : 'work'}" title="${esc(e.title)} · ${e.kind === 'school' ? '학사일정' : '업무'}">${e.kind === 'school' ? '📌' : '📋'} ${esc(e.title)}</span>`).join('');
+    let titles = localEvs.slice(0, 2).map(e => `<span class="wmt ev ${e.kind === 'school' ? 'school' : 'work'}" title="${esc(e.title)} · ${e.kind === 'school' ? '학사일정' : '업무'}">${esc(e.title)}</span>`).join('');
     if (n) {
       const room = Math.max(0, 2 - localEvs.length);
       mine.slice(0, room || 0).forEach(m => {
@@ -242,7 +236,7 @@ function paintCalendarEvents(root, ym) {
       if (!host) return;
       host.innerHTML = list.slice(0, 2).map(ev => {
         const sch = String(ev.calendarName || '') === '학사일정';
-        return `<span class="wev ${sch ? 'c-event school' : 'c-' + kindOf(ev.title)}" title="${esc(ev.title)} · ${esc(ev.calendarName || '')} · ${esc(eventTimeLabel(ev))}">${sch ? '📌 ' : ''}${esc(ev.title)}</span>`;
+        return `<span class="wev ${sch ? 'c-school school' : 'c-work'}" title="${esc(ev.title)} · ${esc(ev.calendarName || '')} · ${esc(eventTimeLabel(ev))}">${esc(ev.title)}</span>`;
       }).join('') + (list.length > 2 ? `<span class="wev more">+${list.length - 2}</span>` : '');
     });
   }).catch(() => { });
@@ -261,14 +255,14 @@ function paintDayEvents(root, date) {
       <span class="ic">✎</span><span class="t">${esc(m.title || '제목 없음')}</span>
       <span class="st">${m.done ? '완료' : '메모'}</span></div>`).join('');
   const localHTML = local.map(e => `<div class="wevrow local ${e.kind}"><i class="bar"></i>
-      <div class="tx"><div class="t">${e.kind === 'school' ? '📌 ' : ''}${esc(e.title)}</div><div class="m">${esc(e.time || '종일')}${e.desc ? ' · ' + esc(e.desc) : ''}</div></div>
-      <span class="g">${e.kind === 'school' ? '학사일정' : '학급일지'}</span></div>`).join('');
+      <div class="tx"><div class="t">${esc(e.title)}</div><div class="m">${esc(e.time || '종일')}${e.desc ? ' · ' + esc(e.desc) : ''}</div></div>
+      <span class="g">${e.kind === 'school' ? '학사일정' : '업무'}</span></div>`).join('');
 
   const draw = (gcList) => {
     if (!box.isConnected) return;
     const gcHTML = gcList.length
-      ? gcList.map(ev => `<div class="wevrow c-${kindOf(ev.title)} ${String(ev.calendarName) === '학사일정' ? 'sch' : ''}"><i class="bar"></i>
-          <div class="tx"><div class="t">${String(ev.calendarName) === '학사일정' ? '📌 ' : ''}${esc(ev.title)}</div><div class="m">${esc(eventTimeLabel(ev) || '종일')}</div></div>
+      ? gcList.map(ev => `<div class="wevrow ${kindOf(ev)} ${String(ev.calendarName) === '학사일정' ? 'sch' : ''}"><i class="bar"></i>
+          <div class="tx"><div class="t">${esc(ev.title)}</div><div class="m">${esc(eventTimeLabel(ev) || '종일')}</div></div>
           <span class="g">구글 · ${esc(ev.calendarName || '업무')}</span></div>`).join('')
       : `<div class="wevrow none"><i class="bar"></i><div class="tx"><div class="t">구글 학사일정·업무 일정 없음</div><div class="m">+ 구글 업무 일정 추가로 등록할 수 있어요</div></div></div>`;
     box.innerHTML = gcHTML + localHTML + memoHTML;

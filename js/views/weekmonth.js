@@ -10,8 +10,8 @@
 import {
   S, Y, students, periodsFor, eventsOn, dayOf, isSchoolDay, addEvent,
   holidayOn, isVacation, vacationsFor, monthAttendance, strokeCount, lifeNotesOf,
-  dayMemoOf, setDayMemoText, setDayMemoStrokes, dayMemoHas, remainingHours,
-  semesterEndOf, applyWeekPlan, addScheduleItems, touch, leaveCounts, quarterOf,
+  dayMemoOf, setDayMemoText, setDayMemoStrokes, dayMemoHas, remainingHours, remainingHoursFor,
+  semesterEndOf, semesterTermOf, applyWeekPlan, addScheduleItems, touch, leaveCounts, quarterOf,
   birthdayMarksOn, evalPeriodsOn, evalAlertsOn, evalWhenLabel, evalPeriodOf,
 } from '../store.js';
 import { app } from '../runtime.js';
@@ -21,10 +21,15 @@ import {
 } from '../util.js';
 import { onClick, openModal, toast, confirmDlg } from '../ui.js';
 import { listMonth, isConfigured as calConfigured, hasCalendar, eventTimeLabel } from '../gcal.js';
-import { PenPad, PEN_COLORS } from '../pen.js';
-import { readXlsx, readHwpx } from '../sheet-reader.js';
+import { PenPad, PEN_COLORS, penOnlyPref, setPenOnlyPref } from '../pen.js';
+import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 
-const KIND_LABEL = { school: '학사', counsel: '상담', due: '마감', work: '업무' };
+const KIND_LABEL = { school: '학사', counsel: '상담', due: '마감', work: '업무', birth: '생일' };
+const EVAL_TIER = {
+  today: { ic: '📝', label: '오늘 평가', short: '오늘 평가' },
+  soon: { ic: '📢', label: '예고', short: '예고' },
+  check: { ic: '🗓️', label: '시기 확인', short: '시기 확인' },
+};
 /* v1.8.0 — 달력(월간보기)=학급운영 / 업무 탭=업무. 달력 탭에는 학사일정·상담·마감만 (업무는 업무 탭에서) */
 const CAL_KINDS = ['school', 'counsel', 'due'];
 let dayPad = null;
@@ -114,8 +119,9 @@ function weekCardHTML(date) {
   const head = `<div class="corner">교시</div>` + days.map(d => {
     const h = holidayOn(d), vac = isVacation(d), wd = isWeekend(d);
     const hasMemo = strokeCount(d) || lifeNotesOf(d).length || dayMemoHas(d);
-    const eN = evalPeriodsOn(d).length;
-    const notes = `${hasMemo ? '<span class="wdot wmemo" title="메모 있음">📝</span>' : ''}${eN ? '<span class="wdot wev" title="평가 시기">📋</span>' : ''}`;
+    const eAl = evalPeriodsOn(d);
+    const phased = ['today', 'soon', 'check'].filter(p => eAl.some(x => x.phase === p));
+    const notes = `${hasMemo ? '<span class="wdot wmemo" title="메모 있음">📝</span>' : ''}${phased.map(p => `<span class="wdot wev tier-${p}" title="평가 알림 — ${EVAL_TIER[p].label}">${EVAL_TIER[p].ic}</span>`).join('')}`;
     return `<div class="wd-head ${d === today ? 'today' : ''} ${h || vac ? 'holiday' : ''} ${app.wmSel === d ? 'sel' : ''}" data-wday="${d}" title="${esc(korDate(d))} — 눌러서 그 날 메모">
       <span class="nm">${wdName(d)} ${notes}</span>
       <span class="dt">${shortMD(d)}${d === today ? ' · 오늘' : ''}${h ? ' · ' + esc(h.name) : vac ? ' · 방학' : wd ? ' · 주말' : ''}</span>
@@ -194,15 +200,18 @@ function mdayHTML(d, out) {
     ? `<div class="mbd" title="${esc(marks.map(m => `${m.student.num}번 ${m.student.name} (${m.student.birth || ''}${m.moved ? ' · 직전 등교일에 표시' : ''})`).join(' · '))} 생일">🎉 ${esc(marks.map(m => m.moved ? `${m.student.name}(${Number(m.birthDate.slice(5, 7))}/${Number(m.birthDate.slice(8, 10))})` : m.student.name).join(' · '))}</div>`
     : '';
   const evals = out ? [] : evalPeriodsOn(d);
-  const evalChip = evals.length
-    ? evals.slice(0, 1).map(x => `<div class="mev eval" title="평가 시기 — ${esc(x.e.subject)} ${esc(x.e.title)} (${esc(evalWhenLabel(x.e))})">📋 ${esc(x.e.subject)} 평가</div>`).join('') + (evals.length > 1 ? `<div class="more">+${evals.length - 1}개 평가</div>` : '')
-    : '';
+  const eShown = evals.slice(0, 2);
+  const evalChip = eShown.map(x => {
+    const t = EVAL_TIER[x.phase] || EVAL_TIER.check;
+    const txt = x.phase === 'today' ? `${t.ic} ${x.e.subject} 오늘 평가` : x.phase === 'soon' ? `${t.ic} ${x.e.subject} 평가 ${t.short}` : `${t.ic} ${x.e.subject} ${t.short}`;
+    return `<div class="mev eval tier-${x.phase}" title="평가 알림 — ${esc(x.e.subject)} ${esc(x.e.title)} (${esc(evalWhenLabel(x.e))} · ${esc(t.label)})">${esc(txt)}</div>`;
+  }).join('') + (evals.length > 2 ? `<div class="more">+${evals.length - 2}개 평가</div>` : '');
   const memo = (!out && dayMemoHas(d)) ? dayMemoOf(d) : null;
   const memoLine = memo ? (String(memo.text || '').split('\n').find(x => x.trim()) || '') : '';
   const memoChip = memo ? `<div class="mev memo" title="메모 — ${esc(memoLine || '손글씨 메모')}">📝 ${esc(memoLine || '손글씨 메모')}</div>` : '';
   const all = [...evs.map(e => ({ ...e })), ...evals.map(x => ({ kind: 'eval' })), ...(memo ? [{ kind: 'memo' }] : [])];
   const show = evs.slice(0, 3);
-  const more = all.length - (show.length + (evalChip ? 1 : 0) + (memoChip ? 1 : 0));
+  const more = all.length - (show.length + eShown.length + (evals.length > 2 ? 1 : 0) + (memoChip ? 1 : 0));
   return `<div class="mday ${out ? 'out' : ''} ${wd ? (new Date(d + 'T00:00:00').getDay() === 0 ? 'sun' : 'sat') : ''} ${d === today ? 'today' : ''} ${sel ? 'sel' : ''}" data-day="${d}">
     <div class="dn">${Number(d.slice(8, 10))}${d === today ? '<span class="pill mint" style="font-size:8px;padding:0 4px">오늘</span>' : ''}</div>
     ${badge}
@@ -224,13 +233,18 @@ function dayMemoCardHTML(d, mode) {
   const has = dayMemoHas(d);
   const marks = birthdayMarksOn(d);
   const evals = evalPeriodsOn(d);
+  const phases = ['today', 'soon', 'check'].filter(p => evals.some(x => x.phase === p));
   const bdLabel = marks.map(x => x.moved ? `${x.student.name} (${Number(x.birthDate.slice(5, 7))}/${Number(x.birthDate.slice(8, 10))})` : x.student.name).join(' · ');
   return `<section class="card daycard daymemo" id="dayMemoCard">
     <div class="card-hd daymemo-hd">
       <h2>${esc(korDate(d, false))} <span class="wd14">${wdName(d)}요일</span></h2>
       ${d === todayISO() ? '<span class="pill mint">오늘</span>' : ''}
       ${marks.length ? `<span class="pill bdaypill" title="${esc(marks.map(x => `${x.student.num}번 ${x.student.name} (${x.student.birth || ''})`).join(' · '))}">🎉 ${esc(bdLabel)}</span>` : ''}
-      ${evals.length ? `<span class="pill evalpill" title="평가 시기 — ${esc(evals.map(x => `${x.e.subject} ${x.e.title} (${evalWhenLabel(x.e)})`).join(' · '))}">📋 평가 ${evals.length}건</span>` : ''}
+      ${phases.map(p => {
+    const list = evals.filter(x => x.phase === p);
+    const t = EVAL_TIER[p];
+    return `<span class="pill evalpill tier-${p}" title="${esc(list.map(x => `${x.e.subject} ${x.e.title} (${evalWhenLabel(x.e)})`).join(' · '))}">${t.ic} ${esc(t.label)} ${list.length}건</span>`;
+  }).join('')}
       ${h ? `<span class="pill coral">${esc(h.name || '공휴일')}</span>` : vac ? '<span class="pill blue">방학</span>' : ''}
       <div class="push"></div>
       <button class="btn sm dark" data-openjournal="1">이 날 일지 열기 →</button>
@@ -264,58 +278,60 @@ function dayMemoCardHTML(d, mode) {
   </section>`;
 }
 
-/* ───────── 주간 오른쪽 아래 — 주요 학사일정 & 학급운영 (학사일정·상담·마감·평가·메모 · 구글 학사일정) ───────── */
+/* ───────── 주간 오른쪽 아래 — 주요 학사일정 & 학급운영 (학사일정·상담·마감·평가·생일 · 구글 학사일정 · 메모 제외) ───────── */
+const EVAL_RANK = { today: 0, soon: 1, check: 2 };
 function weekEvalItems(days) {
-  const out = [];
-  const seen = new Set();
+  const map = new Map();
   days.forEach(d => evalPeriodsOn(d).forEach(x => {
-    if (seen.has(x.e.id)) return;
-    seen.add(x.e.id);
-    const from = days.includes(x.period.from) ? x.period.from : days[0];
-    const to = days.includes(x.period.to) ? x.period.to : days[4];
-    out.push({ d: from, kind: 'eval', title: `${x.e.subject} · ${x.e.title}`, time: '', meta: x.period.from === x.period.to ? evalWhenLabel(x.e) : `${evalWhenLabel(x.e)} (이번 주 포함)` });
+    const cur = map.get(x.e.id);
+    if (!cur) map.set(x.e.id, { x, d });
+    else if ((EVAL_RANK[x.phase] ?? 9) < (EVAL_RANK[cur.x.phase] ?? 9)) { cur.x = x; cur.d = d; }
   }));
+  const out = [];
+  map.forEach(({ x, d }) => {
+    const e = x.e;
+    const t = EVAL_TIER[x.phase] || EVAL_TIER.check;
+    out.push({ d, kind: 'eval', phase: x.phase, title: `${e.subject} · ${e.title}`, time: '', meta: `${t.ic} ${t.label} · ${evalWhenLabel(e)}` });
+  });
   return out;
 }
-function weekMemoItems(days) {
+function weekBirthItems(days) {
   const out = [];
-  days.forEach(d => {
-    if (!dayMemoHas(d)) return;
-    const m = dayMemoOf(d);
-    const line = String(m.text || '').split('\n').find(x => x.trim()) || '';
-    out.push({ d, kind: 'memo', title: line || '손글씨 메모', time: '' });
-  });
+  days.forEach(d => birthdayMarksOn(d).forEach(m => {
+    const label = m.moved ? `${m.student.name} (${Number(m.birthDate.slice(5, 7))}/${Number(m.birthDate.slice(8, 10))})` : m.student.name;
+    out.push({ d, kind: 'birth', title: `🎉 ${label}`, time: '' });
+  }));
   return out;
 }
 function weekLocalItems(days) {
   const evs = [];
   days.forEach(d => eventsOn(d).filter(e => CAL_KINDS.includes(e.kind)).forEach(e => evs.push({ ...e, d, src: 'local' })));
-  evs.push(...weekEvalItems(days), ...weekMemoItems(days));
+  evs.push(...weekEvalItems(days), ...weekBirthItems(days));   // v1.8.1 — 메모는 왼쪽 '이번 주 메모'에서 보고, 이 카드에서는 뺀다
   evs.sort((a, b) => (a.d + ' ' + (a.time || '')).localeCompare(b.d + ' ' + (b.time || '')) || String(a.kind).localeCompare(String(b.kind)));
   return evs;
 }
 function wevRowHTML(e) {
-  const lbl = KIND_LABEL[e.kind] || (e.kind === 'eval' ? '평가' : e.kind === 'memo' ? '메모' : '');
-  const ic = e.kind === 'memo' ? '📝 ' : e.kind === 'eval' ? '📋 ' : '';
-  return `<div class="wev ${e.kind} ${e.gc ? 'gc' : ''}" title="${esc(e.gc ? (e.cal + ' 캘린더') : '학급일지')}">
+  const t = e.kind === 'eval' ? (EVAL_TIER[e.phase] || EVAL_TIER.check) : null;
+  const lbl = t ? t.label : (KIND_LABEL[e.kind] || '');
+  const ic = e.kind === 'eval' ? t.ic + ' ' : e.kind === 'birth' ? '' : '';
+  return `<div class="wev ${e.kind} ${e.phase ? 'tier-' + e.phase : ''} ${e.gc ? 'gc' : ''}" title="${esc(e.gc ? (e.cal + ' 캘린더') : (e.meta || '학급일지'))}">
     <span class="wd">${Number(e.d.slice(5, 7))}/${Number(e.d.slice(8, 10))} <i>${wdName(e.d)}</i></span>
-    <span class="wt">${lbl ? `<span class="wk ${e.kind}">${lbl}</span>` : ''}${ic}${esc(e.title)}</span>
+    <span class="wt">${lbl ? `<span class="wk ${e.kind}${e.phase ? ' tier-' + e.phase : ''}">${lbl}</span>` : ''}${ic}${esc(e.title)}</span>
     ${e.time ? `<span class="wtime">${esc(e.time)}</span>` : ''}
   </div>`;
 }
 function weekEventsFoot(evs) {
   const cnt = k => evs.filter(e => e.kind === k).length;
-  return `학사 ${cnt('school')} · 상담 ${cnt('counsel')} · 마감 ${cnt('due')} · 평가 ${cnt('eval')} · 메모 ${cnt('memo')}`;
+  return `학사 ${cnt('school')} · 상담 ${cnt('counsel')} · 마감 ${cnt('due')} · 평가 ${cnt('eval')} · 생일 ${cnt('birth')}`;
 }
 function weekEventsCard(date) {
   const days = weekDaysOf(date);
   const evs = weekLocalItems(days);
   return `<section class="card wmevcard" id="wmevCard">
-    <div class="card-hd"><h2>📌 주요 학사일정 &amp; 학급운영</h2>
-      <span class="sub">${shortMD(days[0])} – ${shortMD(days[4])} · <b id="wmevCnt">${evs.length}</b>건</span></div>
+    <div class="card-hd wmev-hd"><h2>📌 주요 학사일정 &amp; 학급운영 <span class="wmevcnt"><b id="wmevCnt">${evs.length}</b>건</span></h2></div>
     <div class="card-bd">
       <div class="wmevlist" id="wmevList">
-        ${evs.length ? evs.map(wevRowHTML).join('') : '<div class="empty">이번 주에 적어 둔 일정·메모가 없습니다</div>'}
+        ${evs.length ? evs.map(wevRowHTML).join('') : '<div class="empty">이번 주에 적어 둔 일정이 없습니다</div>'}
       </div>
       <div class="wmevfoot" id="wmevFoot">${weekEventsFoot(evs)}</div>
     </div>
@@ -336,7 +352,7 @@ function paintWeekEvents(root, date) {
       evs.push({ d, title: ev.title, time: eventTimeLabel(ev) === '종일' ? '' : eventTimeLabel(ev), kind: 'school', gc: true, cal: ev.calendarName });
     }));
     evs.sort((a, b) => (a.d + ' ' + (a.time || '')).localeCompare(b.d + ' ' + (b.time || '')) || String(a.kind).localeCompare(String(b.kind)));
-    box.innerHTML = evs.length ? evs.map(wevRowHTML).join('') : '<div class="empty">이번 주에 적어 둔 일정·메모가 없습니다</div>';
+    box.innerHTML = evs.length ? evs.map(wevRowHTML).join('') : '<div class="empty">이번 주에 적어 둔 일정이 없습니다</div>';
     const n = root.querySelector('#wmevCnt');
     if (n) n.textContent = evs.length;
     const f = root.querySelector('#wmevFoot');
@@ -370,7 +386,7 @@ function weekNotesCard(date, sel) {
 
 /* ───────── 남은 수업시수 (월간 왼쪽 아래 · 주간 '이번 주 메모'와 같은 높이) ───────── */
 function remainCard(date) {
-  const r = remainingHours(addDaysISO(todayISO(), 1));
+  const r = remainingHoursFor(date);                    // v1.8.1 — 보는 학기(1·2학기) 종료일 기준
   const { year, month } = monthOf(date);
   const days = monthDays(year, month);
   const workdays = days.filter(isSchoolDay).length;
@@ -378,8 +394,8 @@ function remainCard(date) {
   const diff = workdays - base;
   const diffLabel = diff > 0 ? `+${diff}일` : diff === 0 ? '±0일' : `${diff}일`;
   return `<section class="card remaincard" id="remainCard">
-    <div class="card-hd remain-hd"><h2>📊 학기말까지 남은 수업시수</h2>
-      <span class="sub">${esc(shortMD(r.from))} – ${esc(shortMD(r.to))} · 내일부터</span>
+    <div class="card-hd remain-hd"><h2>📊 ${esc(r.termLabel)}까지 남은 수업시수 <span class="termtag term-${r.term}">${r.term}학기</span></h2>
+      <span class="sub">${esc(shortMD(r.from))} – ${esc(shortMD(r.to))} · ${r.term}학기 종료일 기준</span>
       <span class="push"></span>
       <span class="pill ${diff > 0 ? 'coral' : diff < 0 ? 'blue' : ''}">${workdays}일 · ${base}일 기준 ${diffLabel}</span>
     </div>
@@ -391,7 +407,7 @@ function remainCard(date) {
       <div class="remchips">
         ${r.bySubject.map(s => `<div class="remchip" title="${esc(s.subject)} ${s.n}시간"><span class="rs">${esc(s.subject)}</span><b>${s.n}</b></div>`).join('')}
       </div>
-      <div class="remnote">정해진 주간 시간표 기준 · 공휴일·방학 뺀 수업일수 · 학기말 ${esc(r.to)}</div>
+      <div class="remnote">정해진 주간 시간표 기준 · 공휴일·방학 뺀 수업일수 · ${esc(r.termLabel)} ${esc(r.to)}</div>
     </div>
   </section>`;
 }
@@ -554,12 +570,12 @@ function mountDayPad(root, sel) {
   if (!canvas) return;
   if (dayPad) { try { dayPad.destroy(); } catch (e) { /* 무시 */ } dayPad = null; }
   const m = dayMemoOf(sel);
-  window.__wmPenOnly = window.__wmPenOnly || false;       // v1.8.0 — 펜 전용 상태 (탭 이동에도 유지)
+  const penOnly = penOnlyPref();                          // v1.8.1 — 🖐 펜 전용 기본 ON · 기기에 기억
   const pad = new PenPad(canvas, {
     strokes: m.strokes || [],
     tool: 'pen',
     color: PEN_COLORS[0],
-    penOnly: window.__wmPenOnly,
+    penOnly,
     onChange: strokes => {
       setDayMemoStrokes(sel, strokes);
       touch({ silent: true });
@@ -584,12 +600,14 @@ function mountDayPad(root, sel) {
   });
   const po = root.querySelector('#dmPenOnly');
   if (po) {
-    po.classList.toggle('on', !!window.__wmPenOnly);
+    po.classList.toggle('on', penOnly);
     po.onclick = () => {
-      window.__wmPenOnly = !window.__wmPenOnly;
-      pad.setPenOnly(window.__wmPenOnly);
-      po.classList.toggle('on', window.__wmPenOnly);
-      toast(window.__wmPenOnly ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');
+      const next = !po.classList.contains('on');
+      setPenOnlyPref(next);
+      pad.setPenOnly(next);
+      po.classList.toggle('on', next);
+      po.setAttribute('aria-pressed', next ? 'true' : 'false');
+      toast(next ? '펜 전용 — 손바닥 터치는 무시합니다' : '펜 전용 해제 — 손으로도 그려집니다');
     };
   }
   onClick(root, '[data-mundo]', () => pad.undo());
@@ -798,7 +816,11 @@ async function readAnyTableFile(f) {
   const name = String(f.name || '');
   const ext = (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
   if (ext === 'hwp') throw new Error('OLD_HWP');
-  if (ext === 'xls') throw new Error('OLD_XLS');
+  if (ext === 'xls') {
+    const res = await readXls(await f.arrayBuffer());
+    const tables = (res.sheets || []).map(sh => sh.rows);
+    return { ext, name, tables, paragraphs: tables.flat().map(r => r.join(' ')).filter(Boolean) };
+  }
   if (ext === 'csv' || ext === 'txt') {
     const text = decodeTextBuf(await f.arrayBuffer());
     return { ext, name, tables: [textToMatrix(text)], paragraphs: text.split(/\r?\n/).map(x => x.trim()).filter(Boolean) };
@@ -827,7 +849,7 @@ async function readAnyTableFile(f) {
 /* ───────── 📄 학사일정 파일 올리기 (v1.8.0 — 실제 파싱 · 가짜 예시 삭제) ───────── */
 function openScheduleImport() {
   openModal({
-    title: '학사일정 파일 올리기', sub: '.hwpx · .xlsx · .csv · .ics — 파일에서 날짜와 일정 이름을 실제로 읽습니다', key: 'schedImport', size: 'wide',
+    title: '학사일정 파일 올리기', sub: '.hwpx · .xlsx · .xls · .csv · .ics — 파일에서 날짜와 일정 이름을 실제로 읽습니다', key: 'schedImport', size: 'wide',
     body: `<div class="flowbox">
         <div class="fb-step"><i>1</i><b>파일 올리기</b><small>학사일정 파일</small></div>
         <div class="fb-arrow">→</div>
@@ -838,7 +860,7 @@ function openScheduleImport() {
       <div class="updrop" id="schedDrop" tabindex="0" role="button">
         <div class="upic">📄</div>
         <div><b class="upb">학사일정 파일을 여기에 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small ups">.hwpx · .xlsx · .csv · .ics — 파일은 기기 안에서만 읽습니다 (구버전 .hwp/.xls 는 .hwpx/.csv 로 저장)</div>
+        <div class="small ups">.hwpx · .xlsx · .xls · .csv · .ics — 파일은 기기 안에서만 읽습니다 (구버전 .hwp 는 .hwpx/.csv 로 저장)</div>
         <input type="file" id="schedFile" hidden>
       </div>
       <div id="schedPreview" class="schedprev">
@@ -855,7 +877,7 @@ function openScheduleImport() {
       const isTouchOnly = (('ontouchstart' in window) || navigator.maxTouchPoints > 1) && !window.matchMedia('(hover: hover)').matches;
       if (isTouchOnly) {
         drop.querySelector('.upb').textContent = '눌러서 학사일정 파일 고르기';
-        drop.querySelector('.ups').textContent = '.hwpx · .xlsx · .csv · .ics — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서)';
+        drop.querySelector('.ups').textContent = '.hwpx · .xlsx · .xls · .csv · .ics — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서)';
       }
       const draw = () => {
         const on = items.filter(x => x.on).length;
@@ -893,9 +915,9 @@ function openScheduleImport() {
           upic.textContent = '⚠️';
           const code = String(e && e.message);
           const msg = code === 'OLD_HWP' ? '구버전 .hwp 파일은 앱에서 바로 읽지 못합니다. 한글에서 .hwpx 또는 .csv로 저장해 올려 주세요.'
-            : code === 'OLD_XLS' ? '구버전 .xls 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 .xlsx 또는 .csv로 저장해 올려 주세요.'
-              : code === 'UNSUPPORTED' ? '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx · .ics 파일을 올려 주세요.'
-                : '파일을 읽지 못했습니다. 파일이 손상되었는지 확인해 주세요.';
+            : code === 'UNSUPPORTED' ? '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .xls · .hwpx · .ics 파일을 올려 주세요.'
+                : code === 'XLS_LOAD' ? '.xls 읽기 도구를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+                  : '파일을 읽지 못했습니다. 파일이 손상되었는지 확인해 주세요.';
           upb.textContent = msg;
           items = []; draw();
         }
@@ -930,26 +952,40 @@ function openScheduleImport() {
    · 파일 안의 날짜(또는요일)를 인식해 '그 주'에 자동 반영 (어떤 주에서 올려도)
    · 표 방향 2가지: 요일이 열(월~금 열, 아래 교시 줄) / 요일이 행(첫 칸 요일, 옆에 교시 열)
    ══════════════════════════════════════════════════════════════ */
-const KNOWN_SUBJECTS = ['바른생활', '슬기로운생활', '즐거운생활', '창의적체험활동', '통합교과', '국어', '수학', '사회', '과학', '도덕', '음악', '미술', '체육', '실과', '영어', '창체', '자율', '동아리', '안전'];
+const KNOWN_SUBJECTS = ['바른생활', '슬기로운생활', '즐거운생활', '창의적체험활동', '통합교과', '국어', '수학', '사회', '과학', '도덕', '음악', '미술', '체육', '실과', '영어', '창체', '자율', '동아리', '안전', '한자', '진로', '정보', '가정', '기술', '인성', '보건', '환경', '놀이', '안전한생활', '신체활동'];
+const PLAN_SKIP_RE = /^(점심|점심시간|중식|급식|중간놀이|아침활동|조회|종례|하교|등교|청소|활동\s*없음|[-–—•·]+)$/;
+
 function subjectInCell(text) {
   const t = cleanTxt(text);
   for (const s of KNOWN_SUBJECTS.slice().sort((a, b) => b.length - a.length)) if (t.includes(s)) return s === '창의적체험활동' ? '창체' : s;
-  const m = t.match(/^([가-힣]{2,6})\s*(?:[pP]\.?\s*\d|\d+교시|$)/);
-  return m ? m[1] : '';
+  const m = t.match(/^([가-힣]{2,6})\s*(?:[:\-–·/]|[pP]\.?\s*\d|\d+\s*(?:쪽|[~\-–]|교시)|$)/);
+  if (m && !/^(교시|과목|단원|내용|쪽수|학습|활동|준비물|안내|비고|구분|날짜|요일|제목|영역)$/.test(m[1])) return m[1];
+  return '';
 }
+/** 교시 칸 글 → { subject, page, progress } — '국어 / 단원·학습내용 (p.12~15)' 같은 다양한 모양을 읽는다 */
 function parsePlanCell(text) {
   let t = cleanTxt(text);
-  if (!t || /^[-–—•·]$/.test(t)) return null;
+  if (!t) return null;
+  t = cleanTxt(t.replace(/^\d{1,2}\s*교시\s*[:\-·/]?\s*/, ''));
+  if (!t || PLAN_SKIP_RE.test(t) || /^(※|▶|◀|\*)/.test(t)) return null;
   let page = '';
-  const pm = t.match(/[pP]?\.?\s*(\d{1,3})\s*(?:쪽|p|P)?\s*(?:[~\-–∼]|부터)\s*[pP]?\.?\s*(\d{1,3})\s*(?:쪽|p|P)?/);
-  if (pm) { page = `p.${pm[1]}~${pm[2]}`; t = cleanTxt(t.replace(pm[0], ' ')); }
-  else {
-    const ps = t.match(/(\d{1,3})\s*쪽/);
-    if (ps) { page = `p.${ps[1]}`; t = cleanTxt(t.replace(ps[0], ' ')); }
-  }
+  const take = re => {
+    const m = t.match(re);
+    if (!m) return false;
+    page = m[2] ? `p.${m[1]}~${m[2]}` : `p.${m[1]}`;
+    t = cleanTxt(t.replace(m[0], ' ')).replace(/\(\s*\)/g, ' ').replace(/\[\s*\]/g, ' ');
+    t = cleanTxt(t);
+    return true;
+  };
+  take(/[pP]\s*\.?\s*(\d{1,3})\s*(?:쪽)?\s*(?:[~\-–∼]|부터)\s*[pP]?\s*\.?\s*(\d{1,3})\s*(?:쪽)?/)
+    || take(/(\d{1,3})\s*(?:쪽)?\s*[~\-–∼]\s*(\d{1,3})\s*쪽?/)
+    || take(/(?:p\s*\.\s*|교과서\s*|활동\s*)(\d{1,3})\s*(?:쪽)?(?:\s*[~\-–∼]\s*(?:p\s*\.?\s*)?(\d{1,3})\s*(?:쪽)?)?/)
+    || take(/(\d{1,3})\s*쪽/)
+    || take(/(\d{1,3})\s*[pP]\b/);
   const subject = subjectInCell(t);
-  let progress = cleanTxt(t.replace(subject, ' ')).replace(/^[:\-·]\s*/, '').trim();
+  let progress = cleanTxt(t.replace(subject, ' ')).replace(/^[:\-–·/]\s*/, '').replace(/\s*[:\-–·/]\s*$/, '').trim();
   if (!subject && !page && !progress) return null;
+  if (!subject && !page && progress.length > 40) return null;   // 날짜·안내 문장 같은 긴 글은 교시 내용이 아니다
   return { subject: subject || progress.slice(0, 12), page, progress: subject ? progress : '' };
 }
 const WD_SINGLE = ['일', '월', '화', '수', '목', '금', '토'];
@@ -961,8 +997,8 @@ function weekdayOfCell(text, baseYear) {
   if (m) return WD.indexOf(m[1]);
   m = t.match(/^([월화수목금])요일$/);
   if (m) return WD.indexOf(m[1]);
-  /* '12/28(월)' · '12/28월' · '12-28' */
-  m = t.match(/^(?:20\d{2}[-./])?(\d{1,2})[-./](\d{1,2})(?:\(?([월화수목금])\)?)?$/);
+  /* '12/28(월)' · '12/28월' · '12-28' · '12/28(월요일)' */
+  m = t.match(/^(?:20\d{2}[-./])?(\d{1,2})[-./](\d{1,2})(?:\(?([월화수목금])(?:요일)?\)?)?$/);
   if (m) {
     const mo = Number(m[1]), da = Number(m[2]);
     if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
@@ -970,8 +1006,8 @@ function weekdayOfCell(text, baseYear) {
       return new Date(mo >= 3 ? by : by + 1, mo - 1, da).getDay();
     }
   }
-  /* '12월 28일(월)' · '12월28일월' · '28일' */
-  m = t.match(/^(?:(\d{1,2})월)?(\d{1,2})일(?:\(?([월화수목금])\)?)?$/);
+  /* '12월 28일(월)' · '12월28일월요일' · '28일' */
+  m = t.match(/^(?:(\d{1,2})월)?(\d{1,2})일(?:\(?([월화수목금])(?:요일)?\)?)?$/);
   if (m) {
     const mo = m[1] ? Number(m[1]) : 0, da = Number(m[2]);
     if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
@@ -981,101 +1017,237 @@ function weekdayOfCell(text, baseYear) {
   }
   return -1;
 }
+/** 머리글 칸이 날짜면 그 날짜 ISO — '12월 28일(월)' · '12/28' · '2026-12-28' · '12.28 월' */
+function headerDateISO(text, baseYear) {
+  const t = cleanTxt(text);
+  if (!t) return '';
+  const by = acadYearOf(baseYear);
+  let m = t.match(/^(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
+  if (m) return isoFromParts(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = t.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (m) { const mo = Number(m[1]), da = Number(m[2]); return isoFromParts(mo >= 3 ? by : by + 1, mo, da); }
+  m = t.match(/^(\d{1,2})\s*[-./]\s*(\d{1,2})(?:\s|\(|\[|[월화수목금]|$)/);
+  if (m) { const mo = Number(m[1]), da = Number(m[2]); return isoFromParts(mo >= 3 ? by : by + 1, mo, da); }
+  return '';
+}
 /** 표에서 그 날짜의 요일을 알려 줄 기준 주(월요일 ISO) 찾기 */
 function detectBaseWeek(tables, paragraphs, fallbackWeekStart, baseYear) {
   const by = acadYearOf(baseYear);
   let base = acadYearOf(baseYear);
-  for (const t of tables.slice(0, 1)) for (const r of (t || []).slice(0, 6)) {
-    const my = cleanTxt((r || []).join(' ')).match(/(20\d{2})\s*학년도/);
+  for (const t of tables.slice(0, 1)) for (const r of (t || []).slice(0, 8)) {
+    const my = cleanTxt(Array.isArray(r) ? r.join(' ') : String(r || '')).match(/(20\d{2})\s*학년도/);
     if (my) { base = Number(my[1]); break; }
   }
   const found = [];
   const scan = txt => {
-    const h = extractDate(txt, base);
-    if (h) found.push(h.iso);
+    const t = cleanTxt(txt);
+    if (!t || t.length > 60) return;             // 긴 문장 속 날짜는 기준 주로 쓰지 않는다
+    const d = headerDateISO(t, base) || (extractDate(t, base) || {}).iso;
+    if (d) found.push(d);
   };
   tables.forEach(t => (t || []).forEach(r => (r || []).forEach(scan)));
   (paragraphs || []).forEach(scan);
   if (found.length) {
     found.sort();
-    // 가장 많이 나온 날짜들의 주
     return { weekStart: mondayOf(found[0]), dates: found, base };
   }
   return { weekStart: fallbackWeekStart, dates: [], base };
 }
-/** 주간학습계획 표 → plan { iso: [{no,subject,page,progress}] } */
+/** 주간학습계획 표 → plan { iso: [{no,subject,page,progress}] }
+ *  v1.8.1 — 병합 칸이 열로 펼쳐진 표(같은 요일이 여러 열) 합쳐 읽기 · 날짜 머리글(요일 없는 날짜) 인식 ·
+ *  요일이 행인 표 · 날짜 줄 아래 교시가 이어지는 블록형 표 · 문단 줄까지 단계적으로 읽는다 */
 export function parseWeekPlanFromTables(tables, paragraphs, fallbackWeekStart, baseYear) {
   const { weekStart, dates, base } = detectBaseWeek(tables, paragraphs, fallbackWeekStart, baseYear);
   const weekDays = [0, 1, 2, 3, 4].map(i => addDaysISO(weekStart, i));
   const plan = {};
   let touched = 0;
   const addCell = (iso, no, cellText) => {
+    if (!iso) return false;
     const c = parsePlanCell(cellText);
-    if (!c) return;
+    if (!c) return false;
     (plan[iso] = plan[iso] || []);
-    if (!plan[iso].some(x => x.no === no)) plan[iso].push({ no, ...c });
+    const ex = plan[iso].find(x => x.no === no);
+    if (ex) {
+      if (!ex.page && c.page) ex.page = c.page;
+      if (c.progress && !ex.progress.includes(c.progress)) ex.progress = cleanTxt(`${ex.progress} ${c.progress}`);
+      if (c.subject && ex.subject === ex.progress) ex.subject = c.subject;
+      return true;
+    }
+    plan[iso].push({ no, ...c });
     touched++;
+    return true;
   };
-  const finish = () => {
-    Object.keys(plan).forEach(iso => {
-      plan[iso].sort((a, b) => a.no - b.no);
-      plan[iso] = plan[iso].map((p, i) => ({ ...p, no: i + 1 }));
-    });
-    return { weekStart, weekDays, plan, count: touched, dates };
+  const periodNoOf = txt => {
+    const t = cleanTxt(txt);
+    const m = t.match(/^(\d{1,2})\s*(?:교시)?(?:\s*[\d:~\-\s]*)?$/);
+    if (m && Number(m[1]) >= 1 && Number(m[1]) <= 9) return Number(m[1]);
+    const m2 = t.match(/(\d{1,2})\s*교시/);
+    if (m2 && Number(m2[1]) >= 1 && Number(m2[1]) <= 9) return Number(m2[1]);
+    return 0;
   };
 
   (tables || []).forEach(grid0 => {
     const grid = (grid0 || []).map(r => (r || []).map(cleanTxt));
     if (!grid.length) return;
-    /* 머리글 줄 찾기 — 요일(열) 이 머리글에 2개 이상 */
-    let hr = -1; let colMap = null; let periodRowMode = false; let pRow = -1; let pCols = null;
-    for (let i = 0; i < Math.min(grid.length, 14); i++) {
+    const cols = grid.reduce((m, r) => Math.max(m, r.length), 0);
+    grid.forEach(r => { while (r.length < cols) r.push(''); });
+
+    /* ── 방향 A: 머리글에 요일/날짜가 열로 있는 표 ── */
+    let hr = -1; let dayCols = null;
+    for (let i = 0; i < Math.min(grid.length, 20); i++) {
       const row = grid[i];
-      const m = {};
-      row.forEach((c, ci) => { const w = weekdayOfCell(c, base); if (w >= 1 && w <= 5) m[ci] = w; });
-      if (Object.keys(m).length >= 2) { hr = i; colMap = m; break; }
+      const map = {}; let n = 0;
+      row.forEach((c, ci) => {
+        if (!c) return;
+        const iso = headerDateISO(c, base);
+        const w = weekdayOfCell(c, base);
+        if (iso) { const wd = wdIndex(iso); if (wd >= 1 && wd <= 5) { map[ci] = iso; n++; } }
+        else if (w >= 1 && w <= 5) { map[ci] = weekDays[w - 1]; n++; }
+      });
+      if (n >= 2) { hr = i; dayCols = map; break; }
     }
-    /* 방향 B: 머리글에 교시(1교시, 2교시 …)가 여러 개 있고 첫 칸들이 요일인 표 */
-    if (hr < 0) {
-      for (let i = 0; i < Math.min(grid.length, 14); i++) {
-        const row = grid[i];
-        const pc = {};
-        row.forEach((c, ci) => { const mm = cleanTxt(c).match(/^(\d)\s*(?:교시)?$/); if (mm && Number(mm[1]) >= 1 && Number(mm[1]) <= 8) pc[ci] = Number(mm[1]); });
-        if (Object.keys(pc).length >= 2) { pRow = i; pCols = pc; periodRowMode = true; break; }
-      }
-    }
-    if (colMap) {
+    if (dayCols) {
+      /* 하루가 여러 열(과목 열·학습내용 열 …)로 펼쳐진 표 — 요일 머리글 칸부터 다음 요일 머리글 앞 열까지가 그 날 몫 */
+      const mappedCols = Object.keys(dayCols).map(Number).sort((a, b) => a - b);
+      const firstDayCol = mappedCols[0];
+      const byDay = new Map();
+      mappedCols.forEach((ci, idx) => {
+        const iso = dayCols[ci];
+        const end = idx + 1 < mappedCols.length ? mappedCols[idx + 1] - 1 : cols - 1;
+        if (!byDay.has(iso)) byDay.set(iso, []);
+        for (let k = ci; k <= end; k++) byDay.get(iso).push(k);
+      });
+      const SUB_HEAD_RE = /^(과목|학습\s*내용|학습내용|배움\s*내용|배움내용|단원|단원명|내용|쪽수|교과|영역|준비물|평가|구분|활동|자료|교수\s*학습\s*내용|학습\s*활동)$/;
+      let seq = 0;
       for (let i = hr + 1; i < grid.length; i++) {
         const row = grid[i];
         const joined = cleanTxt(row.join(' '));
         if (!joined || /^(※|▶|◀|\*)/.test(joined)) continue;
-        /* 교시 번호 — 첫 칸(또는 숫자 칸)에서 */
+        /* 교시 번호 — 먼저 날짜 열 앞쪽 칸에서, 없으면 첫 칸들에서 */
         let no = 0;
-        let startCol = 0;
-        const firstNum = row.findIndex(c => /^\d{1,2}\s*(?:교시)?$/.test(cleanTxt(c)));
-        if (firstNum >= 0 && firstNum < Math.min(...Object.keys(colMap).map(Number))) { no = Number(cleanTxt(row[firstNum]).replace(/\D/g, '')); startCol = firstNum + 1; }
-        if (!no) no = i - hr;
-        Object.entries(colMap).forEach(([ci, w]) => {
-          const ciN = Number(ci);
-          const iso = weekDays[w - 1];
-          if (!iso) return;
-          addCell(iso, no, row[ciN]);
+        for (let ci = 0; ci < firstDayCol; ci++) { const pn = periodNoOf(row[ci]); if (pn) { no = pn; break; } }
+        if (!no) for (let ci = 0; ci < Math.min(row.length, 3); ci++) { const pn = periodNoOf(row[ci]); if (pn) { no = pn; break; } }
+        /* 이름표만 있는 줄(점심·중간놀이 등) 은 건너뛴다 */
+        const dataCells = [...byDay.values()].flat().map(ci => row[ci]).filter(Boolean);
+        if (!dataCells.length) continue;
+        if (dataCells.every(c => PLAN_SKIP_RE.test(c))) continue;
+        if (dataCells.every(c => SUB_HEAD_RE.test(c))) continue;
+        if (!no) no = seq + 1;
+        let any = false;
+        byDay.forEach((cis, iso) => {
+          const text = cleanTxt(cis.map(ci => row[ci]).filter(Boolean).join(' '));
+          if (text && addCell(iso, no, text)) any = true;
         });
+        if (any) seq = Math.max(seq, no);
       }
-    } else if (periodRowMode) {
+      return;
+    }
+
+    /* ── 방향 B: 머리글에 교시(1교시, 2교시 …)가 열로 있고 요일이 행인 표 ── */
+    let pRow = -1; let pCols = null;
+    for (let i = 0; i < Math.min(grid.length, 20); i++) {
+      const row = grid[i];
+      const pc = {}; let n = 0;
+      row.forEach((c, ci) => { const no = periodNoOf(c); if (no) { pc[ci] = no; n++; } });
+      if (n >= 2) { pRow = i; pCols = pc; break; }
+    }
+    if (pCols) {
+      let curIso = '';
       for (let i = pRow + 1; i < grid.length; i++) {
         const row = grid[i];
-        if (!row || !row.length) continue;
-        let w = -1; let wc = -1;
-        for (let ci = 0; ci < Math.min(row.length, 3); ci++) { const ww = weekdayOfCell(row[ci], base); if (ww >= 1 && ww <= 5) { w = ww; wc = ci; break; } }
-        if (w < 0) continue;
-        const iso = weekDays[w - 1];
-        Object.entries(pCols).forEach(([ci, no]) => {
-          addCell(iso, no, row[Number(ci)]);
-        });
+        if (!row.some(Boolean)) continue;
+        let iso = ''; let wc = -1;
+        for (let ci = 0; ci < Math.min(row.length, 3); ci++) {
+          if (!row[ci]) continue;
+          const isoH = headerDateISO(row[ci], base) || ((extractDate(row[ci], base) || {}).iso || '');
+          if (isoH) { iso = isoH; wc = ci; break; }
+          const w = weekdayOfCell(row[ci], base);
+          if (w >= 1 && w <= 5) { iso = weekDays[w - 1]; wc = ci; break; }
+        }
+        if (iso) curIso = iso;
+        if (!iso && curIso) iso = curIso;          // 요일 칸이 병합돼 비어 있는 줄은 위 날짜를 이어받는다
+        if (!iso) continue;
+        let any = false;
+        Object.entries(pCols).forEach(([ci, no]) => { if (row[Number(ci)] && addCell(iso, no, row[Number(ci)])) any = true; });
+        if (!any && wc >= 0) {
+          const rest = row.slice(wc + 1).filter(Boolean);
+          if (rest.length) addCell(iso, Object.keys(pCols).length + 1, rest.join(' '));
+        }
       }
+      return;
+    }
+
+    /* ── 방향 C: 머리글 없는 블록형 — 날짜 줄 아래에 교시 줄이 이어지거나 한 줄에 날짜+과목 ── */
+    let curIso = '';
+    let seqC = 0;
+    for (let i = 0; i < grid.length; i++) {
+      const row = grid[i];
+      if (!row.some(Boolean)) continue;
+      let di = -1; let iso = '';
+      for (let ci = 0; ci < Math.min(row.length, 3); ci++) {
+        const cell = row[ci];
+        if (!cell) continue;
+        const isoH = headerDateISO(cell, base);
+        const w = weekdayOfCell(cell, base);
+        if (isoH || w >= 1 && w <= 5) {
+          iso = isoH || weekDays[w - 1]; di = ci; break;
+        }
+      }
+      const rest = di >= 0 ? row.slice(di + 1).filter(Boolean) : row.filter(Boolean);
+      if (iso) {
+        if (iso !== curIso) { curIso = iso; seqC = 0; }
+        const restJoined = cleanTxt(rest.join(' '));
+        if (restJoined && !PLAN_SKIP_RE.test(restJoined)) {
+          /* 한 줄에 '1교시 국어 p.10 / 2교시 수학 p.20' 처럼 여러 교시가 있으면 나눠 읽는다 */
+          const chunks = restJoined.split(/\s*(?=\d{1,2}\s*교시)/).map(x => x.trim()).filter(Boolean);
+          let done = false;
+          chunks.forEach(ch => {
+            const pn = periodNoOf(ch);
+            if (pn) { if (addCell(iso, pn, ch)) { seqC = Math.max(seqC, pn); done = true; } }
+          });
+          if (!done && addCell(iso, seqC + 1, restJoined)) seqC++;
+        }
+        continue;
+      }
+      if (!curIso) continue;
+      const restJoined = cleanTxt(rest.filter(Boolean).join(' '));
+      if (!restJoined || PLAN_SKIP_RE.test(restJoined)) continue;
+      let no = 0;
+      for (let ci = 0; ci < Math.min(row.length, 2); ci++) { const pn = periodNoOf(row[ci]); if (pn) { no = pn; break; } }
+      if (!no) no = seqC + 1;
+      const body = no && periodNoOf(row[0]) ? row.slice(1).filter(Boolean).join(' ') : restJoined;
+      if (addCell(curIso, no, body || restJoined)) seqC = Math.max(seqC, no);
     }
   });
+
+  /* ── 방향 D: 표를 못 읽었으면 문단 줄에서 '12월 28일(월)' + '1교시 국어 p.10' 찾기 ── */
+  if (!touched && paragraphs && paragraphs.length) {
+    let curIso = ''; let seq = 0;
+    paragraphs.forEach(line => {
+      const t = cleanTxt(line);
+      if (!t) return;
+      const isoH = headerDateISO(t, base);
+      const w = weekdayOfCell(t, base);
+      if (isoH || (w >= 1 && w <= 5 && t.length <= 24)) {
+        curIso = isoH || weekDays[w - 1]; seq = 0;
+        const rest = cleanTxt(t.replace(/(20\d{2}[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?\s*(\(?[월화수목금](?:요일)?\)?)?/, ''));
+        if (rest && parsePlanCell(rest)) { if (addCell(curIso, 1, rest)) seq = 1; }
+        return;
+      }
+      if (!curIso) return;
+      const chunks = t.split(/\s*(?=\d{1,2}\s*교시)/).map(x => x.trim()).filter(Boolean);
+      let done = false;
+      chunks.forEach(ch => { const pn = periodNoOf(ch); if (pn) { if (addCell(curIso, pn, ch)) { seq = Math.max(seq, pn); done = true; } } });
+      if (!done && addCell(curIso, seq + 1, t)) seq++;
+    });
+  }
+
+  const finish = () => {
+    Object.keys(plan).forEach(iso => {
+      plan[iso].sort((a, b) => a.no - b.no);
+    });
+    return { weekStart, weekDays, plan, count: touched, dates };
+  };
   return finish();
 }
 
@@ -1103,7 +1275,7 @@ function openWeekPlanImport(date) {
   openModal({
     title: '주간학습계획 가져오기', sub: '파일 안의 날짜를 인식해 그 주에 맞게 자동 반영합니다', key: 'weekPlan', size: 'wide',
     body: `<div class="flowbox">
-        <div class="fb-step"><i>1</i><b>주간학습계획 올리기</b><small>.hwpx · .xlsx · .csv</small></div>
+        <div class="fb-step"><i>1</i><b>주간학습계획 올리기</b><small>.hwpx · .xlsx · .xls · .csv</small></div>
         <div class="fb-arrow">→</div>
         <div class="fb-step"><i>2</i><b>파일 속 날짜 확인</b><small>그 주 월~금으로 이동</small></div>
         <div class="fb-arrow">→</div>
@@ -1112,7 +1284,7 @@ function openWeekPlanImport(date) {
       <div class="updrop" id="planDrop" tabindex="0" role="button">
         <div class="upic">📚</div>
         <div><b class="upb">주간학습계획 파일을 여기에 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small ups">.hwpx · .xlsx · .csv — 파일 안의 날짜를 읽어 해당 주 월~금에 채웁니다 (날짜가 없으면 지금 보는 주에)</div>
+        <div class="small ups">.hwpx · .xlsx · .xls · .csv — 파일 안의 날짜를 읽어 해당 주 월~금에 채웁니다 (날짜가 없으면 지금 보는 주에)</div>
         <input type="file" id="planFile" hidden>
       </div>
       <div class="planprev" id="planPrev">
@@ -1131,7 +1303,7 @@ function openWeekPlanImport(date) {
       const isTouchOnly = (('ontouchstart' in window) || navigator.maxTouchPoints > 1) && !window.matchMedia('(hover: hover)').matches;
       if (isTouchOnly) {
         drop.querySelector('.upb').textContent = '눌러서 주간학습계획 파일 고르기';
-        drop.querySelector('.ups').textContent = '.hwpx · .xlsx · .csv — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서)';
+        drop.querySelector('.ups').textContent = '.hwpx · .xlsx · .xls · .csv — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서)';
       }
       const draw = () => {
         const n = Object.values(parsed.plan).reduce((a, arr) => a + arr.length, 0);
@@ -1157,9 +1329,9 @@ function openWeekPlanImport(date) {
           upic.textContent = '⚠️';
           const code = String(e && e.message);
           upb.textContent = code === 'OLD_HWP' ? '구버전 .hwp 파일은 앱에서 바로 읽지 못합니다. 한글에서 .hwpx 또는 .csv로 저장해 올려 주세요.'
-            : code === 'OLD_XLS' ? '구버전 .xls 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 .xlsx 또는 .csv로 저장해 올려 주세요.'
-              : code === 'UNSUPPORTED' ? '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx 파일을 올려 주세요.'
-                : '파일을 읽지 못했습니다. 파일이 손상되었는지 확인해 주세요.';
+            : code === 'UNSUPPORTED' ? '지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .xls · .hwpx 파일을 올려 주세요.'
+                : code === 'XLS_LOAD' ? '.xls 읽기 도구를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+                  : '파일을 읽지 못했습니다. 파일이 손상되었는지 확인해 주세요.';
           draw();
         }
       };

@@ -7,7 +7,7 @@
      — 돌봄과 겹친 학생은 돌봄에만 포함(중복 없이 학생 수 기준).
    · 방과후교실은 과목을 1~2과목 이상 고를 수 있고, 줄에 칩으로 나란히 보인다.
    · ↩ 이전 분기 불러오기 — 직전 분기의 월~금 배정·방과후 과목을 한 번에 복사
-   · 📄 파일 불러오기 (자동인식) — .csv · .txt · .xlsx · .hwpx 를 기기 안에서만 읽는다
+   · 📄 파일 불러오기 (자동인식) — .csv · .txt · .xlsx · .xls · .hwpx 를 기기 안에서만 읽는다
      (병합 표 복원 · 요일 열/요일 표기 자동 · 파일별 누적 병합 — 기존 배정은 지우지 않음)
    ══════════════════════════════════════════════════════════════ */
 import {
@@ -19,7 +19,7 @@ import {
 import { app } from '../runtime.js';
 import { esc, todayISO } from '../util.js';
 import { onClick, toast, promptDlg, openModal, confirmDlg, adjustDropText, isTouchOnlyDevice } from '../ui.js';
-import { readXlsx, readHwpx } from '../sheet-reader.js';
+import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 
 export function renderLeave(root) {
   const q = app.leaveQ || quarterOf(todayISO());
@@ -54,12 +54,11 @@ export function renderLeave(root) {
         </div>
         <div class="lvtotal"><span class="ko">${esc(wd)}요일 하교 인원</span><b class="n">${c.total}</b></div>
       </div>
-      <div class="lvmulti" id="lvMulti">${c.multi ? `중복 참여 ${c.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : '요일은 월~금 버튼으로 바꾸고, 요일마다 따로 저장됩니다 · 버튼을 여러 개 눌러 중복 참여(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제'}</div>
+      <div class="lvmulti" id="lvMulti" ${c.multi ? '' : 'hidden'}>${c.multi ? `중복 참여 ${c.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : ''}</div>
 
       <section class="card leavecard">
         <div class="card-hd">
           <h2>${q}분기 · ${esc(wd)}요일 하교 배정</h2>
-          <span class="sub">학생마다 여러 곳을 고르면 바로 저장됩니다 · 기본값은 정문 · <b>방과후교실</b>은 과목을 1~2개(그 이상도) 고를 수 있습니다</span>
         </div>
         <div class="card-bd">
           <div class="leavegrid">
@@ -165,9 +164,10 @@ function refreshCounts(root, q, wd) {
   const totalEl = root.querySelector('.lvtotal b');
   if (totalEl) totalEl.textContent = nc.total;
   const multiEl = root.querySelector('#lvMulti');
-  if (multiEl) multiEl.textContent = nc.multi
-    ? `중복 참여 ${nc.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)`
-    : '요일은 월~금 버튼으로 바꾸고, 요일마다 따로 저장됩니다 · 버튼을 여러 개 눌러 중복 참여(돌봄+방과후 등)도 고를 수 있어요 · 정문 = 모두 해제';
+  if (multiEl) {
+    multiEl.hidden = !nc.multi;
+    multiEl.textContent = nc.multi ? `중복 참여 ${nc.multi}명은 인원을 돌봄 → 늘봄 → 방과후 순으로 한 곳에만 셉니다 (돌봄 우선)` : '';
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -306,7 +306,7 @@ export function openAfterPrograms(q, wd) {
 
 /* ══════════════════════════════════════════════════════════════
    📄 하교 명단 파일 불러오기 (자동인식) — v1.4.2 · v1.7.9
-   · .csv · .txt · .xlsx · .hwpx 를 기기 안에서만 읽는다 (외부 서버·AI 전송 0)
+   · .csv · .txt · .xlsx · .xls · .hwpx 를 기기 안에서만 읽는다 (외부 서버·AI 전송 0)
      · .hwpx 는 병합 표(rowSpan·colSpan)를 2D 격자로 되살려 읽는다 (sheet-reader.js)
      · 구버전 .hwp / .xls 는 솔직하게 .hwpx/.csv 로 저장해 올리라고 안내
    · 파일에 요일 정보가 있으면(요일 열 · 요일별 열 월~금 · '월·수' 표기 · '수요일')
@@ -600,7 +600,7 @@ export function openLeaveImport(q, wd) {
 
   openModal({
     title: '📄 하교 명단 파일 불러오기 (자동인식)',
-    sub: `.csv · .txt · .xlsx · .hwpx 명단에서 이름과 요일, 돌봄교실 · 늘봄교실 · 방과후교실, 방과후 과목을 읽어 ${quarter}분기에 누적 병합합니다 (기존 배정은 지우지 않음)`,
+    sub: `.csv · .txt · .xlsx · .xls · .hwpx 명단에서 이름과 요일, 돌봄교실 · 늘봄교실 · 방과후교실, 방과후 과목을 읽어 ${quarter}분기에 누적 병합합니다 (기존 배정은 지우지 않음)`,
     key: 'leaveImport', size: 'wide',
     body: `<div class="flowbox">
         <div class="fb-step"><i>1</i><b>명단 파일</b><small>CSV · TXT · XLSX · HWPX</small></div>
@@ -612,7 +612,7 @@ export function openLeaveImport(q, wd) {
       <div class="updrop" id="lvDrop">
         <div class="upic">📄</div>
         <div><b>돌봄 · 늘봄 · 방과후 명단 파일을 끌어다 놓거나 눌러서 고르세요</b></div>
-        <div class="small">.csv · .txt · .xlsx · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (구버전 .hwp · .xls 는 .hwpx · .csv 로 저장해 올려 주세요)</div>
+        <div class="small">.csv · .txt · .xlsx · .xls · .hwpx — 파일은 <b>기기 안에서만</b> 읽습니다 (구버전 .hwp 는 .hwpx · .csv 로 저장해 올려 주세요)</div>
         <input type="file" id="lvFile" hidden>
       </div>
       <div class="lvi-defrow">
@@ -699,22 +699,18 @@ export function openLeaveImport(q, wd) {
             drawWarn(`구버전 <b>.hwp</b> 파일은 앱에서 바로 읽지 못합니다. 한글에서 <b>.hwpx 또는 .csv</b>로 저장해 올려 주세요.`);
             return;
           }
-          if (ext === 'xls') {
-            drawWarn(`구버전 <b>.xls</b> 파일은 앱에서 바로 읽지 못합니다. 엑셀에서 <b>.xlsx 또는 .csv</b>로 저장해 올려 주세요.`);
-            return;
-          }
           if (ext === 'csv' || ext === 'txt') {
             const text = decodeTextBuffer(await f.arrayBuffer());
             lastMatrices = [matrixFromText(text)];
-          } else if (ext === 'xlsx') {
-            const res = await readXlsx(await f.arrayBuffer());
+          } else if (ext === 'xlsx' || ext === 'xls') {
+            const res = ext === 'xls' ? await readXls(await f.arrayBuffer()) : await readXlsx(await f.arrayBuffer());
             lastMatrices = (res.sheets || []).map(sh => sh.rows);
           } else if (ext === 'hwpx') {
             const res = await readHwpx(await f.arrayBuffer());
             if (res.tables && res.tables.length) lastMatrices = res.tables;
             else lastMatrices = [(res.paragraphs || []).map(l => l.split(/\t|\s{2,}/).map(x => x.trim()).filter(Boolean)).filter(r => r.length)];
           } else {
-            drawWarn('지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .hwpx 파일을 올려 주세요.');
+            drawWarn('지원하지 않는 파일 형식입니다. .csv · .txt · .xlsx · .xls · .hwpx 파일을 올려 주세요.');
             return;
           }
           parsed = parseLeaveMatrices(lastMatrices, { fileName, defaultWd: defSel.value });
@@ -732,7 +728,7 @@ export function openLeaveImport(q, wd) {
       };
 
       adjustDropText(drop, 'b');
-      if (isTouchOnlyDevice()) { const sm = drop.querySelector('.small'); if (sm) sm.textContent = '.csv · .txt · .xlsx · .hwpx — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서 · 구버전 .hwp·.xls 는 .hwpx·.csv 로)'; }
+      if (isTouchOnlyDevice()) { const sm = drop.querySelector('.small'); if (sm) sm.textContent = '.csv · .txt · .xlsx · .xls · .hwpx — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서 · 구버전 .hwp 는 .hwpx·.csv 로)'; }
       drop.onclick = () => fileIn.click();
       fileIn.onchange = () => load(fileIn.files && fileIn.files[0]);
       drop.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });

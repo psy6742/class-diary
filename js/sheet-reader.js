@@ -91,6 +91,48 @@ function excelSerialToISO(n) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+/* ══════════════════════════════════════════════════════════════
+   v1.8.1 — 구형 .xls(BIFF) 기기 안 파싱
+   · SheetJS Community Edition(Apache-2.0, 무료 오픈소스) 로컬 번들 js/vendor/xlsx.full.min.js 를
+     .xls 파일이 올라올 때 한 번만 불러온다 — 외부 서버·CDN·AI 전송 0 (파일 바이트는 기기 안에서만 읽는다)
+   ══════════════════════════════════════════════════════════════ */
+let _sheetjsPromise = null;
+function loadSheetJS() {
+  if (typeof window !== 'undefined' && window.XLSX) return Promise.resolve(window.XLSX);
+  if (!_sheetjsPromise) {
+    _sheetjsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = new URL('../js/vendor/xlsx.full.min.js', import.meta.url).href;
+      s.async = true;
+      s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error('XLS_LOAD')));
+      s.onerror = () => { _sheetjsPromise = null; reject(new Error('XLS_LOAD')); };
+      document.head.appendChild(s);
+    });
+  }
+  return _sheetjsPromise;
+}
+const _p2 = n => String(n).padStart(2, '0');
+/** .xls 바이트 → { sheets: [{ name, rows: string[][] }] } (xlsx 와 같은 모양) */
+export async function readXls(buffer) {
+  const XLSX = await loadSheetJS();
+  const wb = XLSX.read(new Uint8Array(buffer), { type: 'array', cellDates: true });
+  const fmt = v => {
+    if (v == null) return '';
+    if (v instanceof Date) return `${v.getFullYear()}-${_p2(v.getMonth() + 1)}-${_p2(v.getDate())}`;
+    return String(v).replace(/\s+/g, ' ').trim();
+  };
+  const sheets = [];
+  (wb.SheetNames || []).forEach(name => {
+    const ws = wb.Sheets[name];
+    if (!ws) return;
+    const arr = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: false });
+    const rows = arr.map(r => (Array.isArray(r) ? r : []).map(fmt)).filter(r => r.some(c => c !== ''));
+    sheets.push({ name, rows });
+  });
+  if (!sheets.length) throw new Error('엑셀 통합 문서가 아닙니다');
+  return { sheets };
+}
+
 /** .xlsx 바이트 → { sheets: [{ name, rows: string[][] }] } */
 export async function readXlsx(buffer) {
   const zip = await readZip(buffer);

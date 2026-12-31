@@ -39,11 +39,17 @@ export function defaultSettings(year) {
     teacherName: '김',
     baseWorkdays: 15,
     timetable: { [year]: defaultTimetable() },
-    playground: { [year]: {} },        // v1.4-2 — 요일·교시별 운동장 사용 (예: { thu: [6] })
+    playground: { [year]: {} },        // v1.4-2 — 요일·교시별 운동장 사용 (v1.8.1 — timetable 교시 .room='운동장' 으로 옮겨 옛 값도 읽는다)
     holidays: { [year]: [] },
     vacations: { [year]: [] },
     calendarUrl: '',
     semesterEnd: { [year]: `${year + 1}-02-26` },
+    /* v1.8.1 — 1·2학기 종료일 (비어 있으면 기존 학기말 semesterEnd 로 계산) */
+    semesterEnd1: { [year]: '' },
+    semesterEnd2: { [year]: '' },
+    /* v1.8.1 — 특별실 사용 조건 규칙 · 점심시간 운동장 놀이 규칙 */
+    roomRules: { [year]: [] },
+    lunchRules: { [year]: [] },
     // v1.3 — 학교 정보(NEIS) · 급식 · 미세먼지 동네
     school: { officeCode: '', officeName: '', schoolCode: '', schoolName: '', kind: '초등학교' },
     meal: { key: '', useExample: true },
@@ -91,9 +97,11 @@ export function ensureSettingsSchema() {
       st[k] = dv;
     }
   });
-  ['timetable', 'holidays', 'vacations', 'playground'].forEach(k => {
+  ['timetable', 'holidays', 'vacations', 'playground', 'semesterEnd1', 'semesterEnd2', 'roomRules', 'lunchRules'].forEach(k => {
     if (!st[k] || typeof st[k] !== 'object' || Array.isArray(st[k])) st[k] = {};
   });
+  ['semesterEnd1', 'semesterEnd2'].forEach(k => { if (typeof st[k][st.year] !== 'string') st[k][st.year] = ''; });
+  ['roomRules', 'lunchRules'].forEach(k => { if (!Array.isArray(st[k][st.year])) st[k][st.year] = []; });
   if (typeof st.leaveEnabled !== 'boolean') st.leaveEnabled = true;
   // v1.4.4 — 화면 테마·배치 (옛 백업·다른 기기에서 와도 아는 값으로 맞춘다)
   const THEME_IDS = ['cream', 'snow', 'butter', 'lavender', 'peach', 'night'];
@@ -113,11 +121,26 @@ export function ensureSettingsSchema() {
   if (st.teacherName == null) st.teacherName = '';
 
   st.years.forEach(y => {
-    if (!Array.isArray(st.timetable[y]) || !st.timetable[y].length) st.timetable[y] = defaultTimetable();
+    /* v1.8.1 — 시간표는 요일 키(mon·tue…) 객체다. 이 검사가 배열만 통과시켜 설정을 열 때마다 시간표(전담·특별실 포함)가 초기화되던 문제 수정 */
+    if (!st.timetable[y] || typeof st.timetable[y] !== 'object' || Array.isArray(st.timetable[y]) || !Object.keys(st.timetable[y]).length) st.timetable[y] = defaultTimetable();
     if (!st.playground[y] || typeof st.playground[y] !== 'object' || Array.isArray(st.playground[y])) st.playground[y] = {};
     if (!Array.isArray(st.holidays[y])) st.holidays[y] = [];
     if (!Array.isArray(st.vacations[y])) st.vacations[y] = [];
     if (!st.semesterEnd[y]) st.semesterEnd[y] = `${Number(y) + 1}-02-26`;
+    if (typeof st.semesterEnd1[y] !== 'string') st.semesterEnd1[y] = '';
+    if (typeof st.semesterEnd2[y] !== 'string') st.semesterEnd2[y] = '';
+    if (!Array.isArray(st.roomRules[y])) st.roomRules[y] = [];
+    if (!Array.isArray(st.lunchRules[y])) st.lunchRules[y] = [];
+    /* v1.8.1 — 옛 '운동장 사용 스케줄'(playground[학년도][요일]=교시[])을 시간표 교시 .room='운동장' 으로 옮긴다 */
+    const pg = st.playground[y];
+    if (pg && typeof pg === 'object' && Object.keys(pg).length) {
+      const tt = st.timetable[y] || [];
+      Object.entries(pg).forEach(([wd, nos]) => {
+        const arr = Array.isArray(nos) ? nos.map(Number) : [];
+        (Array.isArray(tt[wd]) ? tt[wd] : []).forEach(p => { if (arr.includes(Number(p.no)) && !p.room) p.room = '운동장'; });
+      });
+      st.playground[y] = {};
+    }
   });
   // v1.5 — 학년도별 평가 단계(3·4단계, 기호·문구) 틀
   if (!st.evalLevels || typeof st.evalLevels !== 'object' || Array.isArray(st.evalLevels)) st.evalLevels = {};
@@ -753,6 +776,12 @@ export function createYear(year, copyFrom) {
   }
   if (!S.settings.semesterEnd || typeof S.settings.semesterEnd !== 'object') S.settings.semesterEnd = {};
   if (!S.settings.semesterEnd[year]) S.settings.semesterEnd[year] = `${Number(year) + 1}-02-26`;
+  ['semesterEnd1', 'semesterEnd2'].forEach(k => { if (!S.settings[k] || typeof S.settings[k] !== 'object') S.settings[k] = {}; if (typeof S.settings[k][year] !== 'string') S.settings[k][year] = ''; });
+  ['roomRules', 'lunchRules'].forEach(k => {
+    if (!S.settings[k] || typeof S.settings[k] !== 'object') S.settings[k] = {};
+    const src = copyFrom ? S.settings[k][copyFrom] : null;
+    S.settings[k][year] = src ? JSON.parse(JSON.stringify(src)) : [];
+  });
   if (copyFrom && S.settings.timetable[copyFrom]) {
     S.settings.timetable[year] = JSON.parse(JSON.stringify(S.settings.timetable[copyFrom]));
   } else if (!S.settings.timetable[year]) {
@@ -790,6 +819,7 @@ export function deleteYear(year) {
   delete S.settings.playground[year];
   delete S.settings.holidays[year];
   delete S.settings.vacations[year];
+  ['semesterEnd1', 'semesterEnd2', 'roomRules', 'lunchRules'].forEach(k => { if (S.settings[k]) delete S.settings[k][year]; });
   if (S.year === year) S.year = S.settings.years[S.settings.years.length - 1];
   S.settings.year = S.year;
   db.dbDel('year:' + year).catch(() => {});
@@ -1739,44 +1769,98 @@ export function evalWhenLabel(e) {
   if (!m) return '';
   return `${Number(m[1])}/${Number(m[2])}`;
 }
-/** 지금(dateISO)이 평가 시기 1주 전 ~ 시기 안에 들어오는 평가 목록 (임박한 순) */
+/** v1.8.1 — 평가 시기 알림 3단계
+   ① 날짜 확정 전(‘4월’ · ‘4월 3주차’만 적힘): 시기 시작 2주 전 ~ 시작 전날 → 🗓️ 시기 확인(노란 점선)
+   ② 실제 날짜 입력: 그 날 1주 전 ~ 전날 → 📢 예고(주황) / 그 날 → 📝 오늘 평가(진한 초록) */
+export function evalWhenIsPeriodOnly(e) {
+  const w = normWhenText(e && e.when);
+  return /^\d{1,2}\s*월(?:\s*\d{1,2}\s*주차)?$/.test(w);
+}
+export function evalDateFixed(e) {
+  if (!e) return false;
+  const w = normWhenText(e.when);
+  if (/^\d{1,2}\s*월(?:\s*\d{1,2}\s*주차)?$/.test(w) && e.dateFixed !== true) return false;   // 시기만 → 날짜 미확정
+  const iso = String(e.date || '').slice(0, 10);
+  if (e.dateFixed === true) return /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) return true;
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso);
+}
+export function evalDateInfo(e) {
+  if (!e) return { confirmed: false, period: null, dateISO: '' };
+  const confirmed = evalDateFixed(e);
+  const period = evalPeriodOf(e);
+  if (!confirmed) return { confirmed: false, period, dateISO: '' };
+  let iso = String(e.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const w = normWhenText(e.when);
+    iso = /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : (period ? period.from : '');
+  }
+  return { confirmed: /^\d{4}-\d{2}-\d{2}$/.test(iso), period: { from: iso, to: iso }, dateISO: iso };
+}
+export function evalPhaseOn(e, dateISO) {
+  const d = String(dateISO || '').slice(0, 10);
+  const info = evalDateInfo(e);
+  const days = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 86400000);
+  if (!info.confirmed) {
+    const p = info.period;
+    if (!p) return null;
+    if (d >= addDaysISO(p.from, -14) && d < p.from) return { phase: 'check', period: p, dday: days(p.from, d), dateISO: '' };
+    return null;
+  }
+  const iso = info.dateISO;
+  if (!iso) return null;
+  if (d === iso) return { phase: 'today', period: { from: iso, to: iso }, dday: 0, dateISO: iso };
+  if (d >= addDaysISO(iso, -7) && d < iso) return { phase: 'soon', period: { from: iso, to: iso }, dday: days(iso, d), dateISO: iso };
+  return null;
+}
+const EVAL_PHASE_ORDER = { today: 0, soon: 1, check: 2 };
+/** 지금(dateISO)에 알려야 하는 평가 — 오늘 평가 · 1주 전 예고 · 2주 전 시기 확인 (임박한 순) */
 export function evalAlertsOn(dateISO) {
   const d = String(dateISO || todayISO()).slice(0, 10);
   const out = [];
   evals().forEach(e => {
-    const p = evalPeriodOf(e);
-    if (!p) return;
-    if (d >= addDaysISO(p.from, -7) && d <= p.to) {
-      const phase = d < p.from ? 'soon' : 'now';
-      const dday = d < p.from ? Math.round((new Date(p.from + 'T00:00:00') - new Date(d + 'T00:00:00')) / 86400000) : 0;
-      out.push({ e, period: p, phase, dday });
-    }
+    const a = evalPhaseOn(e, d);
+    if (a) out.push({ e, ...a });
   });
-  out.sort((a, b) => String(a.period.from).localeCompare(String(b.period.from)) || String(a.e.subject).localeCompare(String(b.e.subject), 'ko'));
+  out.sort((a, b) => (EVAL_PHASE_ORDER[a.phase] - EVAL_PHASE_ORDER[b.phase]) || String(a.period.from).localeCompare(String(b.period.from)) || String(a.e.subject).localeCompare(String(b.e.subject), 'ko'));
   return out;
 }
-/** 그 날짜가 평가 시기 안에 들어 있는 평가 (달력 표시용) */
+/** 그 날짜에 알리는 평가 (달력·주간 표시용 — 단계 phase 가 붙는다) */
 export function evalPeriodsOn(dateISO) {
   const d = String(dateISO || '').slice(0, 10);
   const out = [];
   evals().forEach(e => {
-    const p = evalPeriodOf(e);
-    if (p && d >= p.from && d <= p.to) out.push({ e, period: p });
+    const a = evalPhaseOn(e, d);
+    if (a) out.push({ e, ...a });
   });
+  out.sort((a, b) => (EVAL_PHASE_ORDER[a.phase] - EVAL_PHASE_ORDER[b.phase]) || String(a.e.subject).localeCompare(String(b.e.subject), 'ko'));
   return out;
 }
 
 /* ══════════════════════════════════════════════════════════════
-   v1.4 — 학기말까지 남은 수업시수
+   v1.4 → v1.8.1 — 학기말까지 남은 수업시수 (1·2학기 종료일 분리)
    ══════════════════════════════════════════════════════════════ */
-export function semesterEndOf(year) {
-  const se = S.settings.semesterEnd || {};
-  return se[year] || `${Number(year) + 1}-02-26`;
+/** 그 날짜가 속한 학기 — 3~8월은 1학기, 9~2월은 2학기 */
+export function semesterTermOf(dateISO) {
+  const mo = Number(String(dateISO || todayISO()).slice(5, 7));
+  return (mo >= 3 && mo <= 8) ? '1' : '2';
 }
-/** 내일부터 학기말까지 — 수업일수와 과목별 시간표 기준 시수 */
-export function remainingHours(fromISO) {
+export function semesterEndOf(year, term) {
+  const y = year || S.year;
+  if (term === '1') {
+    const d = (S.settings.semesterEnd1 || {})[y];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return d;
+  } else if (term === '2') {
+    const d = (S.settings.semesterEnd2 || {})[y];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return d;
+  }
+  const se = S.settings.semesterEnd || {};
+  return se[y] || `${Number(y) + 1}-02-26`;
+}
+/** 내일부터(또는 보는 학기 시작부터) 학기말까지 — 수업일수와 과목별 시간표 기준 시수 */
+export function remainingHours(fromISO, toISO) {
   const from = fromISO || addDaysISO(todayISO(), 1);
-  const to = semesterEndOf(S.year);
+  const to = toISO || semesterEndOf(S.year);
   const tt = (S.settings.timetable && S.settings.timetable[S.year]) || {};
   const by = new Map();
   let days = 0, total = 0;
@@ -1794,6 +1878,18 @@ export function remainingHours(fromISO) {
     .sort((a, b) => b.n - a.n || a.subject.localeCompare(b.subject));
   return { from, to, days, total, bySubject };
 }
+/** 보는 날짜의 학기 기준 남은 수업시수 — 1·2학기 종료일이 다르면 그 학기 끝으로 계산 */
+export function remainingHoursFor(dateISO) {
+  const date = String(dateISO || todayISO()).slice(0, 10);
+  const term = semesterTermOf(date);
+  const to = semesterEndOf(S.year, term);
+  const tomorrow = addDaysISO(todayISO(), 1);
+  const termStart = term === '1' ? `${S.year}-03-01` : `${S.year}-09-01`;
+  let from = tomorrow > termStart ? tomorrow : termStart;
+  if (from > to) from = date <= to ? date : to;   // 이미 끝난 학기·지난 날을 보면 그 날부터
+  const r = remainingHours(from, to);
+  return { ...r, term, termLabel: term === '1' ? '1학기말' : '2학기말' };
+}
 
 /* ══════════════════════════════════════════════════════════════
    v1.4 — 주간학습계획 채우기 · 학사일정 파일 반영
@@ -1805,15 +1901,21 @@ export function applyWeekPlan(days, plan) {
     const row = plan[d];
     if (!Array.isArray(row) || !row.length) return;
     const base = periodsFor(d);
-    const merged = row.map((p, i) => ({
-      no: p.no || i + 1,
-      start: p.start || (base[i] && base[i].start) || '',
-      end: p.end || (base[i] && base[i].end) || '',
-      subject: String(p.subject || (base[i] && base[i].subject) || '').trim(),
-      page: String(p.page || '').trim(),
-      progress: String(p.progress || '').trim(),
-      strokes: (base[i] && base[i].strokes) || [],
-    }));
+    const merged = row.map((p, i) => {
+      const b = base[i] || {};
+      const out = {
+        no: p.no || i + 1,
+        start: p.start || b.start || '',
+        end: p.end || b.end || '',
+        subject: String(p.subject || b.subject || '').trim(),
+        page: String(p.page || '').trim(),
+        progress: String(p.progress || '').trim(),
+        strokes: b.strokes || [],
+      };
+      if (b.specialist !== undefined) out.specialist = b.specialist;   // v1.8.1 — 전담·특별실 표시 유지
+      if (b.room) out.room = b.room;
+      return out;
+    });
     const day = ensureDay(d);
     day.periods = merged;
     day.custom = true;
@@ -1837,18 +1939,107 @@ export function addScheduleItems(items) {
 }
 
 /* ══════════════════════════════════════════════════════════════
-   v1.4-2 — 운동장 사용 스케줄 (요일·교시)
-   · 저학년은 '체육' 교과 대신 '통합' 안의 체육 차시로 운동장을 쓴다.
-   · 요일·교시를 운동장 시간으로 정해 두면, 과목 이름과 상관없이
-     미세먼지 '나쁨' 이상일 때 체육과 똑같은 경고가 뜬다.
+   v1.4-2 → v1.8.1 — 특별실 사용 규칙 · 운동장 · 점심시간 운동장 놀이
+   · 시간표 교시 .room ('강당' · '과학실' …) = 매주 그 요일·교시 그 특별실
+   · settings.roomRules[학년도] = 조건(요일·교시·격주·월·특정 날짜·학기) 규칙 목록
+   · settings.lunchRules[학년도] = 점심시간 운동장 놀이 가능 날 규칙 (같은 조건)
    ══════════════════════════════════════════════════════════════ */
+export const ROOM_PRESETS = [
+  { name: '운동장', icon: '🏃' },
+  { name: '강당', icon: '🏟️' },
+  { name: '과학실', icon: '🔬' },
+  { name: '음악실', icon: '🎵' },
+  { name: '미술실', icon: '🎨' },
+  { name: '도서실', icon: '📚' },
+  { name: '컴퓨터실', icon: '💻' },
+];
+export function roomIcon(name) {
+  const hit = ROOM_PRESETS.find(r => r.name === String(name || '').trim());
+  return hit ? hit.icon : '📍';
+}
+export function roomBadgeText(name) { return `${roomIcon(name)} ${String(name || '').trim()}`; }
+function mondayISOOf(d) {
+  const dt = new Date(String(d).slice(0, 10) + 'T00:00:00');
+  const dow = (dt.getDay() + 6) % 7;
+  dt.setDate(dt.getDate() - dow);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+export function roomRules(year) {
+  if (!S.settings) return [];
+  if (!S.settings.roomRules || typeof S.settings.roomRules !== 'object') S.settings.roomRules = {};
+  const y = Number(year || S.year);
+  if (!Array.isArray(S.settings.roomRules[y])) S.settings.roomRules[y] = [];
+  return S.settings.roomRules[y];
+}
+export function lunchRules(year) {
+  if (!S.settings) return [];
+  if (!S.settings.lunchRules || typeof S.settings.lunchRules !== 'object') S.settings.lunchRules = {};
+  const y = Number(year || S.year);
+  if (!Array.isArray(S.settings.lunchRules[y])) S.settings.lunchRules[y] = [];
+  return S.settings.lunchRules[y];
+}
+/** 규칙 하나가 그 날짜(·교시)에 맞는가 — 비어 있는 조건은 ‘제한 없음’ 으로 조합한다 */
+export function roomRuleMatches(rule, dateISO, no) {
+  if (!rule) return false;
+  const d = String(dateISO || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  if (Array.isArray(rule.periods) && rule.periods.length) {
+    if (no == null) return false;
+    if (!rule.periods.map(Number).includes(Number(no))) return false;
+  }
+  /* 특정 날짜를 직접 지정했으면 그 날짜만 본다 (요일·격주·월·학기 조건은 그 날짜에 따른 반복 규칙이라 덮어쓴다) */
+  if (Array.isArray(rule.dates) && rule.dates.length) return rule.dates.includes(d);
+  if (Array.isArray(rule.wd) && rule.wd.length && !rule.wd.includes(wdKey(d))) return false;
+  if (Array.isArray(rule.months) && rule.months.length && !rule.months.map(Number).includes(Number(d.slice(5, 7)))) return false;
+  if (Array.isArray(rule.terms) && rule.terms.length && !rule.terms.includes(semesterTermOf(d))) return false;
+  if (rule.repeat === 'odd' || rule.repeat === 'even') {
+    const ref = /^\d{4}-\d{2}-\d{2}$/.test(String(rule.ref || '')) ? rule.ref : `${d.slice(0, 4)}-03-01`;
+    const wk = Math.round((new Date(mondayISOOf(d) + 'T00:00:00') - new Date(mondayISOOf(ref) + 'T00:00:00')) / (7 * 86400000));
+    const isOdd = Math.abs(wk) % 2 === 0;   // 기준일이 든 주와 같은 주 = 홀주
+    if (rule.repeat === 'odd' && !isOdd) return false;
+    if (rule.repeat === 'even' && isOdd) return false;
+  }
+  return true;
+}
+/** 그 날 그 교시의 특별실 이름 (없으면 '') — 그날 운동장 지정 > 조건 규칙 > 시간표 교시 .room 순서 */
+export function specialRoomOn(date, no) {
+  const d = dayOf(date);
+  if (d && Array.isArray(d.playground) && d.playground.map(Number).includes(Number(no))) return '운동장';
+  for (const r of roomRules(S.year)) {
+    if (r && r.room && roomRuleMatches(r, date, no)) return String(r.room).trim();
+  }
+  /* 그날 고친 시간표(periods)에 특별실이 없으면 요일 기본 시간표에서 찾는다 */
+  const pick = arr => {
+    const p = (arr || []).find(x => Number(x.no) === Number(no));
+    return p && p.room ? String(p.room).trim() : '';
+  };
+  return pick(periodsFor(date)) || pick(basePeriods(date));
+}
+/** 점심시간 운동장 놀이 가능한 날인가 */
+export function lunchRunOn(date) {
+  const d = String(date || '').slice(0, 10);
+  return lunchRules(S.year).some(r => r && roomRuleMatches(r, d, null));
+}
+/** 규칙 요약 글 — '월·수 · 3·4교시 · 매주 · 4·7·11월 · 1학기 · 특정 날짜 N개' */
+export function roomRuleSummary(rule) {
+  const wdKo = { mon: '월', tue: '화', wed: '수', thu: '목', fri: '금' };
+  const parts = [];
+  if (Array.isArray(rule.wd) && rule.wd.length) parts.push(rule.wd.map(k => wdKo[k] || k).join('·'));
+  if (Array.isArray(rule.periods) && rule.periods.length) parts.push(rule.periods.map(Number).sort((a, b) => a - b).join('·') + '교시');
+  parts.push(rule.repeat === 'odd' ? `격주(홀주·기준 ${String(rule.ref || '').slice(5) || '—'})` : rule.repeat === 'even' ? `격주(짝주·기준 ${String(rule.ref || '').slice(5) || '—'})` : '매주');
+  if (Array.isArray(rule.months) && rule.months.length) parts.push(rule.months.map(Number).sort((a, b) => a - b).join('·') + '월');
+  if (Array.isArray(rule.terms) && rule.terms.length === 1) parts.push(`${rule.terms[0]}학기`);
+  if (Array.isArray(rule.dates) && rule.dates.length) parts.push(`특정 날짜 ${rule.dates.length}개`);
+  return parts.join(' · ');
+}
+
 export function playgroundBase(year) {
   if (!S.settings.playground) S.settings.playground = {};
   const y = Number(year || S.year);
   if (!S.settings.playground[y] || typeof S.settings.playground[y] !== 'object') S.settings.playground[y] = {};
   return S.settings.playground[y];
 }
-/** 요일 기본값 — 교시 번호 배열 */
+/** 요일 기본값 — 교시 번호 배열 (옛 값 호환) */
 export function setPlaygroundBase(wd, nos) {
   const base = playgroundBase();
   const clean = [...new Set((nos || []).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
@@ -1856,15 +2047,18 @@ export function setPlaygroundBase(wd, nos) {
   else delete base[wd];
   return clean;
 }
-/** 그 날 운동장 교시 — 그날 직접 정한 것이 있으면 그것, 없으면 요일 기본값 */
+/** 그 날 운동장 교시 — 그날 직접 정한 것 + 특별실 '운동장' 규칙·시간표 */
 export function playgroundNos(date) {
   const d = dayOf(date);
   if (d && Array.isArray(d.playground)) return d.playground.map(Number);
+  const out = new Set();
   const base = playgroundBase();
-  return (base[wdKey(date)] || []).map(Number);
+  (base[wdKey(date)] || []).map(Number).forEach(n => out.add(n));
+  periodsFor(date).forEach(p => { if (specialRoomOn(date, p.no) === '운동장') out.add(Number(p.no)); });
+  return [...out].sort((a, b) => a - b);
 }
 export function isPlaygroundPeriod(date, no) {
-  return playgroundNos(date).includes(Number(no));
+  return specialRoomOn(date, no) === '운동장' || playgroundNos(date).includes(Number(no));
 }
 export function setDayPlayground(date, nos) {
   const d = ensureDay(date);

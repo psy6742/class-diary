@@ -9,6 +9,14 @@
 
 export const PEN_COLORS = ['#2B4C8C', '#B0463F', '#1F6F63'];
 const PALM_GUARD_MS = 900;
+/* v1.8.1 — 🖐 펜 전용 기본 ON · 사용자가 바꾼 상태는 localStorage 에 기억한다 */
+export const PEN_ONLY_KEY = 'classDiary.penOnly.v1';
+export function penOnlyPref() {
+  try { const v = localStorage.getItem(PEN_ONLY_KEY); return v == null ? true : v === '1'; } catch (e) { return true; }
+}
+export function setPenOnlyPref(v) {
+  try { localStorage.setItem(PEN_ONLY_KEY, v ? '1' : '0'); } catch (e) { /* 무시 */ }
+}
 
 export class PenPad {
   constructor(canvas, opts = {}) {
@@ -17,7 +25,7 @@ export class PenPad {
     this.strokes = Array.isArray(opts.strokes) ? clone(opts.strokes) : [];
     this.tool = opts.tool || 'pen';
     this.color = opts.color || PEN_COLORS[0];
-    this.penOnly = !!opts.penOnly;
+    this.penOnly = opts.penOnly === undefined ? penOnlyPref() : !!opts.penOnly;   // v1.8.1 — 기본 ON
     this.penAuto = opts.penAuto !== false;      // v1.8.0 — 자동 팜 리젝션 (펜 우선)
     this._lastPenAt = 0;
     this._penDown = false;
