@@ -180,9 +180,8 @@ async function boot() {
 }
 
 /* ───────── 머리말 ───────── */
+let yearMenuOpen = false;
 function renderHeader() {
-  const chip = $('classChip');
-  if (chip) chip.textContent = S.settings.className || '우리 반';
   document.title = `${S.settings.className || '우리 반'} 학급일지`;
 
   // v1.7.5 — 제목 옆 '예시' 알약은 없앴다 (실제 사용 화면 느낌으로)
@@ -200,19 +199,43 @@ function renderHeader() {
     tabs.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => app.go(b.dataset.tab));
   }
 
-  const ysel = $('yearSelect');
-  if (ysel) {
-    ysel.innerHTML = S.settings.years.map(y => `<option value="${y}" ${y === S.year ? 'selected' : ''}>${y}학년도</option>`).join('');
-    ysel.onchange = async () => {
-      await store.switchYear(Number(ysel.value));
-      app.date = todayISO(); app.attDate = todayISO(); app.wmDate = todayISO();
-      renderHeader(); renderBody();
-      toast(`${S.year}학년도 기록입니다`, 'ok');
+  /* v1.8.2 — 좌상단 타이틀 아래 ‘2026학년도 3학년 2반’ 알약 = 학년도 전환 버튼 (세모 화살표 없음) */
+  const yp = $('yearPill');
+  const ym = $('yearMenu');
+  if (yp) {
+    yp.textContent = `${S.year}학년도 ${S.settings.className || '우리 반'}`;
+    const years = S.settings.years || [S.year];
+    yp.title = years.length > 1 ? '학년도 바꾸기 — 눌러서 학년도를 고르세요' : `${S.year}학년도 기록입니다 — 학년도는 ⚙ 설정에서 새로 만들 수 있어요`;
+    yp.setAttribute('aria-expanded', yearMenuOpen ? 'true' : 'false');
+    yp.classList.toggle('open', yearMenuOpen);
+    if (ym) {
+      ym.hidden = !yearMenuOpen;
+      ym.innerHTML = years.map(y => `<button type="button" role="menuitem" data-yearpick="${y}" class="${y === S.year ? 'on' : ''}">${y}학년도${y === S.year ? ' ✓' : ''}</button>`).join('');
+      ym.querySelectorAll('[data-yearpick]').forEach(b => b.onclick = async (e) => {
+        e.stopPropagation();
+        const y = Number(b.dataset.yearpick);
+        yearMenuOpen = false;
+        if (y !== S.year) {
+          await store.switchYear(y);
+          app.date = todayISO(); app.attDate = todayISO(); app.wmDate = todayISO();
+          toast(`${S.year}학년도 기록입니다`, 'ok');
+        }
+        renderHeader(); renderBody();
+      });
+    }
+    yp.onclick = (e) => {
+      e.stopPropagation();
+      if (years.length <= 1) { toast(`${S.year}학년도 기록입니다 — 학년도는 ⚙ 설정에서 새로 만들 수 있어요`); return; }
+      yearMenuOpen = !yearMenuOpen;
+      renderHeader();
     };
   }
 }
 
 function wireHeader() {
+  document.addEventListener('click', e => {
+    if (yearMenuOpen && !(e.target.closest && e.target.closest('#yearPill, #yearMenu'))) { yearMenuOpen = false; renderHeader(); }
+  });
   $('settingsBtn').onclick = () => openSettings();
   $('searchBtn').onclick = () => openSearch();
   /* v1.8.0 — ☁️ 버튼은 누르면 바로 구글 드라이브에 올리기만 한다 (불러오기는 설정에서)

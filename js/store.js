@@ -2001,19 +2001,31 @@ export function roomRuleMatches(rule, dateISO, no) {
   }
   return true;
 }
-/** 그 날 그 교시의 특별실 이름 (없으면 '') — 그날 운동장 지정 > 조건 규칙 > 시간표 교시 .room 순서 */
+/** 그 날 그 교시의 특별실 이름 (없으면 '') — 그날 운동장 지정 > 조건 규칙 > 시간표 교시 .room 순서
+ *  v1.8.2 — 규칙(roomRules)이 그 교시·요일·특별실에 조건을 걸고 있으면, 조건에 안 맞는 날은
+ *  시간표 .room 으로 fallback 하지 않는다 (예: ‘월 2교시 · 매주 · 1·3월 · 운동장’ → 2월 월요일 2교시는 미표시) */
 export function specialRoomOn(date, no) {
   const d = dayOf(date);
   if (d && Array.isArray(d.playground) && d.playground.map(Number).includes(Number(no))) return '운동장';
-  for (const r of roomRules(S.year)) {
-    if (r && r.room && roomRuleMatches(r, date, no)) return String(r.room).trim();
+  const rules = roomRules(S.year).filter(r => r && r.room);
+  for (const r of rules) {
+    if (roomRuleMatches(r, date, no)) return String(r.room).trim();
   }
   /* 그날 고친 시간표(periods)에 특별실이 없으면 요일 기본 시간표에서 찾는다 */
   const pick = arr => {
     const p = (arr || []).find(x => Number(x.no) === Number(no));
     return p && p.room ? String(p.room).trim() : '';
   };
-  return pick(periodsFor(date)) || pick(basePeriods(date));
+  const base = pick(periodsFor(date)) || pick(basePeriods(date));
+  if (base) {
+    /* 같은 교시·요일·특별실에 조건을 거는 규칙이 있는데 오늘은 조건에 안 맞는다 → 시간표 알약을 덮지 않는다 */
+    const wd = wdKey(date);
+    const governed = rules.some(r => String(r.room).trim() === base
+      && (!Array.isArray(r.periods) || !r.periods.length || r.periods.map(Number).includes(Number(no)))
+      && (!Array.isArray(r.wd) || !r.wd.length || r.wd.includes(wd)));
+    if (governed) return '';
+  }
+  return base;
 }
 /** 점심시간 운동장 놀이 가능한 날인가 */
 export function lunchRunOn(date) {

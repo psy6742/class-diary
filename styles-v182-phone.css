@@ -1,0 +1,19 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v182-phone.css — v1.8.2 폰 컴팩트
+   · 할 일 탭 — 평가 알림 자동 표시 (오늘 평가 · 평가 예고 · 평가 시기 확인)
+   · 펜 연속 필기 중 글씨 블록 선택 차단은 styles-v182.css 와 함께 적용
+   ══════════════════════════════════════════════════════════════ */
+
+#phoneApp .trow.evtrow {
+  width: 100%; text-align: left; font-family: inherit; background: #FFFDF2;
+  border: 1.5px dashed #D9A520; border-radius: 10px; padding: 7px 9px; margin: 5px 0; gap: 7px;
+}
+#phoneApp .trow.evtrow.tier-soon { background: #FFF8F0; border: 1px solid #F0B069; }
+#phoneApp .trow.evtrow.tier-today { background: #F0F8F2; border: 1.5px solid #1F7A3D; }
+#phoneApp .trow.evtrow .etbox {
+  flex: 0 0 auto; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1;
+}
+#phoneApp .trow.evtrow .ttx { font-size: 14.5px; font-weight: 700; }
+#phoneApp .trow.evtrow .ttx b { font-weight: 800; }
+#phoneApp .trow.evtrow .ttx em { display: block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--t-tx3); margin-top: 1px; }
+#phoneApp .trow.evtrow .tdue { font-size: 10.5px; }

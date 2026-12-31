@@ -9,6 +9,28 @@
 
 export const PEN_COLORS = ['#2B4C8C', '#B0463F', '#1F6F63'];
 const PALM_GUARD_MS = 900;
+/* v1.8.2 — 빠른 연속 펜 획을 iPad Safari 가 버튼·글씨 ‘텍스트 선택(블록)’으로 오인하지 않도록
+   펜이 닿는 순간부터 pointerup + 짧은 쿨다운 동안 body 에 pen-writing 클래스를 붙인다 */
+export const PEN_WRITING_CLS = 'pen-writing';
+let penWritingTimer = 0;
+function setPenWriting(on) {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (on) {
+    if (penWritingTimer) { clearTimeout(penWritingTimer); penWritingTimer = 0; }
+    document.body.classList.add(PEN_WRITING_CLS);
+  } else {
+    if (penWritingTimer) clearTimeout(penWritingTimer);
+    penWritingTimer = setTimeout(() => {
+      penWritingTimer = 0;
+      if (document.body) document.body.classList.remove(PEN_WRITING_CLS);
+    }, 320);
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('selectstart', e => {
+    if (document.body && document.body.classList.contains(PEN_WRITING_CLS)) e.preventDefault();
+  }, true);
+}
 /* v1.8.1 — 🖐 펜 전용 기본 ON · 사용자가 바꾼 상태는 localStorage 에 기억한다 */
 export const PEN_ONLY_KEY = 'classDiary.penOnly.v1';
 export function penOnlyPref() {
@@ -36,7 +58,7 @@ export class PenPad {
     this.drawing = false;
     this.last = null;
     this.erase = null;      // 지우개로 긁는 좌표들
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);   // v1.8.2 — 3x 폰에서도 2배까지만 (캔버스 픽셀·발열 절약)
     this.readOnly = !!opts.readOnly;
     if (!this.readOnly) this._bind();
     this.resize();
@@ -110,6 +132,7 @@ export class PenPad {
     if (e.pointerType === 'pen') {
       this._lastPenAt = performance.now();
       this._penDown = true;
+      setPenWriting(true);
       /* 펜이 내려오면 그 전에 손으로 시작한 획은 손바닥으로 보고 물린다 */
       if (this.drawing && this.pidType !== 'pen' && this.cur) {
         const i = this.strokes.indexOf(this.cur);
@@ -140,7 +163,7 @@ export class PenPad {
   }
 
   _move(e) {
-    if (e.pointerType === 'pen') this._lastPenAt = performance.now();
+    if (e.pointerType === 'pen') { this._lastPenAt = performance.now(); if (this._penDown) setPenWriting(true); }
     if (!this.drawing || e.pointerId !== this.pid) return;
     if (e.pointerType !== 'pen' && this._palmBlocked(e)) return;
     e.preventDefault();
@@ -159,7 +182,7 @@ export class PenPad {
   }
 
   _up(e) {
-    if (e && e.pointerType === 'pen') { this._lastPenAt = performance.now(); this._penDown = false; }
+    if (e && e.pointerType === 'pen') { this._lastPenAt = performance.now(); this._penDown = false; setPenWriting(false); }
     if (!this.drawing) return;
     if (!this.drawing || (e && e.pointerId !== this.pid && e.pointerType !== 'pen')) { /* 다른 포인터의 up 은 무시 */ }
     this.drawing = false;

@@ -171,6 +171,7 @@ export function startAirClock(onUpdate) {
   loadAir(true);
   if (clockTimer) clearInterval(clockTimer);
   clockTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;   // v1.8.2 — 배터리: 백그라운드에선 건넌다
     const h = String(new Date().getHours());
     if (h !== lastHour) { lastHour = h; loadAir(true); }
   }, 30 * 1000);

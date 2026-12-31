@@ -541,14 +541,18 @@ function dateFromWhenText(text) {
   return '';
 }
 const PERIOD_ONLY_RE = /^\d{1,2}\s*월(?:\s*\d{1,2}\s*주차)?$/;
-/** 시기·날짜 입력값 → { when, date, dateFixed } */
+/** 시기·날짜 입력값 → { when, date, dateFixed }
+ *  v1.8.2 — 이미 날짜를 확정(dateFixed)한 평가는 다른 칸만 고쳐 저장해도 확정이 풀리지 않는다.
+ *  (전에는 수정 창에서 날짜를 다시 안 건드리면 dateFixed 가 지워져 ‘시기 확인’이 되살아났다) */
 function resolveEvalDate(whenRaw, dateInp, dateWasChanged, prev) {
   const dFromWhen = dateFromWhenText(whenRaw);
   if (dFromWhen) return { when: dFromWhen, date: dFromWhen, dateFixed: true };
   const w = whenRaw ? normWhenText(whenRaw) : '';
   if (w && PERIOD_ONLY_RE.test(w)) {
-    if (dateWasChanged && dateInp) return { when: w, date: dateInp, dateFixed: true };
-    return { when: w, date: dateInp || (prev && prev.date) || todayISO(), dateFixed: false };
+    const iso = dateInp ? String(dateInp).slice(0, 10) : '';
+    const wasFixed = !!(prev && prev.dateFixed === true && /^\d{4}-\d{2}-\d{2}$/.test(iso));
+    if ((dateWasChanged && iso) || wasFixed) return { when: w, date: iso, dateFixed: true };
+    return { when: w, date: iso || (prev && prev.date) || todayISO(), dateFixed: false };
   }
   return { when: w, date: dateInp || (prev && prev.date) || todayISO(), dateFixed: true };
 }
@@ -580,19 +584,22 @@ function openEvalForm() {
       <div class="frow three">
         <div class="field"><label>학기</label><select id="e-term"><option value="1" ${app.evalTerm === '1' ? 'selected' : ''}>1학기</option><option value="2" ${app.evalTerm === '2' ? 'selected' : ''}>2학기</option></select></div>
         <div class="field"><label>시기 (파일에 적힌 대로)</label><input type="text" id="e-when" placeholder="예: 4월 · 4월 3주차 · 5월 12일" autocomplete="off"></div>
-        <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="e-date" value="${todayISO()}"><div class="hint">날짜를 바꾸면 그 날 1주 전 📢 예고 + 당일 📝 · 시기만 적으면 2주 전 🗓️ 시기 확인</div></div>
+        <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="e-date" value="${todayISO()}"><div class="hint">날짜를 넣으면 그 날 1주 전 📢 평가 예고 + 당일 📝 오늘 평가 · 시기만 적으면 2주 전 🗓️ 평가 시기 확인</div></div>
       </div>
       <div class="field"><label>성취기준 (선택)</label><textarea id="e-standard" rows="2" placeholder="예: [2수01-02] …"></textarea></div>`,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">등록</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=cancel]').onclick = close;
+      let dateTouched = false;
+      const dateField = el.querySelector('#e-date');
+      if (dateField) { dateField.addEventListener('input', () => { dateTouched = true; }); dateField.addEventListener('change', () => { dateTouched = true; }); }
       el.querySelector('[data-a=save]').onclick = () => {
         const title = el.querySelector('#e-title').value.trim();
         if (!title) { toast('평가 이름을 적어 주세요', 'err'); return; }
         const scheme = el.querySelector('#e-scheme').value;
         const whenRaw = el.querySelector('#e-when').value.trim();
         const dateInp = el.querySelector('#e-date').value;
-        const dateChanged = !!dateInp && dateInp !== todayISO();
+        const dateChanged = !!dateInp && (dateTouched || dateInp !== todayISO());
         const dd = resolveEvalDate(whenRaw, dateInp, dateChanged);
         const e = {
           id: uid('ev'), term: el.querySelector('#e-term').value, type: el.querySelector('#e-type').value,
@@ -676,8 +683,8 @@ function openEvalEdit(id) {
           <div class="field"><label>구분</label><select id="ed-type"><option value="단원" ${e.type === '단원' ? 'selected' : ''}>단원평가</option><option value="수행" ${e.type === '수행' ? 'selected' : ''}>수행평가</option></select></div>
         </div>
         <div class="frow three">
-          <div class="field"><label>평가 시기 (파일에 적힌 대로)</label><input type="text" id="ed-when" value="${esc(when0)}" placeholder="예: 4월 · 4월 3주차" autocomplete="off"><div class="hint">시기만 적으면 평가 2주 전에 🗓️ 시기 확인으로 알립니다</div></div>
-          <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="ed-date" value="${esc(String(e.date || '').slice(0, 10))}"><div class="hint">날짜를 정해 바꾸면 그 날 1주 전 📢 예고 + 당일 📝 로 알립니다</div></div>
+          <div class="field"><label>평가 시기 (파일에 적힌 대로)</label><input type="text" id="ed-when" value="${esc(when0)}" placeholder="예: 4월 · 4월 3주차" autocomplete="off"><div class="hint">시기만 적으면 평가 2주 전에 🗓️ 평가 시기 확인으로 알립니다</div></div>
+          <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="ed-date" value="${esc(String(e.date || '').slice(0, 10))}"><div class="hint">날짜를 정하면 그 날 1주 전 📢 평가 예고 + 당일 📝 오늘 평가 · 평가 시기 확인은 자동으로 꺼집니다</div></div>
           <div class="field"><label>배점</label><input type="number" id="ed-total" value="${Number(e.total) || 100}" min="1"></div>
         </div>
         <div class="field"><label>성취기준 (선택)</label><textarea id="ed-standard" rows="2" placeholder="예: [2수01-02] …">${esc(std0)}</textarea></div>
@@ -715,6 +722,9 @@ function openEvalEdit(id) {
       drawCriteria();
 
       el.querySelector('[data-a=cancel]').onclick = close;
+      let edDateTouched = false;
+      const edDateField = el.querySelector('#ed-date');
+      if (edDateField) { edDateField.addEventListener('input', () => { edDateTouched = true; }); edDateField.addEventListener('change', () => { edDateTouched = true; }); }
       el.querySelector('[data-a=save]').onclick = () => {
         const title = el.querySelector('#ed-title').value.trim();
         if (!title) { toast('평가 이름을 적어 주세요', 'err'); return; }
@@ -727,7 +737,7 @@ function openEvalEdit(id) {
         }
         const origDate = String(e.date || '').slice(0, 10);
         const date = el.querySelector('#ed-date').value || e.date;
-        const dateChanged = !!date && date !== origDate;
+        const dateChanged = !!date && (edDateTouched || date !== origDate);
         const v = schSel.value;
         e.term = el.querySelector('#ed-term').value;
         e.type = el.querySelector('#ed-type').value;

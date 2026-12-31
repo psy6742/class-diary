@@ -22,6 +22,7 @@ import { loadAir, DEFAULT_AIR_PROXY } from '../air.js';
 import { THEMES, themeId, applyTheme } from '../theme.js';
 import { ROTATIONS, rotationDeg, applyRotation } from '../layout.js';
 import { buildYearbookHTML, yearbookFileName } from '../yearbook.js';
+import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 
 const OFFICES = [
   ['B10', '서울특별시교육청'], ['C10', '부산광역시교육청'], ['D10', '대구광역시교육청'],
@@ -441,11 +442,24 @@ function openTimetableEditor(key) {
           return out;
         });
         touch(); close();
+        /* v1.8.2 — 설정창을 껴다 켜지 않아도 요일별 기본 시간표의 전담·특별실 알약이 바로 바뀌게 */
+        refreshTimetableBlock();
         app.render();
         toast(`${w.ko}요일 시간표를 저장했습니다`, 'ok');
       };
     }
   });
+}
+/** 설정 창을 열어 둔 채 시간표 블록만 새 값으로 다시 그린다 (v1.8.2) */
+function refreshTimetableBlock() {
+  const old = document.querySelector('#setBody #sec-schedule .ttblock');
+  if (!old) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = timetableBlock();
+  const fresh = tmp.firstElementChild;
+  if (!fresh) return;
+  old.replaceWith(fresh);
+  fresh.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => openTimetableEditor(b.dataset.tt));
 }
 function mondayOfTodayISO() {
   const dt = new Date(todayISO() + 'T00:00:00');
@@ -634,12 +648,13 @@ function calendarSettingsBlock() {
     </div>
 
     <div class="setblock impblock">
-      <div class="themehd"><b>📄 파일로 한꺼번에 넣기</b><span class="themehint">.csv · .txt · .json</span></div>
+      <div class="themehd"><b>📄 파일로 한꺼번에 넣기</b><span class="themehint">.csv · .txt · .json · .hwpx · .xlsx · .xls</span></div>
       <div class="small" style="line-height:1.6;margin:2px 0 8px">
         교육청 학사일정 파일이나 직접 만든 목록을 올리면 <b>공휴일·방학이 자동으로 채워집니다.</b>
         <br>· <code>2026-12-25,성탄절</code> 처럼 <b>날짜,이름</b> 한 줄씩 (탭으로 나눠도 됩니다)
         <br>· 기간은 <code>2026-07-20,2026-08-14,여름방학</code> 처럼 <b>시작,끝,이름</b>
         · <b>이름에 ‘방학’</b>이 들어가면 방학으로, 나머지는 공휴일로 넣습니다.
+        <br>· 한글(<b>.hwpx</b>) · 엑셀(<b>.xlsx · .xls</b>) 파일은 표의 날짜·이름 칸을 그대로 읽습니다 — 파일은 <b>기기 안에서만</b> 읽습니다.
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn sm soft" id="holImport">📂 파일 불러오기</button>
@@ -710,17 +725,13 @@ function airBlock() {
   const a = S.settings.air || {};
   return `<div class="setblock airset">
       <div class="themehd"><b>🌫 미세먼지</b><span class="themehint">오늘 일지 위쪽 오른쪽에 표시</span></div>
-      <div class="frow">
-        <div class="field"><label>학교 동네 (측정소 기준)</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
-        <div class="field"><label>동네 코드 (네이버 날씨)</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off">
-          <div class="hint">네이버 날씨에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리. 예: 답십리1동 → 09230105</div></div>
+      <div class="crow crow-air">
+        <div class="cfield"><label title="측정소 기준 학교 동네 (예: 답십리1동)">학교 동네</label><input type="text" data-air="region" value="${esc(a.region || '')}" placeholder="예: 답십리1동"></div>
+        <div class="cfield"><label title="네이버 날씨 주소창 맨 끝 8자리 (예: 답십리1동 → 09230105)">동네 코드</label><input type="text" data-air="code" value="${esc(a.code || '')}" placeholder="09230105" inputmode="numeric" autocomplete="off"></div>
+        <div class="cfield cwide"><label title="비우면 등원 대시보드와 같은 날씨 중계를 그대로 씁니다">중계 주소</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"></div>
+        <button class="btn sm soft" id="airReload" title="지금 바로 미세먼지를 다시 불러오기">지금 새로 고침</button>
       </div>
-      <div class="field"><label>중계 주소 (선택)</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}">
-        <div class="hint">비우면 등원 대시보드와 같은 날씨 중계를 그대로 씁니다. 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다.</div></div>
-      <div class="row" style="gap:8px">
-        <button class="btn sm soft" id="airReload">지금 새로 고침</button>
-        <span class="small">일지를 켤 때 1회 · 매시 정각마다 자동 갱신</span>
-      </div>
+      <div class="hint" style="margin-top:4px">동네 코드는 네이버 날씨에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리(예: 답십리1동 → 09230105) · 중계 주소를 비우면 기본 날씨 중계를 쓰고, 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다 · 일지를 켤 때 1회 · 매시 정각마다 자동 갱신</div>
     </div>`;
 }
 
@@ -1270,8 +1281,30 @@ function wireSettings(el, close) {
       const box = el.querySelector('#holImportPrev');
       const modeSel = el.querySelector('#holImportMode');
       try {
-        const text = await f.text();
-        parsed = parseHolidayFile(text, f.name, modeSel.value === 'replace' ? 'auto' : modeSel.value);
+        /* v1.8.2 — .csv/.txt/.json 뿐 아니라 .hwpx·.xlsx·.xls 표도 기기 안에서 읽어 공휴일·방학을 한꺼번에 */
+        const ext = (String(f.name || '').match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+        let text = '';
+        if (ext === 'hwpx' || ext === 'xlsx' || ext === 'xls') {
+          if (ext === 'hwpx') {
+            const res = await readHwpx(await f.arrayBuffer());
+            const tables = res.tables || [];
+            const lines = [];
+            tables.forEach(tb => (tb || []).forEach(r => { const cells = (r || []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()); if (cells.some(Boolean)) lines.push(cells.filter((c, i, a) => c || (i > 0 && i < a.length - 1)).join(',')); }));
+            text = lines.length ? lines.join('\n') : (res.paragraphs || []).join('\n');
+          } else {
+            const res = ext === 'xls' ? await readXls(await f.arrayBuffer()) : await readXlsx(await f.arrayBuffer());
+            const lines = [];
+            (res.sheets || []).forEach(sh => (sh.rows || []).forEach(r => {
+              const cells = (r || []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim());
+              if (cells.some(Boolean)) lines.push(cells.join(','));
+            }));
+            text = lines.join('\n');
+          }
+          if (!String(text || '').trim()) { msg.textContent = `${f.name} — 표에서 날짜·이름 칸을 찾지 못했습니다`; box.innerHTML = ''; return; }
+        } else {
+          text = await f.text();
+        }
+        parsed = parseHolidayFile(text, ext === 'hwpx' || ext === 'xlsx' || ext === 'xls' ? '표.txt' : f.name, modeSel.value === 'replace' ? 'auto' : modeSel.value);
         msg.textContent = `${f.name} — 공휴일 ${parsed.holidays.length} · 방학 ${parsed.vacations.length}${parsed.bad.length ? ` · 못 읽은 줄 ${parsed.bad.length}` : ''}`;
         box.innerHTML = `<div class="holimp-prev">
           <div class="hi-hd"><b>읽은 내용</b><span class="small">${esc(f.name)}</span></div>

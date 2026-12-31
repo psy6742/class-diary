@@ -218,6 +218,26 @@ export async function readXlsx(buffer) {
       if (rIdx > 0) while (rows.length < rIdx - 1) rows.push([]);
       rows.push(cells);
     });
+    /* v1.8.2 — 엑셀 병합 셀(mergeCells)도 hwpx 처럼 2D 격자에 펼친다 (양식 A·B의 세로 병합 요일·교시 칸) */
+    try {
+      allByLocal(doc, 'mergeCell').forEach(mc => {
+        const ref = mc.getAttribute('ref') || '';
+        const [a, b] = ref.split(':');
+        if (!a || !b) return;
+        const ma = /^\$?([A-Z]+)\$?(\d+)$/i.exec(a), mb = /^\$?([A-Z]+)\$?(\d+)$/i.exec(b);
+        if (!ma || !mb) return;
+        const c0 = colRefToIdx(ma[1]), r0 = Number(ma[2]) - 1, c1 = colRefToIdx(mb[1]), r1 = Number(mb[2]) - 1;
+        const v = (rows[r0] && rows[r0][c0] != null) ? rows[r0][c0] : '';
+        if (v === '') return;
+        for (let r = r0; r <= r1; r++) {
+          if (!rows[r]) rows[r] = [];
+          for (let c = c0; c <= c1; c++) {
+            while (rows[r].length <= c) rows[r].push('');
+            if (rows[r][c] === '' || rows[r][c] == null) rows[r][c] = v;
+          }
+        }
+      });
+    } catch (e) { /* 병합을 못 읽어도 값은 그대로 진행 */ }
     sheets.push({ name, rows: rows.filter(r => r.some(c => String(c || '').trim() !== '')) });
   }
   return { sheets };

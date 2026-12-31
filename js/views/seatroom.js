@@ -271,6 +271,7 @@ export function openSeatRoom(opts = {}) {
 function tickClock() {
   const R = CUR;
   if (!R || !R.el) return;
+  if (typeof document !== 'undefined' && document.hidden) return;   // v1.8.2 — 백그라운드에선 건너뛴다
   const c = R.el.querySelector('.sr-clock');
   if (c) c.innerHTML = clockSVG();
 }

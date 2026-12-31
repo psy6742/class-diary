@@ -35,8 +35,8 @@ function leaveEnabled() { return S.settings.leaveEnabled !== false; }
 const penState = { tool: 'pen', color: PEN_COLORS[0], penOnly: penOnlyPref() };   // v1.8.1 — 🖐 펜 전용 기본 ON
 const EVAL_TIER = {
   today: { ic: '📝', label: '오늘 평가', title: '오늘 하는 평가' },
-  soon: { ic: '📢', label: '예고', title: '1주 전 예고' },
-  check: { ic: '🗓️', label: '시기 확인', title: '평가 시기 2주 전 — 실제 날짜를 정해 주세요' },
+  soon: { ic: '📢', label: '평가 예고', title: '1주 전 평가 예고' },
+  check: { ic: '🗓️', label: '평가 시기 확인', title: '평가 시기 2주 전 — 실제 날짜를 정해 주세요' },
 };
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
 
@@ -176,8 +176,8 @@ function openEvalAlertPop(date) {
     const phase = a.phase === 'today'
       ? `<span class="evalpill tier-today">📝 오늘 평가</span>`
       : a.phase === 'soon'
-        ? `<span class="evalpill tier-soon">📢 예고 · ${a.dday}일 뒤</span>`
-        : `<span class="evalpill tier-check">🗓️ 시기 확인 · ${a.dday}일 뒤 시작</span>`;
+        ? `<span class="evalpill tier-soon">📢 평가 예고 · ${a.dday}일 뒤</span>`
+        : `<span class="evalpill tier-check">🗓️ 평가 시기 확인 · ${a.dday}일 뒤 시작</span>`;
     const whenLine = a.phase === 'check'
       ? `🗓 시기 <b>${esc(evalWhenLabel(e))}</b> · 아직 날짜 미정 — 실제 날짜를 정하면 1주 전에 📢 예고로 알려 드려요`
       : `📅 평가일 <b>${esc(a.dateISO ? `${Number(a.dateISO.slice(5, 7))}월 ${Number(a.dateISO.slice(8, 10))}일` : evalWhenLabel(e))}</b>`;
@@ -190,7 +190,7 @@ function openEvalAlertPop(date) {
   }).join('');
   const cnt = { today: 0, soon: 0, check: 0 };
   alerts.forEach(a => { if (cnt[a.phase] != null) cnt[a.phase]++; });
-  const sub = `${korDate(date)} · 오늘 평가 ${cnt.today} · 1주 전 예고 ${cnt.soon} · 2주 전 시기 확인 ${cnt.check}`;
+  const sub = `${korDate(date)} · 오늘 평가 ${cnt.today} · 1주 전 평가 예고 ${cnt.soon} · 2주 전 평가 시기 확인 ${cnt.check}`;
   openModal({
     key: 'evalAlert', title: '📝 평가 알림', sub,
     body: `<div class="eallist">${rows || '<div class="small">예정된 평가가 없습니다</div>'}</div>`,
@@ -503,15 +503,37 @@ function todoRowHTML(it) {
   </div>`;
 }
 
+/* v1.8.2 — 평가 알림을 ‘할 일’ 카드에 자동으로 보여 주는 가상 할 일 (저장하지 않는다) */
+function evalTodoItems(date) {
+  return evalAlertsOn(date).map(a => {
+    const e = a.e;
+    const t = EVAL_TIER[a.phase] || EVAL_TIER.check;
+    const when = a.phase === 'check' ? evalWhenLabel(e)
+      : (a.dateISO ? `${Number(a.dateISO.slice(5, 7))}/${Number(a.dateISO.slice(8, 10))}` : '');
+    /* 오른쪽 표시는 짧게 — 오늘 평가는 ‘오늘’, 평가 예고는 ‘2/5 · 4일 뒤’, 평가 시기 확인은 시기 글 그대로 */
+    const whenText = a.phase === 'today' ? '오늘'
+      : a.phase === 'soon' ? `${when ? when + ' · ' : ''}${a.dday}일 뒤`
+        : when;
+    return `<button type="button" class="todo evaltodo tier-${a.phase} ${a.phase === 'today' ? 'on' : ''}" data-evaltodo="${esc(e.id)}" title="평가 알림 — ${esc(e.subject)} ${esc(e.title || '')} (${esc(evalWhenLabel(e))} · ${esc(t.title)}). 눌러서 자세히 보기">
+      <span class="etbox">${t.ic}</span>
+      <span class="lb"><b>${esc(e.subject)}</b> ${esc(t.label)}</span>
+      <span class="etwhen">${esc(whenText)}</span>
+    </button>`;
+  }).join('');
+}
+
 function todoCardHTML(date) {
   const list = todosFor(date);
+  const evals = evalTodoItems(date);
+  const evalN = evalAlertsOn(date).length;
   const done = list.filter(x => x.t.done).length;
   const carried = list.filter(x => x.carried && !x.t.done).length;
   return `<section class="card c13" id="tdCard">
-    <div class="card-hd"><h2>✔️ 할 일</h2><span class="sub"><span class="pill navy">${done} / ${list.length}</span></span></div>
+    <div class="card-hd"><h2>✔️ 할 일</h2><span class="sub"><span class="pill navy">${done} / ${list.length}</span>${evalN ? `<span class="pill amber evaln" title="평가 알림이 할 일에 자동으로 붙어 있습니다">📝 평가 ${evalN}</span>` : ''}</span></div>
     <div class="card-bd tight">
       <div class="todos scroll" id="tdList">
-        ${list.map(todoRowHTML).join('') || '<div class="empty">오늘 할 일을 적어 두세요</div>'}
+        ${evals}
+        ${list.map(todoRowHTML).join('') || (evals ? '' : '<div class="empty">오늘 할 일을 적어 두세요</div>')}
       </div>
       ${carried ? `<div class="tdnote">↪ 표시는 앞선 날에 적고 아직 못 한 할 일이 오늘로 이월된 것입니다</div>` : ''}
     </div>
@@ -526,6 +548,7 @@ function todoCardHTML(date) {
 function wireTodos(root, date) {
   const card = root.querySelector('#tdCard');
   if (!card) return;
+  card.querySelectorAll('[data-evaltodo]').forEach(b => b.onclick = () => openEvalAlertPop(date));
   let addDue = '';                       // 추가할 때 고른 날짜
 
   const paintDueBtn = () => {
@@ -810,7 +833,7 @@ function timetableCardHTML(date) {
     const spec = isSpecialist(date, i);
     rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : (room ? ' · ' + esc(room) + ' 사용' : '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="sj14"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${room && !bad ? `<span class="roommark${pg ? ' pgmark' : ''}" title="${esc(room)} 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">${roomIcon(room)} ${esc(room)}</span>` : ''}</div>
+      <div class="sj14 ${spec && room && !bad ? 'both' : ''}"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${room && !bad ? `<span class="roommark${pg ? ' pgmark' : ''}" title="${esc(room)} 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">${roomIcon(room)} ${esc(room)}</span>` : ''}</div>
       <div class="pg14 ${p.page ? '' : 'none'}">${p.page ? esc(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
@@ -841,8 +864,7 @@ function timetableCardHTML(date) {
     const afterTip = afterSubs.length ? ` · 방과후 ${afterSubs.map(([s, n]) => `${s} ${n}`).join(', ')}` : '';
     rows.push(`<button class="period p14 leave14" data-leave="1" title="${q}분기 ${wd}요일 하교 배정 — 눌러서 하교 페이지 열기${esc(afterTip)}">
       <div class="no">🚸</div>
-      <div class="sj14"><span class="subj14">하교</span></div>
-      <div class="pg14">${q}분기 ${wd}</div>
+      <div class="sj14"><span class="subj14">하교</span><span class="lqpill" title="${q}분기 ${wd}요일 하교 배정">${q}분기 ${wd}</span></div>
       <div class="pr14 leavecounts">
         ${LEAVE_DESTS.map(d => `<span class="lc ${d.cls}" title="${d.ko}${d.id === 'after' && afterSubs.length ? ' — ' + afterSubs.map(([s, n]) => `${s} ${n}명`).join(' · ') : ''}">${d.ko} <b>${c[d.id] || 0}</b>명</span>`).join('')}
       </div>

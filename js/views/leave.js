@@ -36,9 +36,9 @@ export function renderLeave(root) {
         <button class="backbtn" data-back="1">← 오늘 일지로 돌아가기</button>
         <div class="datetitle">🚸 하교 배정 <span class="wd">${esc(S.settings.className || '우리 반')}</span></div>
         <div class="push"></div>
-        <button class="btn sm soft" data-leavefile="1" title="CSV·TXT·XLSX·HWPX 명단에서 이름·요일·하교·방과후 과목을 기기 안에서 읽어 누적 병합합니다">📄 파일 불러오기 (자동인식)</button>
-        <button class="btn sm soft" data-afprog="1" title="방과후 과목별 교실·수업시간·강사님">🏫 방과후학교 정보</button>
-        <button class="btn sm soft" data-prevq="1" title="${prevM ? prevM.label + '의 월~금 배정·방과후 과목을 그대로 복사' : '1분기에는 이전 분기가 없습니다'}" ${q <= 1 ? 'disabled' : ''}>↩ 이전 분기 불러오기</button>
+        <button class="btn sm soft" data-leavefile="1" title="CSV·TXT·XLSX·HWPX 명단에서 이름·요일·하교·방과후 과목을 기기 안에서 읽어 누적 병합합니다">📄 파일 불러오기</button>
+        <button class="btn sm soft" data-afprog="1" title="방과후 과목별 교실·수업시간·강사님">🏫 방과후 정보</button>
+        <button class="btn sm soft" data-prevq="1" title="${prevM ? prevM.label + '의 월~금 배정·방과후 과목을 그대로 복사' : '1분기에는 이전 분기가 없습니다'}" ${q <= 1 ? 'disabled' : ''}>↩ 이전 분기</button>
         <div class="seg" id="qseg">
           ${QUARTERS.map(x => `<button data-q="${x.q}" class="${x.q === q ? 'on' : ''}" title="${x.range}">${x.label}</button>`).join('')}
         </div>
@@ -552,13 +552,15 @@ function parseLeaveMatrices(matrices, opts = {}) {
       let dayList = LEAVE_DAYS.filter(d => days.has(d));
       if (!dayList.length) dayList = [defaultWd];
 
-      /* 과목 — 과목 칸이 있으면 그 글을 그대로 과목으로(목록에 없는 이름도), 없으면 줄 글에서 찾는다 */
+      /* 과목 — 과목 칸이 있으면 그 글을 그대로 과목으로(목록에 없는 이름도), 없으면 줄 글에서 찾는다
+         v1.8.2 — 과목 칸이 있으면 줄 글에서 다시 찾지 않는다: ‘영어A’ 칸에 ‘영어’까지 찾아 2건이 되던 것을 막는다 */
       const destCell = at('dest');
       const subjCell = at('subj');
       let subjects = [];
       if (subjCell) subjects = splitSubjectCell(subjCell);
-      const byText = subjectOfText(rowText);
-      byText.forEach(n => { if (!subjects.includes(n)) subjects.push(n); });
+      if (!subjCell || !subjects.length) {
+        subjectOfText(rowText).forEach(n => { if (!subjects.includes(n)) subjects.push(n); });
+      }
       if (subjects.length > 4) subjects = subjects.slice(0, 4);
 
       let dest = '';

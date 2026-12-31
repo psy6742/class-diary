@@ -40,6 +40,17 @@ export const G = {
 let C = null;
 let dirty = false;
 let timer = null;
+/* v1.8.2 — 배터리: 화면이 백그라운드(document.hidden)인 동안은 자동 백업 시계를 멈추고,
+   돌아오면 다시 켠다 */
+function watchVisibility() {
+  if (typeof document === 'undefined' || watchVisibility._bound) return;
+  watchVisibility._bound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!started) return;
+    if (document.hidden) { if (timer) { clearInterval(timer); timer = null; } }
+    else if (!timer) { timer = setInterval(tick, 20000); }
+  });
+}
 let started = false;
 let ticking = false;
 let onApplied = null;
@@ -551,7 +562,8 @@ export function startAuto() {
   }
   started = true;
   if (!cfg().lastSentAt) setCfg({ lastSentAt: Date.now() });   // 켠 뒤 주기만큼 지나서 첫 자동 백업
-  timer = setInterval(tick, 20000);
+  watchVisibility();
+  if (!document.hidden) timer = setInterval(tick, 20000);
 }
 export function stopAuto() {
   started = false;

@@ -1,0 +1,207 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v182.css — v1.8.2 (데스크탑·아이패드)
+   1) 헤더 — 좌상단 ‘2026학년도 3학년 2반’ 알약(학년도 전환 버튼) + 우상단 4버튼 한 줄(원래 큰 크기)
+   2) 하교 배정 상단 바 한 줄 · 잘림 0
+   3) 오늘 시간표 — 전담+특별실 2줄 배지 · 하교 줄 ‘4분기 월’ 알약을 하교 옆에 · 인원 글씨 키움
+   4) 할 일 카드 — 평가 알림 자동 표시
+   5) 달력 월간 칸 — 칩 한 줄 고정·넘침 제한 / 오른쪽 그 날 항목 전체 내용
+   6) 주간 주요 학사일정 — 가변 높이·줄바꿈·영역 스크롤
+   7) 설정 — 미세먼지 한 줄 · 공휴일 파일 칸 간격
+   8) 평가 등록/수정 창 — 선택 칸(단원평가·수행평가) 글씨 하단 잘림 해결
+   9) 펜 연속 필기 중 글씨 블록 선택 차단 (pen.js 가 body.pen-writing 을 붙인다)
+   10) 배터리 — 무한 반짝임 애니메이션 정지
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 헤더 ───────── */
+html body.v14 header#appHeader { gap: 12px; }
+html body.v14 header#appHeader .brand .txt { gap: 2px; }
+html body.v14 header#appHeader .brand h1 { margin: 0; white-space: nowrap; }
+html body.v14 .yearpillwrap { position: relative; display: flex; align-items: center; }
+html body.v14 .yearpill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--t-mint-line); background: var(--mint-soft); color: var(--t-mint-tx);
+  font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+  white-space: nowrap; cursor: pointer;
+}
+html body.v14 .yearpill:hover { background: var(--t-mint-soft2); }
+html body.v14 .yearpill.open { background: var(--t-sf0); }
+html body.v14 .yearmenu {
+  position: absolute; top: calc(100% + 5px); left: 0; min-width: 128px; z-index: 70;
+  display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 11px;
+  background: var(--t-sf0); border: 1px solid var(--t-ln3); box-shadow: 0 12px 26px -14px rgba(var(--t-shadow-rgb), .55);
+}
+html body.v14 .yearmenu[hidden] { display: none; }
+html body.v14 .yearmenu button {
+  height: 30px; padding: 0 10px; border-radius: 8px; text-align: left;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--t-tx2); white-space: nowrap; cursor: pointer;
+}
+html body.v14 .yearmenu button:hover { background: var(--t-sf3); }
+html body.v14 .yearmenu button.on { background: var(--navy); color: var(--t-on-accent); }
+
+html body.v14 header#appHeader .hright.hright4 {
+  display: flex; flex-direction: row; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto;
+}
+html body.v14 header#appHeader .hright4 .iconbtn {
+  width: 34px; min-width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 15px;
+}
+html body.v14 header#appHeader .hright4 .iconbtn.rotbtn { width: 34px; min-width: 34px; }
+html body.v14 header#appHeader .hright4 .iconbtn.on { background: var(--mint-soft); border-color: var(--mint-line); }
+html body.v14 header#appHeader .hright4 .iconbtn.busy { opacity: .55; }
+
+@media (max-width: 1099px) {
+  html body.v14 header#appHeader { gap: 8px; }
+  html body.v14 .yearpill { height: 21px; padding: 0 8px; font-size: 11px; }
+  html body.v14 header#appHeader .hright.hright4 { gap: 4px; }
+  html body.v14 header#appHeader .hright4 .iconbtn,
+  html body.v14 header#appHeader .hright4 .iconbtn.rotbtn { width: 32px; min-width: 32px; height: 32px; font-size: 14px; }
+}
+html[data-layout="portrait"] body.v14 header#appHeader .hright.hright4 { order: 2; }
+
+/* ───────── 2. 하교 배정 상단 바 — 한 줄 ───────── */
+body.v14 .leavebar { flex-wrap: nowrap; gap: 6px; }
+body.v14 .leavebar .datetitle { white-space: nowrap; flex: 0 0 auto; }
+body.v14 .leavebar .push { flex: 1 1 0; min-width: 0; }
+body.v14 .leavebar .btn.sm { height: 30px; font-size: 12px; padding: 0 9px; white-space: nowrap; flex: 0 0 auto; }
+body.v14 .leavebar .backbtn { height: 30px; font-size: 12px; padding: 0 10px; white-space: nowrap; flex: 0 0 auto; }
+body.v14 .leavebar #qseg { flex: 0 0 auto; padding: 2px; gap: 1px; }
+body.v14 .leavebar #qseg button { height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; flex: 0 0 auto; }
+body.v14 .leavebar .meta { font-size: 11.5px; white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 1099px) {
+  body.v14 .leavebar { gap: 4px; padding: 3px 8px; }
+  body.v14 .leavebar .datetitle { font-size: 14px; }
+  body.v14 .leavebar .btn.sm, body.v14 .leavebar .backbtn { height: 28px; font-size: 11px; padding: 0 7px; }
+  body.v14 .leavebar #qseg button { height: 26px; padding: 0 7px; font-size: 11px; }
+  body.v14 .leavebar .meta { font-size: 10.5px; }
+}
+
+/* ───────── 3. 오늘 시간표 — 전담+특별실 2줄 · 하교 줄 ───────── */
+html body.v14 #ttCard .period.p14 .sj14.both {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: start;
+  column-gap: 4px; row-gap: 1px; overflow: visible; width: 100%;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .subj14 { grid-row: 1; grid-column: 1; }
+html body.v14 #ttCard .period.p14 .sj14.both .specpill { grid-row: 1; grid-column: 2; }
+html body.v14 #ttCard .period.p14 .sj14.both .roommark {
+  grid-row: 2; grid-column: 1 / span 2; justify-self: start; height: 17px; font-size: 10px; padding: 0 4px;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roommark.pgmark { font-size: 10px; }
+
+/* 하교 줄 — [4분기 월] 알약을 하교 글자 바로 오른쪽에(8px), 인원 알약은 그 오른쪽 한 줄 */
+html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 {
+  grid-template-columns: 24px auto minmax(0, 1fr) auto;
+  column-gap: 7px; padding: 0 6px;
+}
+html body.v14 #ttCard .period.p14.leave14 .sj14 { display: inline-flex; align-items: center; gap: 8px; overflow: visible; }
+html body.v14 #ttCard .period.p14.leave14 .lqpill {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px;
+  font-size: 11px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap;
+  background: var(--t-sf0); border: 1px solid var(--mint-line); color: var(--t-mint-tx);
+}
+html body.v14 #ttCard .period.p14.leave14 .pr14.leavecounts {
+  display: flex; align-items: center; justify-content: flex-start; gap: 3px;
+  overflow: visible; text-overflow: clip; min-width: 0;
+}
+/* v1.8.2 — 인원 알약 글씨를 위 점심 메뉴 글씨(12.5px)에 맞춘다 (1180) */
+html body.v14 #ttCard .period.p14.leave14 .lc { flex: 0 0 auto; font-size: 12.5px; line-height: 20px; padding: 0 4px; gap: 2px; border-radius: 6px; }
+html body.v14 #ttCard .period.p14.leave14 .lc b { font-size: 13px; }
+@media (max-width: 1099px) {
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 { column-gap: 6px; padding: 0 6px; }
+  html body.v14 #ttCard .period.p14.leave14 .sj14 { gap: 6px; }
+  html body.v14 #ttCard .period.p14.leave14 .lqpill { height: 19px; font-size: 10.5px; padding: 0 5px; }
+  html body.v14 #ttCard .period.p14.leave14 .pr14.leavecounts { gap: 2px; }
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 .lc { font-size: 11px; line-height: 18px; padding: 0 2px; gap: 1px; }
+  html[data-layout="landscape"] body.v14 #ttCard .period.p14.leave14 .lc b { font-size: 11.5px; }
+  html body.v14 #ttCard .period.p14.leave14 .go14 { font-size: 10px; }
+}
+
+/* ───────── 4. 할 일 카드 — 평가 알림 자동 표시 ───────── */
+html body.v14 #tdCard .todo.evaltodo {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--t-tx1);
+  padding: 2px 6px; border-radius: 8px; border: 1.5px dashed #D9A520; background: #FFFDF2; cursor: pointer;
+}
+html body.v14 #tdCard .todo.evaltodo.tier-soon { border: 1px solid #F0B069; background: #FFF8F0; }
+html body.v14 #tdCard .todo.evaltodo.tier-today { border: 1.5px solid #1F7A3D; background: #F0F8F2; }
+html body.v14 #tdCard .todo.evaltodo .etbox {
+  flex: 0 0 auto; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1;
+}
+html body.v14 #tdCard .todo.evaltodo .lb { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body.v14 #tdCard .todo.evaltodo .lb b { font-weight: 800; color: var(--t-tx0); }
+html body.v14 #tdCard .todo.evaltodo .lb em { font-style: normal; font-weight: 600; color: var(--t-tx3); margin-left: 4px; }
+html body.v14 #tdCard .todo.evaltodo .etwhen { flex: 0 0 auto; font-size: 9.5px; font-weight: 800; color: var(--t-tx3); white-space: nowrap; }
+html body.v14 #tdCard .todo.evaltodo { gap: 5px; padding: 2px 5px; }
+html body.v14 #tdCard .card-hd .pill.amber.evaln { margin-left: 4px; }
+
+/* ───────── 5. 달력 월간 칸 · 그 날 항목 ───────── */
+html body.v14 .mc14 .mday { overflow: hidden; }
+html body.v14 .mc14 .mday .evs { display: flex; flex-direction: column; gap: 1px; min-height: 0; flex: 0 1 auto; overflow: hidden; }
+html body.v14 .mc14 .mday .evs .mev {
+  display: block; flex: 0 0 auto; height: 14px; line-height: 14px; padding: 0 4px; font-size: 10px;
+  border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; word-break: normal;
+}
+html body.v14 .mc14 .mday .evs .more { flex: 0 0 auto; height: 14px; line-height: 14px; font-size: 9.5px; font-weight: 800; color: var(--t-tx3); padding: 0 3px; }
+html body.v14 .mc14 .mday .mbd { flex: 0 0 auto; height: 15px; line-height: 15px; font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1099px) {
+  html body.v14 .mc14 .mday .evs .mev { font-size: 9.5px; }
+}
+
+/* 그 날 항목 전체 내용 (오른쪽 카드 위) */
+html body.v14 .daysum {
+  flex: 0 0 auto; border: 1px solid var(--t-ln2); border-radius: 10px; background: var(--t-sf1);
+  padding: 4px 7px 5px;
+}
+html body.v14 .daysum .ds-hd { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; color: var(--t-tx2); margin-bottom: 3px; }
+html body.v14 .daysum .ds-n { font-size: 10px; font-weight: 700; color: var(--t-tx4); }
+html body.v14 .daysum .ds-list { display: flex; flex-direction: column; gap: 2px; max-height: 86px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+html body.v14 .daysum .dsrow { display: flex; align-items: flex-start; gap: 5px; padding: 2px 4px; border-radius: 6px; font-size: 11px; line-height: 1.35; }
+html body.v14 .daysum .dsi { flex: 0 0 auto; width: 16px; text-align: center; font-size: 11px; line-height: 1.3; }
+html body.v14 .daysum .dst { flex: 1 1 auto; min-width: 0; font-weight: 700; color: var(--t-tx1); word-break: keep-all; overflow-wrap: anywhere; }
+html body.v14 .daysum .dst b { font-weight: 800; color: var(--t-tx0); }
+html body.v14 .daysum .dst i { font-style: normal; font-weight: 500; color: var(--t-tx3); margin-left: 4px; }
+html body.v14 .daysum .dsk { flex: 0 0 auto; font-size: 10px; font-weight: 800; color: var(--t-tx3); white-space: nowrap; }
+html body.v14 .daysum .dsk2 { font-style: normal; display: inline-block; font-size: 9.5px; font-weight: 800; padding: 0 4px; border-radius: 4px; margin-right: 4px; background: var(--t-sf3); color: var(--t-tx2); }
+html body.v14 .daysum .dsrow.eval.tier-check { background: #FFF8DC; border: 1px dashed #D9A520; }
+html body.v14 .daysum .dsrow.eval.tier-soon { background: #FFF8F0; border: 1px solid #F0B069; }
+html body.v14 .daysum .dsrow.eval.tier-today { background: #F0F8F2; border: 1.5px solid #1F7A3D; }
+html body.v14 .daysum .dsrow.birth { background: #FDF0F7; border: 1px solid #EFBCDC; }
+html body.v14 .daysum .dsrow.memo { background: #F3EEFC; border: 1px solid #D2C3F3; }
+html body.v14 .daysum .ds-empty { font-size: 10.5px; font-weight: 600; color: var(--t-tx4); padding: 2px 3px; }
+
+/* ───────── 6. 주간 주요 학사일정 — 가변 높이 · 줄바꿈 · 스크롤 ───────── */
+html body.v14 .wmevlist > .wev { flex: 0 0 auto; height: auto; align-items: flex-start; }
+html body.v14 .wmevlist > .wev .wt { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; line-height: 1.4; }
+html body.v14 .wmevlist > .wev .wd,
+html body.v14 .wmevlist > .wev .wtime { padding-top: 2px; }
+
+/* ───────── 7. 설정 — 미세먼지 한 줄 · 공휴일 파일 칸 ───────── */
+html body.v14 .setblock .crow-air {
+  grid-template-columns: minmax(0, 0.8fr) 104px minmax(0, 1.45fr) auto; align-items: end; gap: 6px;
+}
+html body.v14 .setblock .crow-air .cfield { gap: 5px; }
+html body.v14 .setblock .crow-air .cfield input { height: 30px; padding: 0 7px; font-size: 11.5px; }
+html body.v14 .setblock .crow-air .btn { height: 30px; padding: 0 8px; font-size: 10.5px; white-space: nowrap; }
+@media (max-width: 1099px) {
+  html body.v14 .setblock .crow-air { grid-template-columns: minmax(0, 0.75fr) 90px minmax(0, 1.3fr) auto; gap: 5px; }
+  html body.v14 .setblock .crow-air .cfield label { font-size: 10px; }
+  html body.v14 .setblock .crow-air .cfield input { font-size: 11px; padding: 0 6px; }
+  html body.v14 .setblock .crow-air .btn { font-size: 10px; padding: 0 6px; }
+}
+html body.v14 .calholblock .namelist { margin-bottom: 5px; }
+html body.v14 .calholblock .impblock { margin-top: 10px; }
+
+/* ───────── 8. 평가 등록·수정 창 — 선택 칸 글씨 하단 잘림 해결 ───────── */
+html body.v14 #modalRoot .modal .modal-bd .frow > .field input,
+html body.v14 #modalRoot .modal .modal-bd .frow > .field select {
+  height: 38px; padding: 0 10px; line-height: normal; font-size: 13px;
+}
+html body.v14 #modalRoot .modal .modal-bd .frow > .field select { padding-right: 8px; }
+html body.v14 #modalRoot .modal .modal-bd .field select { line-height: normal; padding-top: 0; padding-bottom: 0; height: 38px; }
+
+/* ───────── 9. 펜 연속 필기 중 글씨 블록 선택 차단 ───────── */
+html body.pen-writing,
+html body.pen-writing * {
+  user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important;
+}
+
+/* ───────── 10. 배터리 — 무한 애니메이션 정지 ───────── */
+html body.v14 .airwx { animation: none; }

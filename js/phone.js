@@ -52,8 +52,8 @@ const CTYPE = {
 const CTYPE_LABEL = { phone: '전화', text: '문자', obs: '관찰', face: '면담' };
 const EVAL_TIER = {
   today: { ic: '📝', label: '오늘 평가' },
-  soon: { ic: '📢', label: '예고' },
-  check: { ic: '🗓️', label: '시기 확인' },
+  soon: { ic: '📢', label: '평가 예고' },
+  check: { ic: '🗓️', label: '평가 시기 확인' },
 };
 
 const P = {
@@ -322,6 +322,20 @@ function dueInfo(due) {
 
 function screenTodo() {
   const list = todosFor(P.date);
+  /* v1.8.2 — 평가 알림(오늘 평가 · 평가 예고 · 평가 시기 확인)도 ‘할 일’에 자동으로 붙는다 — 누르면 평가 알림 시트 */
+  const evals = evalAlertsOn(P.date);
+  const evalRows = evals.map(a => {
+    const e = a.e;
+    const t = EVAL_TIER[a.phase] || EVAL_TIER.check;
+    const when = a.phase === 'check' ? evalWhenLabel(e)
+      : (a.dateISO ? `${Number(a.dateISO.slice(5, 7))}/${Number(a.dateISO.slice(8, 10))}` : '');
+    const tail = a.phase === 'today' ? '오늘' : `${a.dday}일 뒤`;
+    return `<button type="button" class="trow evtrow tier-${a.phase}" data-act="eval" title="평가 알림 — 눌러서 자세히 보기">
+      <span class="etbox">${t.ic}</span>
+      <div class="ttx"><b>${esc(e.subject)}</b> ${esc(t.label)}${e.title ? `<em>${esc(e.title)}</em>` : ''}</div>
+      <span class="tdue">${esc(when ? `${when} · ${tail}` : tail)}</span>
+    </button>`;
+  }).join('');
   const rows = list.map(x => {
     const t = x.t;
     const du = t.done ? { text: '완료', cls: '' } : dueInfo(t.due);
@@ -331,11 +345,11 @@ function screenTodo() {
       <span class="tdue ${du.cls}">${esc(du.text)}</span>
     </div>`;
   }).join('');
-  const left = list.filter(x => !x.t.done).length;
+  const left = list.filter(x => !x.t.done).length + evals.length;
   return `<div class="screen scroll" data-screen="todo">
     <div class="scr-head"><h2>📝 할 일</h2><span class="sub">${left}개 남음 · 아이패드와 같은 목록</span></div>
     <section class="card todocard">
-      ${rows || '<div class="empty" style="padding:14px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">오늘 할 일을 적어 두세요</div>'}
+      ${evalRows}${rows || (evalRows ? '' : '<div class="empty" style="padding:14px 4px;font-size:13px;color:var(--t-tx4);font-weight:600">오늘 할 일을 적어 두세요</div>')}
       <div class="addrow">
         <input type="text" id="todoAdd" placeholder="할 일을 적어 추가" value="${esc(P.todoText)}" autocomplete="off" enterkeyhint="done">
         <button class="btn primary" data-act="tadd">+ 추가</button>
@@ -880,7 +894,7 @@ function sheetHTML() {
         ? levels.filter(l => crit[l.ko]).map(l => `<div class="eal-crit"><b>${esc(l.mark)}${l.mark === l.ko ? '' : ' ' + esc(l.ko)}</b> ${esc(crit[l.ko])}</div>`).join('')
         : '';
       const when = a.phase === 'check' ? `🗓 시기 ${esc(evalWhenLabel(e))} · 날짜 미정` : `📅 ${a.dateISO ? `${Number(a.dateISO.slice(5, 7))}월 ${Number(a.dateISO.slice(8, 10))}일` : esc(evalWhenLabel(e))}`;
-      const pill = a.phase === 'today' ? '📝 오늘 평가' : a.phase === 'soon' ? `📢 예고 · ${a.dday}일 뒤` : `🗓️ 시기 확인 · ${a.dday}일 뒤 시작`;
+      const pill = a.phase === 'today' ? '📝 오늘 평가' : a.phase === 'soon' ? `📢 평가 예고 · ${a.dday}일 뒤` : `🗓️ 평가 시기 확인 · ${a.dday}일 뒤 시작`;
       return `<div class="eal-row tier-${a.phase}">
         <div class="eal-hd"><span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span><b>${esc(e.subject)}</b><span class="eal-ti">${esc(e.title)}</span></div>
         <div class="eal-meta"><span class="evalpill tier-${a.phase}">${pill}</span> ${when}</div>
@@ -893,7 +907,7 @@ function sheetHTML() {
         <div class="grab"></div>
         <div class="sheet-hd">
           <div class="ic">📝</div>
-          <div class="tt"><h2>${esc(shortMD0(date))} (${wdName(date)}) 평가 알림</h2><div class="sub">오늘 평가 · 1주 전 예고 · 2주 전 시기 확인</div></div>
+          <div class="tt"><h2>${esc(shortMD0(date))} (${wdName(date)}) 평가 알림</h2><div class="sub">오늘 평가 · 1주 전 평가 예고 · 2주 전 평가 시기 확인</div></div>
           <button class="xbtn" data-act="close">✕</button>
         </div>
         <div class="eallist pevlist">${rowsE || '<div class="small">예정된 평가가 없습니다</div>'}</div>
@@ -1486,6 +1500,7 @@ export function initPhone() {
   });
   // 시간이 지나 지금/다음 수업이 바뀌면 띠만 다시 그린다
   setInterval(() => {
+    if (document.hidden) return;                       // v1.8.2 — 배터리: 백그라운드에선 건너뛴다
     if (!document.body.classList.contains('phone-mode')) return;
     if (P.tab !== 'tt' || P.sheet) return;
     if (P.date !== todayISO()) return;

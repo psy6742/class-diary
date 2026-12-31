@@ -274,7 +274,8 @@ function wire(root) {
     toast('학생 메모를 지웠습니다');
   });
   onClick(root, '[data-paste]', () => openPaste(false));
-  onClick(root, '[data-pastefile]', () => openPaste(false, { pickFile: true }));
+  /* v1.8.2 — 파일 불러오기 버튼은 ‘학생 명단 불러오기’ 팝업만 먼저 연다 (파일 선택창과 팝업이 동시에 뜨지 않게) */
+  onClick(root, '[data-pastefile]', () => openPaste(false));
   onClick(root, '[data-bundle]', () => openBundlePicker());
   onClick(root, '[data-replace]', async () => {
     if (!students().length) return openPaste(true);
