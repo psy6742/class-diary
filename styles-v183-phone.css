@@ -1,0 +1,69 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v183-phone.css — v1.8.3 폰 컴팩트
+   1) 수업 탭 교시 줄 — 윗줄: 과목 → 전담/특별실 알약 → 쪽수 · 아랫줄: 한 줄 진도 단독
+      (오른쪽 수업시간 제거, ✎ 버튼 슬림) · 교시 줄·점심·하교 카드 내부를 조여
+      1~6교시 + 점심 + 하교까지 스크롤 0 (390×844 · 390×700~740)
+      ※ 바깥 여백(.screen padding 10px 14px · 헤더 · 탭바 · 날짜 띠 위치)은 그대로 둔다
+   2) 하교 시트 — 제목 아래 중복 설명 삭제 · 제목과 ✕ 세로 가운데 정렬
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 탭 — 카드 내부만 컴팩트 ───────── */
+#phoneApp .ttv2 { padding: 3px 8px 2px; }
+
+#phoneApp .prow2 {
+  grid-template-columns: 30px minmax(0, 1fr) 20px;
+  grid-template-areas: "no main edit";
+  column-gap: 8px;
+  row-gap: 0;
+  align-items: center;
+  padding: 5px 6px;
+}
+#phoneApp .prow2 .pno2 { grid-area: no; width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
+#phoneApp .prow2 .pmain { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+#phoneApp .prow2 .pl1 { display: flex; align-items: center; gap: 4px; min-width: 0; height: 21px; overflow: hidden; }
+#phoneApp .prow2 .psubj2 {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: 16px; line-height: 1.15;
+}
+#phoneApp .prow2 .pspec { height: 18px; font-size: 10.5px; padding: 0 5px; border-radius: 6px; }
+#phoneApp .prow2 .proom { height: 18px; font-size: 10.5px; padding: 0 5px; border-radius: 6px; max-width: 96px; }
+#phoneApp .prow2 .pflag { height: 18px; font-size: 10px; padding: 0 5px; border-radius: 6px; }
+#phoneApp .prow2 .ppage {
+  flex: 0 1 auto; min-width: 0; margin-left: auto;
+  display: block; height: 19px; line-height: 17px; padding: 0 6px; box-sizing: border-box;
+  border-radius: 6px; border: 1px solid var(--mint-line); background: var(--mint-soft); color: var(--mint-tx);
+  font-size: 11.5px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+#phoneApp .prow2 .pnote, #phoneApp .prow2 .pnote.empty {
+  grid-area: auto; display: block; padding: 0; gap: 0; min-width: 0;
+  font-size: 12.5px; line-height: 1.28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#phoneApp .prow2 .pedit {
+  grid-area: edit; justify-self: end; align-self: center;
+  width: 20px; height: 20px; border-radius: 6px; font-size: 10.5px;
+}
+
+#phoneApp .lunch2 { margin: 2px 0; padding: 4px 8px; gap: 7px; border-radius: 10px; }
+#phoneApp .lunch2 .lic { width: 27px; height: 27px; border-radius: 8px; font-size: 14px; }
+#phoneApp .lunch2 .ll1 b { font-size: 13px; }
+#phoneApp .lunch2 .lmenu { font-size: 11px; line-height: 1.25; margin-top: 0; }
+#phoneApp .lunch2 .lgo { font-size: 10.5px; padding: 2px 6px; border-radius: 7px; }
+
+#phoneApp .leave2 { padding: 4px 8px; gap: 7px; }
+#phoneApp .leave2 .lic { width: 26px; height: 26px; border-radius: 8px; font-size: 13.5px; }
+#phoneApp .leave2 .ll1 b { font-size: 12.5px; }
+#phoneApp .leave2 .ll1 i { font-size: 10.5px; }
+#phoneApp .leave2 .lsm { font-size: 11px; }
+#phoneApp .leave2 .lgo { font-size: 11px; padding: 3px 6px; }
+
+/* 지금/다음 수업 띠가 뜨는 날에도 한 화면에 — 띠 내부만 살짝 조인다 */
+#phoneApp .ttscreen > .nextbar { padding: 5px 9px; gap: 7px; }
+#phoneApp .ttscreen > .nextbar .nic { width: 30px; height: 30px; border-radius: 10px; font-size: 15px; }
+#phoneApp .ttscreen > .nextbar .nvl b { font-size: 14.5px; }
+
+/* ───────── 2. 하교 시트 — 제목·✕ 세로 가운데 ───────── */
+#phoneApp .sheet.lvsheet .sheet-hd { align-items: center; }
+#phoneApp .sheet.lvsheet .sheet-hd .tt { align-self: center; display: flex; flex-direction: column; justify-content: center; }
+#phoneApp .sheet.lvsheet .sheet-hd h2 { line-height: 1.2; margin: 0; }
+#phoneApp .sheet.lvsheet .sheet-hd .xbtn { align-self: center; }

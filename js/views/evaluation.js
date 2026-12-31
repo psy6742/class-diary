@@ -118,15 +118,12 @@ export function renderEvaluation(root) {
   if (sel) mountRoster(root, sel);
 }
 
-/* ───────── 왼쪽 평가 목록 (v1.8.0 — 성취기준 · 단계별 기준도 카드에 보인다) ───────── */
+/* ───────── 왼쪽 평가 목록 (v1.8.3 — v1.8.0의 단계별 기준 미리보기(evcritmini) 삭제: 오른쪽 상세에서 바로 본다) ───────── */
 function evItemHTML(e, on) {
   const st = evalStats(e);
   const kind = st.kind;
-  const levels = st.levels;
-  const crit = evalCriteriaOf(e);
   const doneN = kind === 'record' ? st.recorded : (st.scoreOnly ? st.scored : Math.max(st.scored, st.marked));
   const pct = st.total ? Math.round(doneN / st.total * 100) : 0;
-  const critLine = st.hasLevels ? levels.filter(l => crit[l.ko]).map(l => `<span class="ecmini"><i class="ecmark ${l.id}">${esc(l.mark)}</i>${esc(String(crit[l.ko]).slice(0, 46))}${String(crit[l.ko]).length > 46 ? '…' : ''}</span>`).join('') : '';
   return `<button class="evitem ${on ? 'on' : ''}${isMixKind(kind) ? ' mix' : ''}" data-ev="${e.id}">
     <div class="top">
       <span class="evtag ${e.type === '수행' ? 'perf' : 'unit'}">${e.type === '수행' ? '수행' : '단원'}</span>
@@ -136,7 +133,6 @@ function evItemHTML(e, on) {
     </div>
     <div class="evtitle">${esc(e.title)}</div>
     ${e.standard ? `<div class="evstd" title="성취기준 — ${esc(e.standard)}"><b>성취기준</b> ${esc(e.standard)}</div>` : ''}
-    ${critLine ? `<div class="evcritmini" title="단계별 평가 기준">${critLine}</div>` : ''}
     <div class="evprog ${kind === 'record' ? 'blue' : ''}"><i style="width:${pct}%"></i></div>
     <div class="evmeta"><span>${kind === 'record' ? '기록' : kind === 'score' ? '점수' : kind === 'mixscore' ? '점수·기록' : isMixKind(kind) ? '채점·기록' : '채점'} ${doneN}/${st.total}${st.record && kind !== 'record' ? ` · 기록 ${st.recorded}` : ''}</span><span>${st.scored ? `평균 ${st.avg}점` : (st.hasLevels && st.marked ? `달성률 ${st.pct}%` : (st.record ? (st.recorded ? '기록 있음' : '기록 없음') : '점수 없음'))}</span></div>
   </button>`;
@@ -568,7 +564,8 @@ function openEvalForm() {
   const levels = evalLevelsOf();
   openModal({
     title: '새 평가 등록', sub: `${app.evalTerm}학기 · ${app.evalSubject !== 'all' ? app.evalSubject : '과목 선택'}`, key: 'evalForm',
-    body: `<div class="field"><label>평가 이름</label><input type="text" id="e-title" placeholder="예: 5단원 평면도형의 넓이"></div>
+    body: `<div class="evform">
+      <div class="field"><label>평가 이름</label><input type="text" id="e-title" placeholder="예: 5단원 평면도형의 넓이"></div>
       <div class="field"><label>평가 방식</label>
         <select id="e-scheme">
           <option value="default">학년도 설정 그대로 (${levels.map(l => `${esc(l.mark)} ${esc(l.ko)}`).join(' · ')})</option>
@@ -586,13 +583,32 @@ function openEvalForm() {
         <div class="field"><label>시기 (파일에 적힌 대로)</label><input type="text" id="e-when" placeholder="예: 4월 · 4월 3주차 · 5월 12일" autocomplete="off"></div>
         <div class="field"><label>실제 평가 날짜 (정하면 그 날 알림)</label><input type="date" id="e-date" value="${todayISO()}"><div class="hint">날짜를 넣으면 그 날 1주 전 📢 평가 예고 + 당일 📝 오늘 평가 · 시기만 적으면 2주 전 🗓️ 평가 시기 확인</div></div>
       </div>
-      <div class="field"><label>성취기준 (선택)</label><textarea id="e-standard" rows="2" placeholder="예: [2수01-02] …"></textarea></div>`,
+      <div class="field"><label>성취기준 (선택)</label><textarea id="e-standard" rows="2" placeholder="예: [2수01-02] …"></textarea></div>
+      <div id="e-critBox"></div>
+    </div>`,
     footer: `<button class="btn soft" data-a="cancel">취소</button><div class="push"><button class="btn primary" data-a="save">등록</button></div>`,
     onMount: ({ el, close }) => {
       el.querySelector('[data-a=cancel]').onclick = close;
       let dateTouched = false;
       const dateField = el.querySelector('#e-date');
       if (dateField) { dateField.addEventListener('input', () => { dateTouched = true; }); dateField.addEventListener('change', () => { dateTouched = true; }); }
+      /* v1.8.3 — 평가 수정 모달과 같은 ‘단계별 평가 기준’ 문구 입력 (평가 방식에 맞춰 동적으로) */
+      const schSel = el.querySelector('#e-scheme');
+      const critBox = el.querySelector('#e-critBox');
+      let draft = levelsOfScheme(schSel.value).map(() => '');
+      const collect = () => { critBox.querySelectorAll('[data-crit]').forEach((ta, i) => { draft[i] = ta.value; }); };
+      const drawCriteria = () => {
+        const lv = levelsOfScheme(schSel.value);
+        if (!lv.length) {
+          critBox.innerHTML = `<div class="hint">${(schSel.value === 'record' || schSel.value === 'mixscore') ? '한 줄 기록을 적는 평가입니다 — 단계별 기준 문구는 없습니다.' : schSel.value === 'score' ? '점수형은 단계 없이 점수(숫자)만 적습니다.' : '학년도 설정 단계를 그대로 씁니다.'}</div>`;
+          return;
+        }
+        critBox.innerHTML = `<div class="critedit"><div class="ce-hd">단계별 평가 기준 문구 <span class="small">— 평가 화면 상세에 함께 보입니다 (비우면 저장 안 함)</span></div>
+          ${lv.map((l, i) => `<div class="ce-row"><span class="ecmark ${l.id}">${esc(l.mark)}${l.mark === l.ko ? '' : `<em>${esc(l.ko)}</em>`}</span><textarea data-crit="${i}" rows="2" aria-label="${esc(l.ko)} 평가 기준" placeholder="${esc(l.ko)} 기준 — 학생이 무엇을 하면 ${esc(l.ko)}인지 적어 주세요">${esc(draft[i] || '')}</textarea></div>`).join('')}
+          </div>`;
+      };
+      schSel.onchange = () => { collect(); draft = levelsOfScheme(schSel.value).map((l, i) => draft[i] || ''); drawCriteria(); };
+      drawCriteria();
       el.querySelector('[data-a=save]').onclick = () => {
         const title = el.querySelector('#e-title').value.trim();
         if (!title) { toast('평가 이름을 적어 주세요', 'err'); return; }
@@ -611,6 +627,13 @@ function openEvalForm() {
         if (dd.when) e.when = dd.when;
         if (dd.dateFixed) e.dateFixed = true; else delete e.dateFixed;
         if (scheme !== 'default') setEvalScale(e, scheme);
+        const lvAfter = levelsOfScheme(scheme);
+        if (lvAfter.length) {
+          collect();
+          const crit = {};
+          lvAfter.forEach((l, i) => { const t = String(draft[i] || '').trim(); if (t) crit[l.ko] = t; });
+          if (Object.keys(crit).length) e.criteria = crit;
+        }
         Y().evals = Y().evals || [];
         Y().evals.push(e);
         app.evalTerm = e.term; app.evalFilter = 'all'; app.evalSubject = 'all'; app.evalId = e.id;
@@ -715,7 +738,7 @@ function openEvalEdit(id) {
         }
         const cur = evalCriteriaOf(e);
         critBox.innerHTML = `<div class="critedit"><div class="ce-hd">단계별 평가 기준 문구 <span class="small">— 평가 화면 상세에 함께 보입니다 (비우면 저장 안 함)</span></div>
-          ${lv.map((l, i) => `<label class="ce-row"><span class="ecmark ${l.id}">${esc(l.mark)}${l.mark === l.ko ? '' : `<em>${esc(l.ko)}</em>`}</span><textarea data-crit="${i}" rows="2" placeholder="${esc(l.ko)} 기준 — 학생이 무엇을 하면 ${esc(l.ko)}인지 적어 주세요">${esc(draft[i] != null && draft[i] !== '' ? draft[i] : (cur[l.ko] || ''))}</textarea></label>`).join('')}
+          ${lv.map((l, i) => `<div class="ce-row"><span class="ecmark ${l.id}">${esc(l.mark)}${l.mark === l.ko ? '' : `<em>${esc(l.ko)}</em>`}</span><textarea data-crit="${i}" rows="2" aria-label="${esc(l.ko)} 평가 기준" placeholder="${esc(l.ko)} 기준 — 학생이 무엇을 하면 ${esc(l.ko)}인지 적어 주세요">${esc(draft[i] != null && draft[i] !== '' ? draft[i] : (cur[l.ko] || ''))}</textarea></div>`).join('')}
           </div>`;
       };
       schSel.onchange = () => { collect(); draft = levelsOfScheme(schSel.value).map((l, i) => draft[i] || ''); drawCriteria(); };

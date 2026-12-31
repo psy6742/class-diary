@@ -23,6 +23,7 @@ import { onClick, openModal, toast, confirmDlg } from '../ui.js';
 import { listMonth, isConfigured as calConfigured, hasCalendar, eventTimeLabel } from '../gcal.js';
 import { PenPad, PEN_COLORS, penOnlyPref, setPenOnlyPref } from '../pen.js';
 import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
+import { fitWeekProgress, refitWhenFonts } from '../textfit.js';
 
 const KIND_LABEL = { school: '학사', counsel: '상담', due: '마감', work: '업무', birth: '생일' };
 /* v1.8.2 — 평가 알림 문구 통일: ‘<과목> 평가 시기 확인 · 평가 예고 · 오늘 평가’ */
@@ -60,6 +61,11 @@ export function renderWeekMonth(root) {
   paintGcalMonth(root, date, mode);
   paintWeekEvents(root, date);
   paintWeekThumbs(root, date);
+  /* v1.8.3 — 주간 보기 긴 한 줄 진도: 칸 안에서 글씨 자동 축소 */
+  if (mode === 'week') {
+    fitWeekProgress(root);
+    refitWhenFonts(root, () => fitWeekProgress(root));
+  }
 }
 
 /* ───────── 위 띠 ───────── */

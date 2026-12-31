@@ -28,6 +28,7 @@ import { loadMonth, allergyHits } from '../meal.js';
 import { openLunchPop } from './meal.js';
 import { openItemForm } from './checklist.js';
 import { openFieldKindChooser, openNoticePopup, defaultReasonOf } from '../notice-ui.js';
+import { fitTodayTimetable, refitWhenFonts } from '../textfit.js';
 
 /** v1.4.2 — 설정의 '하교 기능 사용' (기본 켜짐) */
 function leaveEnabled() { return S.settings.leaveEnabled !== false; }
@@ -120,6 +121,9 @@ export function renderToday(root) {
   wireMemo(root, date);
   paintGcal(root, date);
   paintLunch(root, date);
+  /* v1.8.3 — 긴 한 줄 진도(2줄 자동 축소)·쪽수 ‘/’ 줄바꿈 맞춤 */
+  fitTodayTimetable(root);
+  refitWhenFonts(root, () => fitTodayTimetable(root));
 }
 
 /* ───────── 날짜 띠 — 상태 문구·달력 이모티콘 없음 · v1.7.9 생일 배지 · v1.8.0 평가 알약 ─────────
@@ -818,6 +822,18 @@ function airWhy(p, date) {
   return isPlaygroundPeriod(date, p.no) ? '운동장 시간' : '체육';
 }
 
+/* v1.8.3 — 쪽수에 ‘/’가 있으면 그 자리에서 줄을 나눈다 (예: 12~14쪽 / 워크북 5쪽 → 두 줄) */
+function pageHTML(page) {
+  const raw = String(page || '');
+  if (!raw) return '';
+  const parts = raw.split('/').map(x => x.trim()).filter(Boolean);
+  if (parts.length <= 1) return esc(raw);
+  return parts.map(esc).join('<br>');
+}
+function hasPageBreak(page) {
+  return String(page || '').split('/').map(x => x.trim()).filter(Boolean).length > 1;
+}
+
 function timetableCardHTML(date) {
   const off = offDayOf(date);
   const ps = periodsFor(date);
@@ -834,7 +850,7 @@ function timetableCardHTML(date) {
     rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : (room ? ' · ' + esc(room) + ' 사용' : '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
       <div class="sj14 ${spec && room && !bad ? 'both' : ''}"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${room && !bad ? `<span class="roommark${pg ? ' pgmark' : ''}" title="${esc(room)} 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">${roomIcon(room)} ${esc(room)}</span>` : ''}</div>
-      <div class="pg14 ${p.page ? '' : 'none'}">${p.page ? esc(p.page) : '쪽수 —'}</div>
+      <div class="pg14 ${p.page ? (hasPageBreak(p.page) ? 'two' : '') : 'none'}" title="${esc(p.page || '')}">${p.page ? pageHTML(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
       <div class="tm14">${esc(p.start || '')}~${esc(p.end || '')}</div>
@@ -1261,14 +1277,18 @@ function wirePen(root, date) {
     const p = periodsFor(date)[sel] || {};
     const pgEl = row.querySelector('.pg14');
     if (pgEl) {
-      pgEl.textContent = p.page || '쪽수 —';
+      const twoPg = hasPageBreak(p.page);
+      pgEl.innerHTML = p.page ? pageHTML(p.page) : '쪽수 —';
+      pgEl.title = p.page || '';
       pgEl.classList.toggle('none', !p.page);
+      pgEl.classList.toggle('two', twoPg);
     }
     const prEl = row.querySelector('.pr14');
     if (prEl) {
       prEl.textContent = p.progress || '진도 미입력 · 눌러서 적기';
       prEl.classList.toggle('empty', !p.progress);
     }
+    fitTodayTimetable(root, row);          // v1.8.3 — 입력하는 대로 2줄·자동 축소 다시 맞춤
     row.classList.add('just');
     clearTimeout(row._t);
     row._t = setTimeout(() => row.classList.remove('just'), 900);

@@ -13,7 +13,7 @@
    기록은 학년도 기록(workMemos)에, 첨부 사진·파일 내용은 'workfiles:학년도' 에
    따로 저장해 내보내기·드라이브 백업에 함께 실린다.
    ══════════════════════════════════════════════════════════════ */
-import { Y, workMemos, touch, addEvent, eventsOn, loadWorkFiles, workFilesCached, workFilePut, workFileDelete } from '../store.js';
+import { Y, workMemos, touch, addEvent, eventsOn, loadWorkFiles, workFilesCached, workFilePut, workFileDelete, holidayOn, isVacation } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, uid, todayISO, pad2, WD, wdName } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, openDatePicker } from '../ui.js';
@@ -114,12 +114,13 @@ export function renderWork(root) {
           </div>
         </div>
         <div class="card-bd">
-          <div class="wcal-wd">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
-          <div class="wcal" id="wcalGrid" style="--rows:${calRows(ym)}">${calCellsHTML(ym, sel)}</div>
-          <div class="wcal-legend">
-            <span class="lg"><i class="sw c-school"></i>학사일정</span>
-            <span class="lg"><i class="sw c-work"></i>업무 (구글 업무 캘린더)</span>
-            <span class="lg"><i class="sw c-memo"></i>✎ 메모</span>
+          <!-- v1.8.3 — 업무 달력 셀·헤더·칩·테두리·여백·글씨를 ‘달력 → 월간보기’(mc14)와 같은 스타일로 통일 -->
+          <div class="mdow wcal7mdow">${WD.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
+          <div class="month-grid mc14 wcal7" id="wcalGrid" style="--rows:${calRows(ym)}">${calCellsHTML(ym, sel)}</div>
+          <div class="legend mc-legend wcal-legend">
+            <span><i class="lgc school"></i>학사일정</span>
+            <span><i class="lgc work"></i>업무 (구글 업무 캘린더)</span>
+            <span><i class="lgc memo"></i>✎ 메모</span>
           </div>
         </div>
       </section>
@@ -174,6 +175,30 @@ function calRows(ym) {
   return Math.ceil((first + days) / 7);
 }
 
+/* v1.8.3 — 업무 달력 칸: 월간보기(mday/mev)와 같은 모양. 구글 일정은 뒤에 도착하면 같은 칸에 합쳐 그린다 */
+function workChipData(iso, gcList) {
+  const chips = [];
+  (gcList || []).forEach(ev => {
+    const sch = String(ev.calendarName || '') === '학사일정';
+    chips.push({ cls: sch ? 'school' : 'work', plain: String(ev.title || ''), title: `${ev.title} · ${ev.calendarName || '업무'} · ${eventTimeLabel(ev)}`, html: esc(ev.title) });
+  });
+  eventsOn(iso).filter(e => e.kind === 'work' || e.kind === 'school').forEach(e => {
+    chips.push({ cls: e.kind === 'school' ? 'school' : 'work', plain: e.title, title: `${e.title} · ${e.kind === 'school' ? '학사일정' : '업무'}${e.time ? ' ' + e.time : ''}`, html: esc(e.title) });
+  });
+  memosOn(iso).forEach(m => {
+    const t = String(m.title || '제목 없음').trim() || '제목 없음';
+    chips.push({ cls: m.done ? 'memo done' : 'memo', plain: `✎ ${t}`, title: `${t}${m.done ? ' · 완료' : ''}`, html: `✎ ${esc(t)}` });
+  });
+  return chips;
+}
+function workChipsHTML(chips) {
+  /* 월간보기와 같은 한도 — 1180은 3줄, 1024 이하는 2줄, 넘치면 ‘+N개’ 한 줄 */
+  const maxChips = (typeof window !== 'undefined' && window.innerWidth < 1100) ? 2 : 3;
+  const shown = chips.length > maxChips ? chips.slice(0, maxChips - 1) : chips;
+  const hiddenN = chips.length - shown.length;
+  return shown.map(c => `<span class="mev ${c.cls}" title="${esc(c.title)}">${c.html}</span>`).join('')
+    + (hiddenN > 0 ? `<span class="more" title="${esc(chips.slice(shown.length).map(c => c.plain).join(' · '))}">+${hiddenN}개</span>` : '');
+}
 function calCellsHTML(ym, sel) {
   const [y, m] = ym.split('-').map(Number);
   const first = new Date(y, m - 1, 1).getDay();       // 0 = 일요일
@@ -190,24 +215,15 @@ function calCellsHTML(ym, sel) {
   return cells.map(iso => {
     const dow = new Date(iso + 'T00:00:00').getDay();
     const out = iso.slice(0, 7) !== ym;
-    const mine = memosOn(iso);
-    const n = mine.length;
-    /* v1.8.0 — 업무 탭 달력에는 학급일지의 학사일정·업무도 함께 보인다 */
-    const localEvs = eventsOn(iso).filter(e => e.kind === 'work' || e.kind === 'school');
-    let left = n;
-    let titles = localEvs.slice(0, 2).map(e => `<span class="wmt ev ${e.kind === 'school' ? 'school' : 'work'}" title="${esc(e.title)} · ${e.kind === 'school' ? '학사일정' : '업무'}">${esc(e.title)}</span>`).join('');
-    if (n) {
-      const room = Math.max(0, 2 - localEvs.length);
-      mine.slice(0, room || 0).forEach(m => {
-        const t = String(m.title || '제목 없음').trim() || '제목 없음';
-        titles += `<span class="wmt${m.done ? ' done' : ''}" title="${esc(t)}${m.done ? ' · 완료' : ''}">✎ ${esc(t)}</span>`;
-      });
-      left = n - Math.min(n, room || 0);
-    }
-    return `<button type="button" class="wday${out ? ' out' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}${iso === today ? ' today' : ''}${iso === sel ? ' sel' : ''}" data-day="${iso}">
-      <span class="dn">${Number(iso.slice(8, 10))}${iso === today ? '<em>오늘</em>' : ''}</span>
-      <span class="wevs" data-evs="${iso}"></span>
-      ${(n || localEvs.length) ? `<span class="wmemos">${titles}${left > 0 ? `<span class="wink" title="업무 메모 ${n}개 중 ${left}개 더">✎${n}</span>` : ''}</span>` : ''}
+    const h = out ? null : holidayOn(iso);
+    const vac = out ? false : isVacation(iso);
+    const badge = h ? `<span class="badge hol">${esc(h.name || '휴')}</span>` : vac ? '<span class="badge vac">방학</span>' : '';
+    const chips = workChipData(iso, null);
+    const hiddenN = Math.max(0, chips.length - ((typeof window !== 'undefined' && window.innerWidth < 1100) ? 2 : 3));
+    return `<button type="button" class="mday wday2${out ? ' out' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}${iso === today ? ' today' : ''}${iso === sel ? ' sel' : ''}" data-day="${iso}">
+      <span class="dn">${Number(iso.slice(8, 10))}${iso === today ? '<span class="pill mint" style="font-size:8px;padding:0 4px">오늘</span>' : ''}</span>
+      ${badge}
+      <span class="evs" data-evs="${iso}" data-hidden="${hiddenN}">${workChipsHTML(chips)}</span>
     </button>`;
   }).join('');
 }
@@ -216,7 +232,7 @@ function isoOfYMD(y, m, d) {
   return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
 }
 
-/** 구글 업무 일정을 달력 칸에 채운다 (칸마다 최대 2개 + `+N`) */
+/** 구글 업무 일정을 달력 칸에 합쳐 그린다 (월간보기처럼 칸마다 한도 + `+N개`) */
 function paintCalendarEvents(root, ym) {
   if (!hasCalendar()) return;
   const box = root.querySelector('#wcalGrid');
@@ -231,13 +247,13 @@ function paintCalendarEvents(root, ym) {
       if (!key) return;
       (byDate[key] = byDate[key] || []).push(ev);
     });
-    Object.entries(byDate).forEach(([date, list]) => {
-      const host = box.querySelector(`.wevs[data-evs="${date}"]`);
+    Object.keys(byDate).forEach(date => {
+      const host = box.querySelector(`.evs[data-evs="${date}"]`);
       if (!host) return;
-      host.innerHTML = list.slice(0, 2).map(ev => {
-        const sch = String(ev.calendarName || '') === '학사일정';
-        return `<span class="wev ${sch ? 'c-school school' : 'c-work'}" title="${esc(ev.title)} · ${esc(ev.calendarName || '')} · ${esc(eventTimeLabel(ev))}">${esc(ev.title)}</span>`;
-      }).join('') + (list.length > 2 ? `<span class="wev more">+${list.length - 2}</span>` : '');
+      const chips = workChipData(date, byDate[date]);
+      const maxChips = (typeof window !== 'undefined' && window.innerWidth < 1100) ? 2 : 3;
+      host.dataset.hidden = String(Math.max(0, chips.length - maxChips));
+      host.innerHTML = workChipsHTML(chips);
     });
   }).catch(() => { });
 }

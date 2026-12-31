@@ -154,32 +154,25 @@ function ttKeyNow() {
   return `${st.kind}:${st.p ? st.p.no : ''}:${st.kind === 'next' ? Math.floor(st.left / 1) : ''}`;
 }
 
-function slimNote(p) {
-  const page = String(p.page || '').trim();
-  const prog = String(p.progress || '').trim();
-  if (page && prog) return `${page} · ${prog}`;
-  if (page) return `${page} · 진도 미입력`;
-  if (prog) return prog;
-  return '쪽수·진도 없음 · 눌러서 적기';
-}
-
 function periodRowHTML(p, idx, st) {
   const isNext = st.kind === 'next' && st.p && st.p.no === p.no;
   const isNow = st.kind === 'now' && st.p && st.p.no === p.no;
   const spec = isSpecialist(P.date, idx);
   const room = specialRoomOn(P.date, p.no);              // v1.8.1 — 특별실(운동장 포함)
-  const note = slimNote(p);
-  const empty = !String(p.page || '').trim() && !String(p.progress || '').trim();
+  const page = String(p.page || '').trim();
+  const prog = String(p.progress || '').trim();
+  const empty = !page && !prog;
+  const note = prog || (page ? '진도 미입력 · 눌러서 적기' : '쪽수·진도 없음 · 눌러서 적기');
   const flag = isNow ? '<span class="pflag now">지금</span>' : (isNext ? '<span class="pflag next">다음</span>' : '');
-  /* v1.7.3 — 쪽수·진도 줄(pnote)을 시간 아래까지 늘려 ✎ 버튼 바로 앞까지 채운다 */
+  /* v1.8.3 — 폰 수업 교시 줄: 윗줄 과목 → 전담/특별실 알약 → 쪽수(오른쪽 정렬), 아랫줄 한 줄 진도 단독
+     · 오른쪽 수업시간(09:00~09:40)은 빼고 ✎ 버튼만 슬림하게 남긴다 */
   return `<button class="prow2 ${isNow ? 'isnow' : ''} ${isNext ? 'isnext' : ''}" data-act="editper" data-idx="${idx}">
     <span class="pno2 ${subjCls(p.subject)}">${p.no}</span>
     <span class="pmain">
-      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${room ? `<span class="proom">${roomIcon(room)} ${esc(room)}</span>` : ''}${flag}</span>
+      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${room ? `<span class="proom">${roomIcon(room)} ${esc(room)}</span>` : ''}${flag}${page ? `<span class="ppage" title="쪽수 — ${esc(page)}">${esc(page)}</span>` : ''}</span>
+      <span class="pnote ${empty ? 'empty' : ''}" title="${esc(note)}">${esc(note)}</span>
     </span>
-    <span class="ptime">${esc(p.start || '')}–${esc(p.end || '')}</span>
-    <span class="pnote ${empty ? 'empty' : ''}">${esc(note)}</span>
-    <span class="pedit">✎</span>
+    <span class="pedit" aria-hidden="true">✎</span>
   </button>`;
 }
 
@@ -933,7 +926,7 @@ function sheetHTML() {
         <div class="grab"></div>
         <div class="sheet-hd">
           <div class="ic">🚸</div>
-          <div class="tt"><h2>${esc(shortMD0(date))} (${esc(wd)}) 하교 · ${q}분기</h2><div class="sub">요일마다 따로 저장 · 여러 곳에 참여한 학생은 돌봄 → 늘봄 → 방과후 순 한 곳에만 셉니다</div></div>
+          <div class="tt"><h2>${esc(shortMD0(date))} (${esc(wd)}) 하교 · ${q}분기</h2></div>
           <button class="xbtn" data-act="close">✕</button>
         </div>
         <div class="lvsheetcroll">${sec('care', '돌봄교실', '🏫')}${sec('neul', '늘봄교실', '🌤')}${sec('after', '방과후교실', '🎒')}${sec('gate', '정문', '🚪')}</div>

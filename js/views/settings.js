@@ -290,26 +290,36 @@ function evalLevelBlock(levels, isFour, full) {
 }
 
 /* ───────── 요일별 시간표 (v1.8.1 — 하단 중복 '전담 교과'·'운동장 스케줄' 삭제, 특별실은 교시 편집에) ───────── */
+/* v1.8.3 — 가로줄(열)=월~금 · 세로줄(행)=1교시~최대 교시 (저장 데이터 timetable 구조는 그대로) */
 function timetableBlock() {
   const tt = yearTimetable(S.year);
+  const maxN = Math.max(0, ...WEEKDAYS.map(w => (tt[w.key] || []).length));
+  const cell = (w, i) => {
+    const arr = tt[w.key] || [];
+    const p = arr[i];
+    if (!p) return `<td class="ttempty"><span class="mut">—</span></td>`;
+    return `<td class="ttdaycell"><button type="button" class="ttcell" data-tt="${w.key}" title="${w.ko}요일 ${i + 1}교시 — 눌러서 편집">
+      <span class="ttline"><b class="ttsubj">${esc(p.subject || '—')}</b>${p.specialist === true ? '<b class="ttspec">전담</b>' : ''}${p.room ? `<b class="ttroom">${roomIcon(p.room)} ${esc(p.room)}</b>` : ''}</span>
+      <span class="tttime">${esc(p.start || '')}~${esc(p.end || '')}</span>
+    </button></td>`;
+  };
   return `<div class="setblock ttblock">
     <div class="themehd"><b>🕘 요일별 기본 시간표</b><span class="themehint">${S.year}학년도 · 교시마다 전담·특별실</span></div>
     <div class="tablewrap">
-      <table class="t">
-        <thead><tr><th>요일</th><th>교시 · 시간 · 과목</th><th style="width:64px"></th></tr></thead>
+      <table class="t ttgrid" id="ttGrid">
+        <thead><tr>
+          <th class="ttno">교시</th>
+          ${WEEKDAYS.map(w => `<th class="ttday"><span class="ttdaynm">${w.ko}</span><button class="btn sm soft ttdayedit" data-tt="${w.key}" title="${w.ko}요일 시간표 편집">편집</button></th>`).join('')}
+        </tr></thead>
         <tbody>
-          ${WEEKDAYS.map(w => {
-    const arr = tt[w.key] || [];
-    return `<tr>
-              <td class="nm">${w.ko}요일</td>
-              <td>${arr.length ? arr.map(p => `<span class="tag" style="margin:1px 2px">${p.no}. ${esc(p.subject || '—')} <span style="color:var(--t-tx5)">${esc(p.start || '')}~${esc(p.end || '')}</span>${p.specialist === true ? ' <b class="ttspec">전담</b>' : ''}${p.room ? ` <b class="ttroom">${roomIcon(p.room)} ${esc(p.room)}</b>` : ''}</span>`).join('') : '<span class="mut">비어 있음</span>'}</td>
-              <td><button class="btn sm soft" data-tt="${w.key}">편집</button></td>
-            </tr>`;
-  }).join('')}
+          ${maxN ? Array.from({ length: maxN }, (_, i) => `<tr>
+            <th class="ttno" scope="row">${i + 1}교시</th>
+            ${WEEKDAYS.map(w => cell(w, i)).join('')}
+          </tr>`).join('') : `<tr><td class="ttempty" colspan="6"><span class="mut">교시가 없습니다 — 요일 옆 [편집]으로 시간표를 만드세요.</span></td></tr>`}
         </tbody>
       </table>
     </div>
-    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요. <b>편집</b>에서 교시마다 <b>전담</b>·<b>특별실</b>을 고릅니다.</div>
+    <div class="hint" style="margin-top:6px">여기서 만든 시간표가 매일 ‘오늘 일지’에 자동으로 불러와집니다. <b>그 날 하루만</b> 바꾸려면 오늘 일지의 <b>✏️ 시간표 수정</b>을 쓰세요. 요일 옆 <b>편집</b>(또는 교시 칸)에서 교시마다 <b>전담</b>·<b>특별실</b>을 고릅니다.</div>
   </div>`;
 }
 
@@ -731,7 +741,7 @@ function airBlock() {
         <div class="cfield cwide"><label title="비우면 등원 대시보드와 같은 날씨 중계를 그대로 씁니다">중계 주소</label><input type="url" data-air="url" value="${esc(a.url || '')}" placeholder="${DEFAULT_AIR_PROXY}"></div>
         <button class="btn sm soft" id="airReload" title="지금 바로 미세먼지를 다시 불러오기">지금 새로 고침</button>
       </div>
-      <div class="hint" style="margin-top:4px">동네 코드는 네이버 날씨에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리(예: 답십리1동 → 09230105) · 중계 주소를 비우면 기본 날씨 중계를 쓰고, 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다 · 일지를 켤 때 1회 · 매시 정각마다 자동 갱신</div>
+      <div class="hint" style="margin-top:4px">동네 코드는 네이버 날씨에서 학교 동네를 검색한 뒤 주소창 맨 끝 숫자 8자리(예: 답십리1동 → 09230105) · 중계 주소를 비우면 기본 날씨 중계를 쓰고, 이 Worker 의 <code>/neis</code> 로 나이스 급식도 부릅니다</div>
     </div>`;
 }
 

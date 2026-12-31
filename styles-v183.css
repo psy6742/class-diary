@@ -1,0 +1,237 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v183.css — v1.8.3 (데스크탑·아이패드)
+   1) 앱 UI 글씨 선택(파란 블록) 상시 차단 — 입력칸·복사 본문만 선택 허용
+   2) 오늘 시간표 — 긴 한 줄 진도 최대 2줄 + 자동 축소 / 쪽수 ‘/’ 줄바꿈 2줄 + 자동 축소
+   3) 주간 보기 — 긴 한 줄 진도 글씨 자동 축소
+   4) 설정 학사일정 — 요일별 시간표 가로 월~금 × 세로 교시(반전)
+   5) 평가 — 상세 평균 점수 박스·단계별 기준 컴팩트(4단계 한눈에) · 기준 문구 행 정렬 · 날짜 칸 세로 가운데
+   6) 업무 달력 — ‘달력 → 월간보기’(mc14)와 같은 셀·헤더·칩·테두리·색·여백·글씨
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 글씨 선택(파란 블록) 상시 차단 ─────────
+   펜이 닿는 순간(body.pen-writing)보다 먼저 손바닥이 버튼에 닿아 iPad Safari 가 텍스트 선택을 거는 문제.
+   버튼·툴바·라벨·헤더·캔버스 등 앱 UI 전반은 처음부터 선택 불가, 글자를 넣거나 복사해야 하는 곳만 허용 */
+html body.v14,
+html body.v14 * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html body.v14 input,
+html body.v14 textarea,
+html body.v14 select,
+html body.v14 [contenteditable="true"],
+html body.v14 [contenteditable="plaintext-only"],
+html body.v14 [contenteditable=""],
+html body.v14 pre.ntbox,
+html body.v14 .ntbox,
+html body.v14 .ntcard-tx,
+html body.v14 .ntfull,
+html body.v14 .ntc-tx,
+html body.v14 .noticebox,
+html body.v14 .selectable,
+html body.v14 [data-selectable] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+/* 버튼·칩은 두 번 탭 확대 지연 없이 바로 눌리게 (캔버스 pen 은 touch-action:none 그대로) */
+html body.v14 button,
+html body.v14 .btn,
+html body.v14 .tool,
+html body.v14 .iconbtn,
+html body.v14 .chip,
+html body.v14 .ctab,
+html body.v14 [data-act],
+html body.v14 [data-day] {
+  touch-action: manipulation;
+}
+
+/* ───────── 2. 오늘 시간표 — 긴 진도(2줄 자동 축소) · 쪽수 ‘/’ 줄바꿈 ───────── */
+html body.v14 #ttCard .period.p14 .pr14.two {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.2;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  letter-spacing: -0.02em;
+  min-width: 0;
+}
+html body.v14 #ttCard .period.p14 .pr14.two.clamp2 { text-overflow: ellipsis; }
+html body.v14 #ttCard .period.p14 .pg14.two {
+  white-space: normal;
+  text-overflow: clip;
+  text-align: center;
+  line-height: 1.14 !important;
+  font-size: 10.5px !important;
+  padding: 1px 4px;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  min-width: 0;
+}
+html body.v14 #ttCard .period.p14 .pg14.two.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+}
+/* 오른쪽 ‘한 줄 진도’ 입력칸 — 긴 문장은 칸 안에서 가로 스크롤로 끝까지 읽는다 (…로 막지 않음) */
+html body.v14 #memoCard .pfld.pr input {
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
+  -webkit-overflow-scrolling: touch;
+  touch-action: manipulation;
+  scrollbar-width: none;
+}
+html body.v14 #memoCard .pfld.pr input::-webkit-scrollbar { display: none; }
+
+/* ───────── 3. 주간 보기 — 긴 한 줄 진도 자동 축소 ───────── */
+html body.v14 .wg14 .week-cell { gap: 0; padding: 2px 5px; }
+html body.v14 .wg14 .week-cell .sj { line-height: 1.15; }
+html body.v14 .wg14 .week-cell .pr.fit {
+  display: block;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  line-height: 1.14;
+  letter-spacing: -0.03em;
+  overflow: hidden;
+  text-overflow: clip;
+}
+html body.v14 .wg14 .week-cell .pr.fit.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+/* ───────── 4. 설정 — 요일별 시간표 가로 월~금 × 세로 교시 ───────── */
+html body.v14 .ttblock .ttgrid { table-layout: fixed; }
+html body.v14 .ttblock .ttgrid th.ttno {
+  width: 54px; text-align: center; color: var(--t-tx3); font-weight: 800; font-size: 10.5px;
+  white-space: nowrap;
+}
+html body.v14 .ttblock .ttgrid tbody th.ttno {
+  position: static; background: var(--t-sf2); border-bottom: 1px solid var(--t-ln1); padding: 4px 2px;
+}
+html body.v14 .ttblock .ttgrid thead th.ttday { text-align: center; padding: 4px 4px; white-space: nowrap; }
+html body.v14 .ttblock .ttgrid thead .ttdaynm { display: inline-block; margin-right: 5px; font-size: 12px; font-weight: 800; color: var(--t-tx0); }
+html body.v14 .ttblock .ttgrid thead .ttdayedit { height: 24px; font-size: 10.5px; padding: 0 7px; vertical-align: middle; }
+html body.v14 .ttblock .ttgrid tbody td { padding: 2px 3px; text-align: center; }
+html body.v14 .ttblock .ttgrid tbody td.ttempty { color: var(--t-tx5); font-size: 11px; }
+html body.v14 .ttblock .ttcell {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: 100%; padding: 3px 4px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; font-family: inherit; color: inherit; cursor: pointer; text-align: center;
+}
+html body.v14 .ttblock .ttcell:hover { background: var(--t-sf2); border-color: var(--t-ln2); }
+html body.v14 .ttblock .ttline { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; min-width: 0; }
+html body.v14 .ttblock .ttsubj { font-size: 12.5px; font-weight: 800; color: var(--t-tx0); white-space: nowrap; }
+html body.v14 .ttblock .tttime { font-size: 10px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; }
+
+/* ───────── 5. 평가 — 상세 컴팩트 · 기준 행 정렬 · 날짜 칸 가운데 ───────── */
+html body.v14 .evdetail > .card-bd { padding: 5px 12px 8px; }
+html body.v14 .evdhd { padding: 6px 12px 0 !important; }
+html body.v14 .evstdbox { margin-bottom: 4px; padding: 4px 8px; gap: 2px; }
+html body.v14 .evstdrow { font-size: 11px; line-height: 1.35; }
+html body.v14 .evstdrow b { line-height: 16px; padding: 0 6px; }
+html body.v14 .evscore { padding: 4px 10px; gap: 10px; border-radius: 10px; }
+html body.v14 .evbig { flex: 0 0 190px; }
+html body.v14 .evbig .big b { font-size: 24px; }
+html body.v14 .evbig .big span { font-size: 11px; }
+html body.v14 .evbig .bar { height: 5px; margin: 3px 0 2px; }
+html body.v14 .evbig .lb { font-size: 10.5px; }
+html body.v14 .evstats { gap: 3px; }
+html body.v14 .v14eval .lvpill { height: 22px; font-size: 10.5px; padding: 0 6px; gap: 3px; }
+html body.v14 .v14eval .lvpill i { font-size: 12px; }
+html body.v14 .v14eval .lvpill em { font-size: 8.5px; }
+html body.v14 .evcrit {
+  margin-top: 4px; padding: 3px 7px 4px; gap: 1px; max-height: none; overflow: visible;
+}
+html body.v14 .evcrit .evcrit-hd { font-size: 10px; margin-bottom: 1px; }
+html body.v14 .evcrit .ecrow { gap: 5px; align-items: flex-start; }
+html body.v14 .evcrit .ecmark { min-width: 24px; height: 18px; font-size: 9.5px; padding: 0 5px; }
+html body.v14 .evcrit .ecmark em { font-size: 8.5px; }
+html body.v14 .evcrit .ectext { font-size: 10px; line-height: 1.32; }
+html body.v14 .evacts { margin: 3px 0; }
+
+/* 단계별 평가 기준 문구 입력 행 — 라벨 폭·입력칸 폭·높이·간격을 모든 단계에서 똑같이 */
+html body.v14 .critedit { margin-top: 8px; padding: 7px 9px 8px; border-radius: 11px; border: 1px solid var(--t-ln2); background: var(--t-sf1); }
+html body.v14 .critedit .ce-hd { font-size: 12px; font-weight: 800; color: var(--t-tx1); margin-bottom: 5px; }
+html body.v14 .critedit .ce-hd .small { font-weight: 600; color: var(--t-tx4); }
+html body.v14 .critedit .ce-row {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; column-gap: 8px;
+  margin-top: 5px;
+}
+html body.v14 .critedit .ce-row .ecmark {
+  width: 96px; min-width: 96px; height: 28px; padding: 0 6px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: flex-start; gap: 4px;
+  font-size: 10.5px; overflow: hidden; white-space: nowrap;
+}
+html body.v14 .critedit .ce-row .ecmark em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+html body.v14 .critedit .ce-row textarea {
+  flex: none; width: 100%; min-width: 0; height: 44px; min-height: 44px; box-sizing: border-box;
+  resize: none; margin: 0; padding: 5px 7px;
+  border-radius: 8px; border: 1px solid var(--t-ln3); background: var(--t-sf0);
+  font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--t-tx0);
+}
+html body.v14 .critedit .ce-row textarea:focus { outline: none; border-color: var(--mint); box-shadow: 0 0 0 2px var(--mint-soft); }
+
+/* 실제 평가 날짜 — 날짜 글씨와 달력 아이콘을 입력칸 세로 가운데에 (1180·1024·Safari) */
+html body.v14 #modalRoot .modal .modal-bd input[type="date"] {
+  height: 38px; min-height: 38px; padding: 0 10px; box-sizing: border-box;
+  display: flex; align-items: center; line-height: normal;
+  -webkit-appearance: none; appearance: none;
+}
+html body.v14 #modalRoot .modal .modal-bd input[type="date"]::-webkit-datetime-edit {
+  display: flex; align-items: center; height: 36px; padding: 0; line-height: 1; min-width: 0;
+}
+html body.v14 #modalRoot .modal .modal-bd input[type="date"]::-webkit-date-and-time-value {
+  text-align: left; line-height: 1.2; margin: 0; min-height: 0;
+}
+html body.v14 #modalRoot .modal .modal-bd input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: auto 0; padding: 0; cursor: pointer;
+}
+
+/* ───────── 6. 업무 달력 — 월간보기(mc14) 스타일 통일 ───────── */
+html body.v14 .workview .wcalcard > .card-bd { padding: 5px 11px 6px; gap: 3px; }
+html body.v14 .workview .mdow.wcal7mdow { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+html body.v14 .workview .mdow.wcal7mdow span { font-size: 11.5px; }
+html body.v14 .workview .month-grid.wcal7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 6), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 3px; flex: 1 1 auto; min-height: 0; min-width: 0;
+}
+html body.v14 .workview button.mday.wday2 {
+  font-family: inherit; color: inherit; text-align: left;
+  min-width: 0; min-height: 0; width: auto; height: auto;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+}
+html body.v14 .workview .mday.wday2 .dn { font-size: 13px; gap: 3px; }
+html body.v14 .workview .mday.wday2 .evs { display: flex; flex-direction: column; gap: 1px; min-height: 0; flex: 0 1 auto; overflow: hidden; }
+html body.v14 .workview .mday.wday2 .mev {
+  display: block; flex: 0 0 auto; height: 14px; line-height: 14px; padding: 0 4px; font-size: 10px;
+  border-radius: 4px; border: 1px solid transparent;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body.v14 .workview .mday.wday2 .mev.memo.done { text-decoration: line-through; opacity: .62; }
+html body.v14 .workview .mday.wday2 .more { flex: 0 0 auto; height: 14px; line-height: 14px; font-size: 9.5px; font-weight: 800; color: var(--t-tx3); padding: 0 3px; }
+@media (max-width: 1099px) {
+  html body.v14 .workview .mday.wday2 .mev { font-size: 9.5px; }
+}
+html body.v14 .workview .legend.mc-legend { font-size: 9px; gap: 2px 10px; flex-wrap: wrap; row-gap: 2px; }
+html body.v14 .legend .lgc.work { background: #4C74D9; }
