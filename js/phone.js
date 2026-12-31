@@ -12,6 +12,7 @@ import {
   isSchoolDay, infos, ATT, reorderInfos,
   birthdaysOn, birthdayMarksOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
   specialRoomOn, roomIcon, lunchRunOn, evalAlertsOn, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf,
+  vacBadgeInfo,
 } from './store.js';
 import { airIsBad, airBadShort, airBadLabel } from './air.js';
 import {
@@ -977,6 +978,7 @@ function shellHTML() {
         </div>
       </div>
       <div class="psyncwrap">
+        <span class="pvacbadge" id="pVacBadge" role="status" hidden></span>
         <button type="button" class="syncchip off" id="pSyncChip" data-act="syncopen" title="구글 드라이브 연동 설정"><i></i><span id="pSyncLabel">연동 설정</span></button>
         <button type="button" class="pcloud" id="pCloudBtn" data-act="cloudpush" title="구글 드라이브에 올리기" aria-label="구글 드라이브에 올리기 (1탭)">☁️</button>
       </div>
@@ -1009,6 +1011,7 @@ export function renderPhone() {
   const ex = document.getElementById('pExChip');
   if (ex) ex.classList.toggle('hidden', !S.settings.sample);
   paintSyncChip();
+  paintPhoneVacBadge();
 
   /* v1.7.3 — 첫 화면 날짜: 오늘이 주말·공휴일·방학·재량휴업일이면 가장 가까운 수업일로 */
   if (!P._dateInit) { P._dateInit = true; P.date = nearestSchoolDay(P.date); }
@@ -1049,6 +1052,18 @@ export function renderPhone() {
     P._ttKey = ttKeyNow();
     paintLunch();
   }
+}
+
+/** v1.8.6 — 폰 헤더 방학 디데이 배지 (• 연동됨 알약 바로 앞) — 설정 → 학사일정에서 ON/OFF */
+function paintPhoneVacBadge() {
+  const el = document.getElementById('pVacBadge');
+  if (!el) return;
+  const info = S.settings.showVacBadge !== false ? vacBadgeInfo(todayISO()) : null;
+  if (!info) { el.hidden = true; el.textContent = ''; el.removeAttribute('title'); return; }
+  el.hidden = false;
+  el.textContent = info.text;
+  el.title = `${info.title} · 설정 → 학사일정에서 끄고 켤 수 있어요`;
+  el.setAttribute('aria-label', el.title);
 }
 
 /** v1.7.1 — 머리말 구글 드라이브 연동 칩: 설정되면 초록 점 + 연동됨, 아니면 회색 점 + 연동 설정 */

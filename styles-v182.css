@@ -8,7 +8,8 @@
    6) 주간 주요 학사일정 — 가변 높이·줄바꿈·영역 스크롤
    7) 설정 — 미세먼지 한 줄 · 공휴일 파일 칸 간격
    8) 평가 등록/수정 창 — 선택 칸(단원평가·수행평가) 글씨 하단 잘림 해결
-   9) 펜 연속 필기 중 글씨 블록 선택 차단 (pen.js 가 body.pen-writing 을 붙인다)
+   9) (v1.8.6 삭제) 펜 연속 필기 중 글씨 블록 선택 차단 — body.pen-writing 토글이 iPad Safari 획 씹힘의
+      원인이라 v1.8.6 에서 완전히 제거. 글씨 선택 차단은 styles-v183.css 의 상시 user-select CSS 로만 한다.
    10) 배터리 — 무한 반짝임 애니메이션 정지
    ══════════════════════════════════════════════════════════════ */
 
@@ -197,11 +198,10 @@ html body.v14 #modalRoot .modal .modal-bd .frow > .field select {
 html body.v14 #modalRoot .modal .modal-bd .frow > .field select { padding-right: 8px; }
 html body.v14 #modalRoot .modal .modal-bd .field select { line-height: normal; padding-top: 0; padding-bottom: 0; height: 38px; }
 
-/* ───────── 9. 펜 연속 필기 중 글씨 블록 선택 차단 ───────── */
-html body.pen-writing,
-html body.pen-writing * {
-  user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important;
-}
+/* ───────── 9. (v1.8.6 삭제) 펜 연속 필기 중 글씨 블록 선택 차단 ─────────
+   body.pen-writing 클래스 토글과 320ms 타이머가 매 획마다 body 스타일 재계산을 일으켜
+   iPad Safari 가 짧은 획을 씹던 원인이라 v1.8.6 에서 규칙·코드를 모두 없앴다.
+   버튼·툴바·라벨의 글씨 선택 차단은 styles-v183.css 의 상시 CSS(-webkit-user-select:none)가 담당한다. */
 
 /* ───────── 10. 배터리 — 무한 애니메이션 정지 ───────── */
 html body.v14 .airwx { animation: none; }

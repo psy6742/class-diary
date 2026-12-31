@@ -1,10 +1,35 @@
-# 📓 우리 반 학급일지 v1.8.5
+# 📓 우리 반 학급일지 v1.8.6
 
 초등 학급일지 웹앱 — 출결 · 시간표·진도 · 교시별 손글씨 · 수업·생활 메모 · 학생정보 · 상담기록 · 업무 · 체크리스트 · 평가 · 하교 · 급식을 한 화면에.
 아이패드 **가로 화면**에서는 10개 탭이 스크롤 없이 한 화면에 들어오고(바깥 스크롤 0), 세로·휴대폰에서는 위아래로 이어집니다.
 홈 화면에 추가하면 앱처럼 열립니다.
 
-**주소: https://psy6742.github.io/class-diary/** (v1.8.5 · 2026-12-31)
+**주소: https://psy6742.github.io/class-diary/** (v1.8.6 · 2026-12-31)
+
+## v1.8.6에서 달라진 것 (2026-12-31) — 4건 (펜 iPad Safari 획 씹힘 근본 수정 · 폰 6교시 아래 여백 · 패드 한 줄 진도 좌우 스크롤 · 방학 디데이 배지 ON/OFF)
+
+**[손글씨 펜 — 수업 필기·메모·상담·학생 공통 `js/pen.js`]**
+1. **iPad Safari + Apple Pencil 획 씹힘 근본 수정** — 실기기 사진에서 앞 획을 뗀 뒤 ~0.32초마다 2·5·9·(11~12)번째 획이 씹히던 원인 3가지를 모두 없앴다.
+   - `setPenWriting()` 의 **`document.body.classList` 토글 + 320ms 타이머/`selectstart` 리스너를 완전히 삭제**하고 `styles-v182.css` 의 `body.pen-writing` 규칙도 지웠다. 매 획마다 body 스타일을 다시 계산시키던 코드가 사라졌고, 버튼·툴바·라벨의 글씨 선택 차단은 `styles-v183.css` 의 상시 CSS(`-webkit-user-select:none; -webkit-touch-callout:none`)만으로 유지한다.
+   - `_down()` 의 **`if (this.drawing) return;` 펜 차단 제거** — 새 펜 `pointerdown` 이 왔는데 이전 펜 획이 아직 열려 있으면(`pointerup` 지연·누락) `_commitActive()` 로 이전 획을 정상 마무리한 뒤 즉시 새 획을 시작한다. 늦게 도착한 이전 펜의 `pointerup` 은 무시하고, 이미 진행 중인 펜 획에 손가락(touch)이 끼어드는 경우만 무시한다.
+   - 캔버스에 **`{ passive:false }` `touchstart`·`touchmove` `preventDefault()`** 를 직접 걸어 Safari 가 짧고 빠른 연속 획을 스크롤·탭·손글씨 제스처로 가로채 `pointerdown` 자체를 누락하지 못하게 막았다(`touch-action:none` 유지).
+   - `pointermove` 에서 **`getCoalescedEvents()`** 를 지원하면 중간 포인트까지 받는다(없으면 `e` 그대로 fallback).
+   - Playwright: 0.32초 간격 **14획 연속 입력 + 획마다 손바닥 touch `pointerdown/move/up·cancel` 인터리브**를 **수업 필기·메모·상담·학생** 4곳에서 실행해 전부 **14/14획(획마다 5점) 100% 보존 · `body.classList` 변경 0회 · `JSON.stringify` 호출 0회**. `touchstart/touchmove` `defaultPrevented=true`, 이전 획 열린 채 새 펜 down 시 [2,2,2,2,3]점 획 5개 정상, penOnly OFF 에서도 펜 도중 touch 무시 확인.
+
+**[폰 컴팩트 — `styles-v186-phone.css`]**
+2. **폰 `수업` 탭 `6교시` 아래 여백** — 카드 `#phoneApp .ttv2` 를 `padding: 8px 9px` 로 넉넉히 두고 교시 줄 `.prow2` 세로 패딩을 8→6px 로 2px 슬림하게 다듬었다. 삼성 인터넷 주소창·하단바로 화면이 줄어든 **390×700·390×740·390×844** 모두 **스크롤 0** 이면서 6교시 줄 아래 여백이 카드 테두리까지 **18.8px(700) · 23.8px(740) · 36.8px(844)**, 글자 아래 **25.8/30.8/43.8px** 로 깔끔하게 남는다(1~6교시 줄 높이 54.67px 동일 · 상하 패딩 6px · 좌우 7px 동일 · 바깥 여백 10px 14px 유지).
+
+**[수업 필기 — `js/views/today.js` · `styles-v186.css`]**
+3. **패드 `수업 필기` `한 줄 진도` 좌우 스크롤** — 평소에는 `#prView` 가로 스크롤 텍스트 박스(`white-space:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x; user-select:text`)로 손가락·휠로 쭉 밀어 끝까지 읽고, **탭하면 즉시 `#prInput` 입력칸으로 전환**(포커스 · 커서 끝), **blur·Enter(·Esc) 뒤에는 다시 스크롤 박스**로 돌아온다. `#prInput` 에도 `-webkit-user-select:text; user-select:text; touch-action:pan-x; overflow-x:auto; -webkit-overflow-scrolling:touch` 를 그대로 둔다. 값 저장(`setPeriodField`) · 왼쪽 시간표 즉시 반영 · 교시 전환 · 빈 값 자리표시는 기존 그대로(1180·1024에서 긴 문장 `scrollWidth 1359 > clientWidth`, 휠·scrollLeft 동작, 편집 저장 확인).
+
+**[방학 디데이 배지 — `js/store.js` `vacBadgeInfo()` · `js/app.js` · `js/phone.js` · `js/views/settings.js`]**
+4. **방학 디데이 배지 ON/OFF** — `설정 → 학사일정` 에 **`방학 디데이 배지 표시` 스위치**(기본 ON · `S.settings.showVacBadge` · 드라이브 백업 포함 · 옛 백업은 `ensureSettingsSchema` 가 true 로 채움)를 추가했다. 표시는 `D-` 없이 **이모지 + 숫자**: 여름방학 `🏖 12` · 겨울방학 `⛄ 12` · 봄방학 `🌸 12` (시작일·기간 중 = `0`).
+   - 위치: **패드** 우상단 `🔍` 바로 왼쪽 `[ ⛄ 12 ] [ 🔍 ] [ 🔄 ] [ ☁️ ] [ ⚙ ]` (버튼 34×34 · 1024는 32×32 그대로, 헤더 한 줄 · 넘침 0), **폰** `• 연동됨` 알약 바로 앞 `[ ⛄ 12 ] [ • 연동됨 ] [ ☁️ ]` (390px 넘침 0).
+   - 계산: `S.settings.vacations` 의 모든 학년도 방학 중 **오늘 기준 가장 가까운 방학 시작일**까지 남은 일수(해 경계로 나뉜 같은 종류의 겨울방학은 이어 붙임). 이름이 없으면 시작 월로 종류 결정(6~8월 🏖 · 2월 🌸 · 그 밖 ⛄). **봄방학이 없으면** 등록된 겨울·여름 방학 → 없으면 **학기 종료일**(1학기 종료일 🏖 · 2학기 종료일/학기말 ⛄)을 후보로 자동 동작.
+   - **`자리 정하기`(#seatRoom) 학생용 전체화면에서는 배지 숨김**(`body.sr-open` → `display:none`) + 화면 누출 0 검증.
+
+- 새 파일 `styles-v186.css` · `styles-v186-phone.css`, `app-version 1.8.6`, 캐시 `class-diary-v1.8.6`(접두사 한정 정리 유지 · 새 CSS 프리캐시). `pen.js` · `store.js` · `app.js` · `phone.js` · `today.js` · `settings.js` · `styles-v182.css`(pen-writing 규칙 삭제).
+- 검증: 로컬 Playwright 1180×820·1024×768·390×844·390×740·390×700 **102/102 PASS** — 콘솔 오류 0 · pageerror 0 · 4xx 0 · 자리 정하기 학급일지 정보·방학 배지 누출 0.
 
 ## v1.8.5에서 달라진 것 (2026-12-31) — 5건 (폰 1~6교시 줄 통일 · 펜+손바닥 획 끊김 근본 수정 · 서류 미제출자만 보기 정리 · 실제 평가 날짜 세로 가운데 · 단계별 기준 라벨 톤 통일)
 

@@ -1,0 +1,21 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v186-phone.css — v1.8.6 폰 컴팩트
+   1) 수업 탭 6교시 아래 여백 — 카드(#phoneApp .ttv2) 상하 패딩을 8px 로 넉넉히 두고
+      교시 줄(.prow2) 세로 패딩을 8→6px 로 2px 슬림하게 다듬어, 삼성 인터넷 주소창·하단바로
+      화면이 줄어든 390×700 · 390×740 에서도 6교시 아래에 깔끔한 여백(≥ 8px)이 남고 스크롤 0
+   2) 헤더 방학 디데이 배지 — • 연동됨 알약 바로 앞 ([ ⛄ 12 ] [ • 연동됨 ] [ ☁️ ])
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 수업 탭 — 6교시 아래 여백 ───────── */
+#phoneApp .ttv2 { padding: 8px 9px; }
+#phoneApp .prow2 { padding: 6px 7px; }
+
+/* ───────── 2. 헤더 방학 디데이 배지 ───────── */
+#phoneApp .pvacbadge {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  height: 30px; padding: 0 8px; border-radius: 999px;
+  border: 1px solid var(--t-blue-line); background: var(--t-blue-soft); color: var(--t-blue-tx);
+  font-size: 12px; font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+  white-space: nowrap; user-select: none;
+}
+#phoneApp .pvacbadge[hidden] { display: none !important; }

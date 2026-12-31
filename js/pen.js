@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   pen.js — 손글씨 판 (v1.8.0 팜 리젝션)
+   pen.js — 손글씨 판 (v1.8.0 팜 리젝션 · v1.8.6 iPad Safari 획 씹힘 근본 수정)
    · 획(strokes)을 벡터 그대로 보관: {tool,color,w,points:[[x,y,pressure],…]}
    · x·y 는 판 너비·높이에 대한 0~1 비율이라 화면 크기가 바뀌어도 그대로 그려진다.
    · '펜 전용'을 켜면 손바닥(터치)은 무시한다.
@@ -9,32 +9,20 @@
    · v1.8.5 — 다른 포인터(손바닥 터치 등)의 pointerup/pointercancel 을 _up 에서 완전히 무시한다.
      (v1.8.0~1.8.4 는 주석만 있고 return 이 없어 손바닥이 떼어질 때마다 펜 획이 끊겼다)
      · pointerleave·lostpointercapture·창 밖 pointerup 까지 활성 pointerId 일 때만 획을 마무리
-     · _emit 은 끝난 획 배열의 얕은 복사만 넘긴다(획마다 JSON 전체 복사 제거) */
+     · _emit 은 끝난 획 배열의 얕은 복사만 넘긴다(획마다 JSON 전체 복사 제거)
+   · v1.8.6 — iPad Safari + Apple Pencil 에서 앞 획을 뗀 뒤 ~0.32초마다 정확히 획이 씹히던 원인 3가지를
+     모두 없앴다.
+     ① body.pen-writing 클래스 토글과 320ms 지연 타이머 제거 — 매 획마다 body 스타일을 다시 계산시켜
+        WebKit 이 짧은 획을 놓치던 코드. 버튼·툴바·라벨의 글씨 선택 차단은 styles-v183.css 의 상시 CSS 만으로 한다.
+     ② _down 의 `if (this.drawing) return;` 펜 차단 제거 — 새 펜이 닿았는데 이전 펜 획이 아직 열려 있으면
+        버리지 않고 이전 획을 정상 마무리(commit)한 뒤 즉시 새 펜 획을 시작한다.
+        (비-펜 터치가 이미 진행 중인 펜 획에 끼어드는 경우만 무시)
+     ③ 캔버스에 { passive:false } touchstart·touchmove preventDefault — Safari 가 짧고 빠른 연속 획을
+        스크롤·탭·손글씨 제스처로 가로채 pointerdown 자체를 누락하지 못하게 막는다(touch-action:none 유지).
+     + pointermove 의 getCoalescedEvents() 로 짧은 획의 중간 포인트 누락을 줄인다(지원 안 하면 e 그대로). */
 
 export const PEN_COLORS = ['#2B4C8C', '#B0463F', '#1F6F63'];
 const PALM_GUARD_MS = 900;
-/* v1.8.2 — 빠른 연속 펜 획을 iPad Safari 가 버튼·글씨 ‘텍스트 선택(블록)’으로 오인하지 않도록
-   펜이 닿는 순간부터 pointerup + 짧은 쿨다운 동안 body 에 pen-writing 클래스를 붙인다 */
-export const PEN_WRITING_CLS = 'pen-writing';
-let penWritingTimer = 0;
-function setPenWriting(on) {
-  if (typeof document === 'undefined' || !document.body) return;
-  if (on) {
-    if (penWritingTimer) { clearTimeout(penWritingTimer); penWritingTimer = 0; }
-    document.body.classList.add(PEN_WRITING_CLS);
-  } else {
-    if (penWritingTimer) clearTimeout(penWritingTimer);
-    penWritingTimer = setTimeout(() => {
-      penWritingTimer = 0;
-      if (document.body) document.body.classList.remove(PEN_WRITING_CLS);
-    }, 320);
-  }
-}
-if (typeof document !== 'undefined') {
-  document.addEventListener('selectstart', e => {
-    if (document.body && document.body.classList.contains(PEN_WRITING_CLS)) e.preventDefault();
-  }, true);
-}
 /* v1.8.1 — 🖐 펜 전용 기본 ON · 사용자가 바꾼 상태는 localStorage 에 기억한다 */
 export const PEN_ONLY_KEY = 'classDiary.penOnly.v1';
 export function penOnlyPref() {
@@ -77,6 +65,11 @@ export class PenPad {
       window.removeEventListener('pointercancel', this._winUp, true);
       this._winUp = null;
     }
+    if (this._touchBlock) {
+      this.canvas.removeEventListener('touchstart', this._touchBlock);
+      this.canvas.removeEventListener('touchmove', this._touchBlock);
+      this._touchBlock = null;
+    }
   }
 
   _bind() {
@@ -93,6 +86,11 @@ export class PenPad {
     window.addEventListener('pointerup', this._winUp, true);
     window.addEventListener('pointercancel', this._winUp, true);
     c.addEventListener('contextmenu', e => e.preventDefault());
+    /* v1.8.6 ③ — iPad Safari 는 touch-action:none 만으로는 빠르고 짧은 연속 획을 스크롤·탭·손글씨
+       제스처로 가로채 pointerdown 자체를 안 주는 경우가 있다. 캔버스 위 터치 기본 동작을 직접 막는다 */
+    this._touchBlock = e => { if (e.cancelable) e.preventDefault(); };
+    c.addEventListener('touchstart', this._touchBlock, { passive: false });
+    c.addEventListener('touchmove', this._touchBlock, { passive: false });
   }
 
   resize() {
@@ -149,20 +147,28 @@ export class PenPad {
     if (e.pointerType === 'pen') {
       this._lastPenAt = performance.now();
       this._penDown = true;
-      setPenWriting(true);
-      /* 펜이 내려오면 그 전에 손으로 시작한 획은 손바닥으로 보고 물린다 */
-      if (this.drawing && this.pidType !== 'pen' && this.cur) {
-        const i = this.strokes.indexOf(this.cur);
-        if (i >= 0) this.strokes.splice(i, 1);
-        this.cur = null; this.drawing = false; this.pid = null; this.erase = null;
-        this.redraw();
+      /* v1.8.6 ② — 이전 펜 획이 아직 열려 있으면(pointerup 지연·누락) 절대 버리지 않고 정상 마무리한 뒤
+         새 펜 획을 바로 시작한다. 펜이 내려오면 그 전에 손가락으로 시작한 획은 손바닥으로 보고 물린다 */
+      if (this.drawing) {
+        if (this.pidType === 'pen') {
+          this._commitActive();
+        } else {
+          if (this.cur) {
+            const i = this.strokes.indexOf(this.cur);
+            if (i >= 0) this.strokes.splice(i, 1);
+          }
+          this.cur = null; this.drawing = false; this.pid = null; this.pidType = ''; this.erase = null;
+          this.redraw();
+        }
       }
     }
     if (this._palmBlocked(e)) return;
     if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
-    /* v1.8.5 — 이미 다른 포인터로 획을 긋는 중이면 새 pointerdown(두 번째 손가락·손바닥)은 무시 */
+    /* v1.8.6 — 이미 다른 포인터(손가락·손바닥)로 획을 긋는 중이면 새 pointerdown 은 무시.
+       펜은 위에서 이전 획을 이미 마무리했으므로 여기 걸리지 않는다.
+       (v1.8.5 까지는 여기서 펜까지 통째로 버려 0.32초 주기 획 씹힘이 났다) */
     if (this.drawing) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     const p = this._pos(e);
     this.drawing = true;
@@ -181,36 +187,13 @@ export class PenPad {
     this._dot(this.cur, p);
   }
 
-  _move(e) {
-    if (e.pointerType === 'pen') { this._lastPenAt = performance.now(); if (this._penDown) setPenWriting(true); }
-    if (!this.drawing || e.pointerId !== this.pid) return;
-    if (e.pointerType !== 'pen' && this._palmBlocked(e)) return;
-    e.preventDefault();
-    const p = this._pos(e);
-    if (this.tool === 'eraser') {
-      this.erase.push(p);
-      this._eraseAt(p);
-      this.redraw();
-      return;
-    }
-    const pts = this.cur.points;
-    const prev = pts[pts.length - 1];
-    if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) < 0.0009) return;
-    pts.push(p);
-    this._segment(this.cur, pts[pts.length - 2], pts[pts.length - 1]);
-  }
-
-  _up(e) {
-    if (e && e.pointerType === 'pen') { this._lastPenAt = performance.now(); this._penDown = false; setPenWriting(false); }
+  /* v1.8.6 — 진행 중인 획을 정상 마무리(commit)한다. _up 과 새 펜 pointerdown 이 함께 쓴다 */
+  _commitActive() {
     if (!this.drawing) return;
-    /* v1.8.5 근본 수정 — 다른 포인터의 up/cancel 은 완전히 무시한다.
-       (v1.8.0~1.8.4 는 이 자리에 return 이 빠져 손바닥 터치의 pointerup/pointercancel 마다
-        활성 Apple Pencil 획이 강제로 끊겼다) */
-    if (e && e.pointerId !== this.pid) return;
     this.drawing = false;
     this.pid = null;
     this.pidType = '';
-    if (this.tool === 'eraser') {
+    if (this.erase) {
       this.erase = null;
       this._emit();
       this.redraw();
@@ -219,6 +202,52 @@ export class PenPad {
     if (this.cur && this.cur.points.length < 1) this.strokes.pop();
     this.cur = null;
     this._emit();
+  }
+
+  _move(e) {
+    if (e.pointerType === 'pen') this._lastPenAt = performance.now();
+    if (!this.drawing || e.pointerId !== this.pid) return;
+    if (e.pointerType !== 'pen' && this._palmBlocked(e)) return;
+    if (e.cancelable) e.preventDefault();
+    /* v1.8.6 — getCoalescedEvents() 를 지원하면 빠른 획의 중간 포인트까지 받는다(없으면 e 하나) */
+    let list = null;
+    try { if (typeof e.getCoalescedEvents === 'function') list = e.getCoalescedEvents(); } catch (err) { list = null; }
+    if (list && list.length) { for (const ce of list) this._extend(ce); }
+    else this._extend(e);
+  }
+
+  _extend(ev) {
+    if (!this.drawing) return;
+    const p = this._pos(ev);
+    if (this.erase) {
+      this.erase.push(p);
+      this._eraseAt(p);
+      this.redraw();
+      return;
+    }
+    if (!this.cur) return;
+    const pts = this.cur.points;
+    const prev = pts[pts.length - 1];
+    if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) < 0.0009) return;
+    pts.push(p);
+    this._segment(this.cur, pts[pts.length - 2], pts[pts.length - 1]);
+  }
+
+  _up(e) {
+    if (e && e.pointerType === 'pen') {
+      /* 진행 중인 획의 주인(pointerId)이거나 그리는 중이 아닐 때만 펜 상태를 내린다.
+         새 펜 획이 이미 시작됐는데 이전 획의 늦은 pointerup 이 오면 무시 */
+      if (!this.drawing || e.pointerId === this.pid) {
+        this._lastPenAt = performance.now();
+        this._penDown = false;
+      }
+    }
+    if (!this.drawing) return;
+    /* v1.8.5 근본 수정 — 다른 포인터의 up/cancel 은 완전히 무시한다.
+       (v1.8.0~1.8.4 는 이 자리에 return 이 빠져 손바닥 터치의 pointerup/pointercancel 마다
+        활성 Apple Pencil 획이 강제로 끊겼다) */
+    if (e && e.pointerId !== this.pid) return;
+    this._commitActive();
   }
 
   _emit() {

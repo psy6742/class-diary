@@ -8,7 +8,7 @@ import {
   exportObject, importObject, wipeAll, flushNow, ensureSettingsSchema,
   playgroundBase, setPlaygroundBase, upcomingClassDay,
   EVAL_LEVELS, evalLevelsOf, evalLevelsFull, setEvalLevelDefs, hiddenEvalRecordCount,
-  ROOM_PRESETS, roomRules, lunchRules, roomRuleSummary, roomIcon,
+  ROOM_PRESETS, roomRules, lunchRules, roomRuleSummary, roomIcon, vacBadgeInfo,
 } from '../store.js';
 import { app, APP_VERSION } from '../runtime.js';
 import { esc, WEEKDAYS, korDate, todayISO, bytesLabel } from '../util.js';
@@ -627,6 +627,8 @@ function calendarSettingsBlock() {
   const se1 = (S.settings.semesterEnd1 || {})[S.year] || '';
   const se2 = (S.settings.semesterEnd2 || {})[S.year] || '';
   const fb = (S.settings.semesterEnd || {})[S.year] || '';
+  const showVac = S.settings.showVacBadge !== false;
+  const vacInfo = vacBadgeInfo(todayISO());
   return `<div class="setblock calholblock" id="calSettBlock">
     <div class="themehd"><b>📆 학기 종료일</b><span class="themehint">월간 ‘남은 수업시수’ 계산</span></div>
     <div class="crow crow-sem">
@@ -679,6 +681,25 @@ function calendarSettingsBlock() {
       </div>
       <div id="holImportPrev" style="margin-top:9px"></div>
     </div>
+  </div>
+
+  <!-- v1.8.6 — 방학 디데이 배지 ON/OFF (패드 🔍 왼쪽 · 폰 • 연동됨 앞) -->
+  <div class="setblock vacbadgeblock" id="vacBadgeBlock">
+    <div class="themehd"><b>🏖 방학 디데이 배지</b><span class="themehint">헤더 표시 ON/OFF</span></div>
+    <div class="setrow vacbadgerow">
+      <div class="srow-ic">${vacInfo ? vacInfo.icon : '🏖'}</div>
+      <div class="srow-tx">
+        <b>방학 디데이 배지 표시</b>
+        <span>패드 우상단 🔍 왼쪽 · 폰 • 연동됨 앞에 가장 가까운 방학(여름 🏖 · 겨울 ⛄ · 봄 🌸) 시작까지 남은 날을 숫자로 보여 줍니다. 등록된 방학이 없으면 학기 종료일을 기준으로 하고, 방학 이름이 없으면 시작 월로 종류를 정합니다.</span>
+      </div>
+      <label class="switch" title="${showVac ? '끄기' : '켜기'}">
+        <input type="checkbox" id="showVacBadge" ${showVac ? 'checked' : ''} aria-label="방학 디데이 배지 표시">
+        <i></i>
+      </label>
+    </div>
+    <div class="small vacbadge-prev" id="vacBadgePrevTx">${showVac
+      ? (vacInfo ? `지금 표시: <b>${esc(vacInfo.text)}</b> · ${esc(vacInfo.title)}` : '표시할 방학·학기 종료일이 없습니다')
+      : '배지 숨김 — 헤더에서 방학 디데이가 보이지 않습니다'}</div>
   </div>`;
 }
 
@@ -919,6 +940,22 @@ function wireSettings(el, close) {
     close();
     app.go(tab);
   });
+
+  // v1.8.6 — 방학 디데이 배지 ON/OFF (S.settings.showVacBadge · 드라이브 백업 포함)
+  const vacSw = el.querySelector('#showVacBadge');
+  if (vacSw) vacSw.onchange = () => {
+    S.settings.showVacBadge = vacSw.checked;
+    touch({ silent: true });
+    const info = vacBadgeInfo(todayISO());
+    const tx = el.querySelector('#vacBadgePrevTx');
+    if (tx) tx.innerHTML = S.settings.showVacBadge
+      ? (info ? `지금 표시: <b>${esc(info.text)}</b> · ${esc(info.title)}` : '표시할 방학·학기 종료일이 없습니다')
+      : '배지 숨김 — 헤더에서 방학 디데이가 보이지 않습니다';
+    const lb = vacSw.closest('label');
+    if (lb) lb.title = S.settings.showVacBadge ? '끄기' : '켜기';
+    toast(S.settings.showVacBadge ? '방학 디데이 배지를 켰습니다' : '방학 디데이 배지를 껐습니다', 'ok');
+    app.render();
+  };
 
   // v1.4.2 하교 기능 켜기/끄기
   const lv = el.querySelector('#setLeaveOn');

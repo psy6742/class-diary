@@ -1112,7 +1112,12 @@ function penPanelHTML(date) {
       ? `<div class="prow"><span class="lifenote">이 날은 시간표가 없어 한 장에 적습니다.</span></div>`
       : `<div class="prow">
       <label class="pfld pg"><span>쪽수</span><input id="pgInput" value="${esc(page)}" placeholder="p.104~107" autocomplete="off" ${ps.length ? '' : 'disabled'}></label>
-      <label class="pfld pr"><span>한 줄 진도</span><input id="prInput" value="${esc(progress)}" placeholder="오늘 배운 내용 한 줄" autocomplete="off" ${ps.length ? '' : 'disabled'}></label>
+      <!-- v1.8.6 — 평소에는 가로 스크롤 텍스트 박스(prView)로 좌우로 밀어 읽고, 탭하면 입력칸(prInput)으로 바꿔 고친다 -->
+      <div class="pfld pr">
+        <span>한 줄 진도</span>
+        <div class="prview${progress ? '' : ' empty'}" id="prView" role="button" tabindex="0" aria-label="한 줄 진도 — 눌러서 고치기" title="${ps.length ? (progress ? '눌러서 고치기 · 좌우로 밀어 읽기' : '눌러서 적기') : ''}">${progress ? esc(progress) : '<span class="prph">오늘 배운 내용 한 줄</span>'}</div>
+        <input id="prInput" value="${esc(progress)}" placeholder="오늘 배운 내용 한 줄" autocomplete="off" ${ps.length ? '' : 'disabled'} hidden>
+      </div>
     </div>`}
     <div class="toolbar" id="penTools">
       <button class="tool on" data-tool="pen">✏️ 펜</button>
@@ -1315,6 +1320,35 @@ function wirePen(root, date) {
   const pg = root.querySelector('#pgInput');
   const pr = root.querySelector('#prInput');
   if (!pg || !pr) return;
+  /* v1.8.6 — 한 줄 진도: 평소엔 #prView 가로 스크롤 박스(손가락으로 쭉 밀어 읽기),
+     탭하면 즉시 #prInput 입력칸으로 전환, blur·Enter 뒤에는 다시 #prView 스크롤 박스로.
+     값 저장·교시 전환·동기화는 기존 input 이벤트·setPeriodField 를 그대로 쓴다. */
+  const prView = root.querySelector('#prView');
+  const prPlaceholder = '<span class="prph">오늘 배운 내용 한 줄</span>';
+  const startPrEdit = () => {
+    if (!prView || pr.disabled) return;
+    prView.hidden = true;
+    pr.hidden = false;
+    try { pr.focus({ preventScroll: false }); } catch (e) { pr.focus(); }
+    try { const n = pr.value.length; pr.setSelectionRange(n, n); } catch (e) { /* 무시 */ }
+  };
+  const endPrEdit = () => {
+    if (!prView) return;
+    pr.hidden = true;
+    prView.hidden = false;
+    const v = pr.value.trim();
+    prView.classList.toggle('empty', !v);
+    prView.innerHTML = v ? esc(v) : prPlaceholder;
+    prView.scrollLeft = 0;
+  };
+  if (prView) {
+    prView.addEventListener('click', startPrEdit);
+    prView.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startPrEdit(); } });
+    pr.addEventListener('blur', () => { if (!pr.hidden) endPrEdit(); });
+    pr.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); pr.blur(); }
+    });
+  }
   const syncRow = () => {
     const row = root.querySelector(`.period[data-period="${sel}"]`);
     if (!row) return;

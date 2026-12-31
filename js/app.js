@@ -4,7 +4,7 @@
      화면을 다시 그려도 예전 클릭 리스너가 쌓이지 않는다.
    ══════════════════════════════════════════════════════════════ */
 import * as store from './store.js';
-import { S, students, studentById, prevClassDay, nextClassDay, upcomingClassDay, evalAlertsOn } from './store.js';
+import { S, students, studentById, prevClassDay, nextClassDay, upcomingClassDay, evalAlertsOn, vacBadgeInfo } from './store.js';
 import { app, TABS, SUBPAGES } from './runtime.js';
 import { esc, korDate, todayISO } from './util.js';
 import { openModal, toast, confirmDlg, onClick } from './ui.js';
@@ -183,6 +183,7 @@ async function boot() {
 let yearMenuOpen = false;
 function renderHeader() {
   document.title = `${S.settings.className || '우리 반'} 학급일지`;
+  paintVacBadge();
 
   // v1.7.5 — 제목 옆 '예시' 알약은 없앴다 (실제 사용 화면 느낌으로)
   const tabs = $('tabs');
@@ -230,6 +231,18 @@ function renderHeader() {
       renderHeader();
     };
   }
+}
+
+/** v1.8.6 — 헤더 방학 디데이 배지 (패드: 🔍 바로 왼쪽). 설정 → 학사일정에서 끄고 켤 수 있다 */
+function paintVacBadge() {
+  const el = $('vacBadge');
+  if (!el) return;
+  const info = S.settings.showVacBadge !== false ? vacBadgeInfo(todayISO()) : null;
+  if (!info) { el.hidden = true; el.textContent = ''; el.removeAttribute('title'); return; }
+  el.hidden = false;
+  el.textContent = info.text;
+  el.title = `${info.title} · 설정 → 학사일정에서 끄고 켤 수 있어요`;
+  el.setAttribute('aria-label', el.title);
 }
 
 function wireHeader() {

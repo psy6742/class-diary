@@ -63,6 +63,7 @@ export function defaultSettings(year) {
     bookmarks: [],                             // v1.7.8 — 정보 탭 ⭐ 즐겨찾기 (사이트 이름·주소·메모 · v1.7.9 tabId)
     bookmarkTabs: [],                          // v1.7.9 — ⭐ 즐겨찾기 세부 탭 (학년도 무관 전역 공통)
     view: { tab: 'today' },
+    showVacBadge: true,                        // v1.8.6 — 헤더 방학 디데이 배지 표시 (설정 → 학사일정)
   };
 }
 
@@ -103,6 +104,7 @@ export function ensureSettingsSchema() {
   ['semesterEnd1', 'semesterEnd2'].forEach(k => { if (typeof st[k][st.year] !== 'string') st[k][st.year] = ''; });
   ['roomRules', 'lunchRules'].forEach(k => { if (!Array.isArray(st[k][st.year])) st[k][st.year] = []; });
   if (typeof st.leaveEnabled !== 'boolean') st.leaveEnabled = true;
+  if (typeof st.showVacBadge !== 'boolean') st.showVacBadge = true;   // v1.8.6 — 방학 디데이 배지 (기본 ON · 백업 포함)
   // v1.4.4 — 화면 테마·배치 (옛 백업·다른 기기에서 와도 아는 값으로 맞춘다)
   const THEME_IDS = ['cream', 'snow', 'butter', 'lavender', 'peach', 'night'];
   if (!THEME_IDS.includes(st.theme)) st.theme = 'cream';
@@ -641,6 +643,96 @@ export function isOffDay(date) {
   return false;
 }
 export function isSchoolDay(date) { return !isOffDay(date); }
+
+/* ══════════════════════════════════════════════════════════════
+   v1.8.6 — 방학 디데이 배지 (헤더) 
+   · 학사일정 → 방학 설정에 등록된 가장 가까운 방학 시작일까지 남은 일수
+   · 이모지 + 숫자만: 여름방학 🏖 N · 겨울방학 ⛄ N · 봄방학 🌸 N (오늘 시작·기간 중 = N 0)
+   · 방학 이름이 없으면 시작 월로 종류를 정한다 (6~8월 여름 · 2월 봄 · 그 밖은 겨울)
+   · 봄방학이 없으면 학기 종료일(1학기 → 여름 · 2학기/학기말 → 겨울)을 후보로 자동 사용
+   ══════════════════════════════════════════════════════════════ */
+const VAC_BADGE_META = {
+  summer: { icon: '🏖', ko: '여름방학' },
+  winter: { icon: '⛄', ko: '겨울방학' },
+  spring: { icon: '🌸', ko: '봄방학' },
+};
+function vacDayNum(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000;
+}
+function vacTypeOf(v) {
+  const label = String((v && v.label) || '');
+  if (/여름/.test(label)) return 'summer';
+  if (/겨울/.test(label)) return 'winter';
+  if (/봄/.test(label)) return 'spring';
+  const mo = Number(String((v && v.from) || '').slice(5, 7));
+  if (mo >= 6 && mo <= 8) return 'summer';
+  if (mo === 2) return 'spring';
+  return 'winter';
+}
+/** 오늘 기준 가장 가까운 방학 디데이 — { type, icon, ko, days, text, title, from, to, ongoing } 또는 null */
+export function vacBadgeInfo(date = todayISO()) {
+  const st = (S && S.settings) || {};
+  const vacs = st.vacations || {};
+  const items = [];
+  const add = (type, from, to, label, src) => {
+    if (vacDayNum(from) == null) return;
+    const to2 = (vacDayNum(to) != null && to >= from) ? to : from;
+    items.push({ type, from, to: to2, label: label || '', src });
+  };
+  Object.keys(vacs).forEach(y => (Array.isArray(vacs[y]) ? vacs[y] : []).forEach(v => {
+    if (v && v.from && v.to) add(vacTypeOf(v), v.from, v.to, v.label, 'vac');
+  }));
+  const years = new Set([...(st.years || []), Number(S.year) || 0, ...Object.keys(vacs).map(Number)].filter(y => y > 1900));
+  const s1 = st.semesterEnd1 || {}, s2 = st.semesterEnd2 || {}, se = st.semesterEnd || {};
+  const has = t => items.some(x => x.type === t);
+  years.forEach(y => {
+    /* 등록된 여름·겨울 방학이 없으면 학기 종료일을 그 방학 시작일로 본다 (봄방학이 없으면 자동으로 학기 기준) */
+    if (!has('summer') && vacDayNum(s1[y]) != null) add('summer', s1[y], s1[y], '1학기 종료일', 'sem');
+    if (!has('winter')) {
+      const e2 = vacDayNum(s2[y]) != null ? s2[y] : (vacDayNum(se[y]) != null ? se[y] : '');
+      if (e2) add('winter', e2, e2, '2학기 종료일', 'sem');
+    }
+  });
+  if (!items.length) return null;
+  /* 같은 종류가 붙어 있는 기간(해 경계로 나뉜 겨울방학 등)은 하나로 잇는다 */
+  items.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  const merged = [];
+  items.forEach(it => {
+    const last = merged[merged.length - 1];
+    if (last && last.type === it.type && vacDayNum(it.from) <= vacDayNum(last.to) + 1) {
+      if (it.to > last.to) last.to = it.to;
+      if (!last.label && it.label) last.label = it.label;
+    } else merged.push({ ...it });
+  });
+  const tNum = vacDayNum(date);
+  if (tNum == null) return null;
+  let best = null;
+  /* 지금 방학 기간이면 0 (시작일·기간 중 모두 0) */
+  for (const it of merged) {
+    const f = vacDayNum(it.from), e = vacDayNum(it.to);
+    if (tNum >= f && tNum <= e) {
+      if (!best || it.from < best.from) best = { ...it, days: 0, ongoing: true };
+    }
+  }
+  if (!best) {
+    for (const it of merged) {
+      const diff = vacDayNum(it.from) - tNum;
+      if (diff >= 0 && (!best || diff < best.days)) best = { ...it, days: diff, ongoing: false };
+    }
+  }
+  if (!best) return null;
+  const meta = VAC_BADGE_META[best.type] || VAC_BADGE_META.winter;
+  const md = iso => { const s = String(iso).slice(5).replace('-', '/'); return s.replace(/^0/, '').replace('/0', '/'); };
+  const title = best.ongoing
+    ? `${meta.ko} 기간이에요 (${md(best.from)} ~ ${md(best.to)})`
+    : `${meta.ko} 시작까지 ${best.days}일 (${md(best.from)})`;
+  return {
+    type: best.type, icon: meta.icon, ko: meta.ko, days: best.days, ongoing: !!best.ongoing,
+    text: `${meta.icon} ${best.days}`, title, from: best.from, to: best.to,
+  };
+}
 
 /* ───────── v1.7.7 — 출결 서류 제출 기본 마감일 ─────────
    1) 연속된 해당 출결(결석·출석인정)이 끝난 다음 등교일(복귀일) + 7일
