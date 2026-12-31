@@ -5,7 +5,11 @@
    · '펜 전용'을 켜면 손바닥(터치)은 무시한다.
    · v1.8.0 자동 팜 리젝션 — 펜이 잡히면(pointerType==='pen') 그 뒤 0.9초 동안은
      손바닥·손가락(touch) 입력을 버리고, 펜을 쓰는 중에 들어오는 손바닥 터치도 버린다.
-     (손으로만 그리는 기기·마우스는 그대로) */
+     (손으로만 그리는 기기·마우스는 그대로)
+   · v1.8.5 — 다른 포인터(손바닥 터치 등)의 pointerup/pointercancel 을 _up 에서 완전히 무시한다.
+     (v1.8.0~1.8.4 는 주석만 있고 return 이 없어 손바닥이 떼어질 때마다 펜 획이 끊겼다)
+     · pointerleave·lostpointercapture·창 밖 pointerup 까지 활성 pointerId 일 때만 획을 마무리
+     · _emit 은 끝난 획 배열의 얕은 복사만 넘긴다(획마다 JSON 전체 복사 제거) */
 
 export const PEN_COLORS = ['#2B4C8C', '#B0463F', '#1F6F63'];
 const PALM_GUARD_MS = 900;
@@ -66,7 +70,14 @@ export class PenPad {
     this._ro.observe(canvas);
   }
 
-  destroy() { this._ro && this._ro.disconnect(); }
+  destroy() {
+    this._ro && this._ro.disconnect();
+    if (this._winUp) {
+      window.removeEventListener('pointerup', this._winUp, true);
+      window.removeEventListener('pointercancel', this._winUp, true);
+      this._winUp = null;
+    }
+  }
 
   _bind() {
     const c = this.canvas;
@@ -74,7 +85,13 @@ export class PenPad {
     c.addEventListener('pointermove', e => this._move(e));
     c.addEventListener('pointerup', e => this._up(e));
     c.addEventListener('pointercancel', e => this._up(e));
-    c.addEventListener('pointerleave', e => { if (this.drawing && e.pointerType !== 'pen') this._up(e); });
+    /* v1.8.5 — 지금 그리는 그 포인터(pointerId)일 때만 마무리한다. 다른 손가락·손바닥의 leave/cancel 은 무시 */
+    c.addEventListener('pointerleave', e => { if (this.drawing && e.pointerId === this.pid) this._up(e); });
+    c.addEventListener('lostpointercapture', e => { if (this.drawing && e.pointerId === this.pid) this._up(e); });
+    /* 캔버스 밖에서 pointerup 이 와도(캡처 실패 · 펜이 화면 밖으로 나가 떨어짐) 활성 획을 끝낸다 */
+    this._winUp = e => { if (this.drawing && e.pointerId === this.pid) this._up(e); };
+    window.addEventListener('pointerup', this._winUp, true);
+    window.addEventListener('pointercancel', this._winUp, true);
     c.addEventListener('contextmenu', e => e.preventDefault());
   }
 
@@ -143,6 +160,8 @@ export class PenPad {
     }
     if (this._palmBlocked(e)) return;
     if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
+    /* v1.8.5 — 이미 다른 포인터로 획을 긋는 중이면 새 pointerdown(두 번째 손가락·손바닥)은 무시 */
+    if (this.drawing) return;
     e.preventDefault();
     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     const p = this._pos(e);
@@ -184,7 +203,10 @@ export class PenPad {
   _up(e) {
     if (e && e.pointerType === 'pen') { this._lastPenAt = performance.now(); this._penDown = false; setPenWriting(false); }
     if (!this.drawing) return;
-    if (!this.drawing || (e && e.pointerId !== this.pid && e.pointerType !== 'pen')) { /* 다른 포인터의 up 은 무시 */ }
+    /* v1.8.5 근본 수정 — 다른 포인터의 up/cancel 은 완전히 무시한다.
+       (v1.8.0~1.8.4 는 이 자리에 return 이 빠져 손바닥 터치의 pointerup/pointercancel 마다
+        활성 Apple Pencil 획이 강제로 끊겼다) */
+    if (e && e.pointerId !== this.pid) return;
     this.drawing = false;
     this.pid = null;
     this.pidType = '';
@@ -200,8 +222,10 @@ export class PenPad {
   }
 
   _emit() {
-    const snapshot = clone(this.strokes);
-    this.onChange(snapshot);
+    /* v1.8.5 — 획마다 strokes 전체를 JSON.parse(JSON.stringify(...)) 로 깊은 복사하던 부담 제거.
+       끝난 획 객체는 그 뒤 바뀌지 않고(새 획은 push · 지우개/되돌리기/전체 지우기는 배열 교체),
+       받는 쪽은 이 배열을 스냅샷으로 보관하므로 얕은 복사면 충분하다. */
+    this.onChange(this.strokes.slice());
   }
 
   /* ── 그리기 ── */

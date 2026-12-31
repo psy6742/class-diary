@@ -262,7 +262,7 @@ function missingCard(ym, rows) {
       <span class="sub">${m}월 결석·출석인정 중 서류 미제출</span></div>
     <div class="card-bd">
       <div class="missbar">
-        <span>제출을 누르면 그 날 출결에 <b>서류 제출</b>로 남습니다</span>
+        <!-- v1.8.5 — 상단 안내 문구 삭제 (버튼 설명은 title · toast 로 충분) -->
         <div class="push"></div>
         <!-- v1.7.7 — 건마다 버튼 대신 화면 상단에 안내 문구 복사 버튼 1개 -->
         <button class="btn sm primary sendbtn" data-copynote="1">📋 안내 문구 복사</button>

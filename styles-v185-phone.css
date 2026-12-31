@@ -1,0 +1,17 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v185-phone.css — v1.8.5 폰 컴팩트
+   수업 탭 1~6교시 줄 — 너비·높이·상하 패딩을 완전히 동일하게
+   · 전에는 6교시(:last-child)만 border-bottom 이 빠져 1px 짧고, 구분선·하단 여백이
+     없어 유독 좁게 눌려 보였다
+   · 모든 교시 줄에 같은 두께의 border-bottom 을 두고(마지막 줄은 투명) 높이를 맞춘다
+   ══════════════════════════════════════════════════════════════ */
+
+#phoneApp .prow2 {
+  box-sizing: border-box;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  padding: 8px 7px;
+  border-bottom: 1px solid var(--t-ln1);
+}
+#phoneApp .prow2:last-child { border-bottom: 1px solid transparent; }

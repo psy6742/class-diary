@@ -9,6 +9,36 @@ let modalStack = [];
 const openKeys = new Map();     // key → modal api (같은 key 중복 방지)
 export const modalRoot = () => document.getElementById('modalRoot');
 
+/* ══════════════════════════════════════════════════════════════
+   v1.8.5 — 실제 평가 날짜(input[type=date]) 세로 가운데 정렬
+   · iPad Safari 는 네이티브 date 입력칸의 display:flex 를 무시하고 글씨를 좌상단에 붙인다.
+   · 평가 등록·수정 창(.evform)의 date 입력칸을 .datefield 로 감싸고,
+     네이티브 글씨는 투명하게 둔 채 그 위에 flex 가운데 정렬한 표시 글씨(.dateface)를 얹는다.
+     (값이 바뀔 때마다 input/change 이벤트로 표시를 맞춘다 — 실제 값은 원래 input 에 그대로 있다) */
+export function decorateEvalDateInputs(scope) {
+  if (!scope) return;
+  scope.querySelectorAll('.evform input[type="date"]').forEach(inp => {
+    if (inp.dataset.dateface === '1') return;
+    const wrap = document.createElement('span');
+    wrap.className = 'datefield';
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    const face = document.createElement('span');
+    face.className = 'dateface';
+    face.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(face);
+    inp.dataset.dateface = '1';
+    const sync = () => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(inp.value || '').slice(0, 10));
+      if (m) { face.textContent = `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.`; wrap.classList.remove('empty'); }
+      else { face.textContent = '날짜 선택'; wrap.classList.add('empty'); }
+    };
+    inp.addEventListener('input', sync);
+    inp.addEventListener('change', sync);
+    sync();
+  });
+}
+
 export function openModal(opts) {
   const o = Object.assign({ title: '', sub: '', body: '', footer: '', size: '', onMount: null, closable: true, onClose: null, key: '', titleHtml: '' }, opts);
 
@@ -49,6 +79,7 @@ export function openModal(opts) {
   bg.querySelector('.x').addEventListener('click', () => { if (o.closable) close(); });
   modalRoot().appendChild(bg);
   modalStack.push(bg);
+  decorateEvalDateInputs(bg.querySelector('.modal-bd'));
   document.addEventListener('keydown', escKey);
   const api = {
     el: bg, modalEl: bg.querySelector('.modal'), bodyEl: bg.querySelector('.modal-bd'),

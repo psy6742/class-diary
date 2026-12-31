@@ -1,0 +1,70 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v185.css — v1.8.5 (데스크탑·아이패드)
+   1) 출결 › 서류 미제출자만 보기 — 학생 줄 아래 넓은 여백 제거 (날짜 카드 컴팩트)
+   2) 평가 등록·수정 › 실제 평가 날짜 — iPad Safari·Chromium 모두 세로 가운데 정렬
+      (네이티브 date 글씨는 투명하게, flex 가운데 정렬 표시 레이어 .dateface 를 얹는다)
+   3) 단계별 평가 기준 라벨(.ecmark) — 4단계(매우잘함~노력요함)·3단계(상·중·하) 모두
+      같은 배경·테두리·글자색·굵기·선명도·정렬로 통일 (very 만 흰 글씨가 되어 안 보이던 문제)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 출결 서류 미제출자 — 학생 줄 여백 정리 ───────── */
+html body.v14 #missCard .missgroup { padding: 6px 9px 6px; }
+html body.v14 #missCard .msgh { padding: 1px 1px 4px; }
+html body.v14 #missCard .missrow {
+  margin-bottom: 0;            /* styles.css 의 옛 .missrow{margin-bottom:9px} 덮어쓰기 */
+  padding: 3px 1px;
+}
+html body.v14 #missCard .missbar { row-gap: 0; }
+
+/* ───────── 2. 평가 등록·수정 — 실제 평가 날짜 세로 가운데 정렬 ───────── */
+html body.v14 #modalRoot .modal .modal-bd .datefield {
+  position: relative; display: block; width: 100%; min-width: 0; max-width: 100%;
+  height: 38px; box-sizing: border-box;
+  border: 1px solid var(--t-ln3); border-radius: 10px; background: var(--t-sf1);
+}
+html body.v14 #modalRoot .modal .modal-bd .datefield:focus-within {
+  border-color: var(--mint); background: var(--t-sf0); box-shadow: 0 0 0 3px var(--mint-soft);
+}
+html body.v14 #modalRoot .modal .modal-bd .datefield > input[type="date"] {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0;
+  margin: 0; padding: 0 10px; box-sizing: border-box;
+  border: 0 !important; border-radius: 10px; background: transparent !important;
+  box-shadow: none !important; outline: none !important;
+  -webkit-appearance: none; appearance: none;
+  font-size: 13px; line-height: normal;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent;
+  opacity: 1;
+}
+html body.v14 #modalRoot .modal .modal-bd .datefield > input[type="date"]::-webkit-datetime-edit,
+html body.v14 #modalRoot .modal .modal-bd .datefield > input[type="date"]::-webkit-date-and-time-value {
+  color: transparent; -webkit-text-fill-color: transparent; opacity: 0;
+}
+html body.v14 #modalRoot .modal .modal-bd .datefield > input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: auto 0; padding: 0; cursor: pointer; opacity: .8;
+}
+html body.v14 #modalRoot .modal .modal-bd .dateface {
+  position: absolute; left: 0; top: 0; bottom: 0; right: 28px;
+  display: flex; align-items: center; justify-content: flex-start;
+  padding: 0 0 0 11px; box-sizing: border-box;
+  pointer-events: none; user-select: none;
+  font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -0.01em;
+  color: var(--t-tx0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body.v14 #modalRoot .modal .modal-bd .datefield.empty .dateface { color: var(--t-tx4); font-weight: 400; }
+
+/* ───────── 3. 단계별 평가 기준 라벨 톤 통일 ───────── */
+html body.v14 .ecmark,
+html body.v14 .ecmark.very,
+html body.v14 .ecmark.well,
+html body.v14 .ecmark.normal,
+html body.v14 .ecmark.effort {
+  background: var(--t-sf4);
+  border: 1px solid var(--t-ln3);
+  color: var(--t-tx0);
+  font-weight: 800;
+  opacity: 1;
+  text-align: center;
+  justify-content: center;
+}
+html body.v14 .ecmark em { color: inherit; opacity: 1; font-weight: 700; }
+html body.v14 .critedit .ce-row .ecmark { justify-content: flex-start; }

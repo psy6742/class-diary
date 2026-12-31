@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.8.4';
+export const APP_VERSION = '1.8.5';
 
 export const app = {
   tab: 'today',
