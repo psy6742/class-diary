@@ -1,0 +1,87 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v184.css — v1.8.4 (데스크탑·아이패드)
+   1) 좌상단 헤더 — ‘우리 반 학급일지’ 타이틀과 ‘*학년도 *학년 *반’ 알약 가로 가운데 정렬
+   2) 오늘 시간표 — 쪽수 알약 한 줄·두 줄(‘/’) 모두 글자 가운데 정렬
+   3) 평가 상세 상단 — 평균 점수(왼쪽) + 단계별 평가 기준(오른쪽) 한 카드로 통합
+   4) 메모 미리보기 — 좌상단 일부 확대 크롭(비율 유지 · JS 가 scale/viewBox 를 맞춘다)
+   5) 하교 배정 파일 불러오기 — 요일 칸(월~금 5개) 넉넉히 · 늘봄 이름 칩
+   6) 주간학습계획 미리보기 — 교시 칸 체크박스(기본 전체 선택 · 해제한 칸만 빼기)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 좌상단 헤더 가운데 정렬 ───────── */
+html body.v14 header#appHeader .brand .txt { align-items: center; text-align: center; }
+html body.v14 header#appHeader .brand h1 { justify-content: center; text-align: center; width: 100%; }
+html body.v14 header#appHeader .brand .yearpillwrap { justify-content: center; width: 100%; }
+
+/* ───────── 2. 오늘 시간표 쪽수 알약 가운데 정렬 ───────── */
+html body.v14 #ttCard .period.p14 .pg14 { text-align: center; }
+
+/* ───────── 3. 평가 상세 상단 — 평균 점수 + 단계별 기준 한 카드 ───────── */
+html body.v14 .evtop {
+  display: flex; align-items: stretch; gap: 8px; margin-top: 2px;
+}
+html body.v14 .evtop.withcrit .evscore {
+  flex: 0 0 320px; min-width: 0;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+  gap: 5px; padding: 6px 10px 7px;
+}
+html body.v14 .evtop.withcrit .evbig { flex: 0 0 auto; width: 100%; }
+html body.v14 .evtop.withcrit .evbig .big b { font-size: 26px; }
+html body.v14 .evtop.withcrit .evstats { flex: 0 0 auto; justify-content: flex-start; flex-wrap: wrap; gap: 4px; }
+html body.v14 .evtop.withcrit .evstats .lvpill { flex: 1 1 calc(50% - 2px); min-width: 0; justify-content: center; }
+html body.v14 .evtop .evcrit {
+  flex: 1 1 auto; min-width: 0; margin-top: 0; max-height: none; overflow: visible;
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 6px 10px 7px;
+}
+html body.v14 .evtop .evcrit .evcrit-hd { font-size: 11px; margin-bottom: 1px; }
+html body.v14 .evtop .evcrit .ecrow { gap: 6px; align-items: flex-start; }
+html body.v14 .evtop .evcrit .ecmark { min-width: 30px; height: 20px; font-size: 10.5px; padding: 0 6px; }
+html body.v14 .evtop .evcrit .ecmark em { font-size: 9px; }
+html body.v14 .evtop .evcrit .ectext { font-size: 11px; line-height: 1.38; word-break: keep-all; }
+
+@media (max-width: 1099px) {
+  html body.v14 .evtop.withcrit .evscore { flex: 0 0 262px; }
+  html body.v14 .evtop.withcrit .evbig .big b { font-size: 24px; }
+  html body.v14 .evtop .evcrit .ectext { font-size: 10.5px; }
+}
+
+/* ───────── 4. 메모 미리보기 — 좌상단 일부 확대 크롭 ─────────
+   .mc-note 안의 .mc-note-page(노트 한 장 1088×623)를 좌상단부터 확대해 보여 주고
+   오른쪽·아래는 overflow:hidden 으로 잘라 낸다(비율은 1088:623 그대로). */
+html body.v14 .mc .mc-note { cursor: pointer; }
+html body.v14 .mc-note .mc-note-page { will-change: transform; }
+
+/* ───────── 5. 하교 배정 파일 불러오기 — 요일 칸 확장 · 늘봄 이름 ───────── */
+body.v14 .imtable.lvi4 .lvi-hd,
+body.v14 .imtable.lvi4 .lvi-row { grid-template-columns: 34px 70px 152px 132px minmax(0, 1fr); }
+body.v14 .lvi4 .lvi-row .wds { display: inline-flex; gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+body.v14 .lvi4 .lvi-row .wds i { min-width: 24px; padding: 0 4px; }
+body.v14 .lvi4 .lvi-row .sub i.neul {
+  color: var(--t-blue-tx); background: var(--t-blue-soft); border-color: var(--t-blue-line);
+}
+@media (max-width: 1099px) {
+  body.v14 .imtable.lvi4 .lvi-hd,
+  body.v14 .imtable.lvi4 .lvi-row { grid-template-columns: 28px 60px 150px 120px minmax(0, 1fr); }
+}
+
+/* ───────── 6. 주간학습계획 미리보기 — 교시 칸 체크박스 ───────── */
+html body.v14 .plantable .plr .pcell.pchkwrap {
+  display: flex; align-items: flex-start; gap: 4px; padding: 3px 5px 3px 3px;
+}
+html body.v14 .plantable .plr .pcell.pchkwrap.off { opacity: .38; }
+html body.v14 .plantable .plr .pcell .pchk {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-top: 1px; cursor: pointer;
+}
+html body.v14 .plantable .plr .pcell .pchk input {
+  width: 13px; height: 13px; margin: 0; accent-color: var(--mint-fill); cursor: pointer;
+}
+html body.v14 .plantable .plr .pcell .pbody { flex: 1 1 auto; min-width: 0; }
+html body.v14 .plantable .plr .pcell .pbody b { display: block; }
+html body.v14 .plantable .plr .pcell.pchkwrap.off .pbody { text-decoration: line-through; }
+html body.v14 .plantable .plh span:first-child { text-align: center; }
+
+/* 늘봄교실 이름 칩 (메인 하교 배정 줄 · 미리보기) */
+body.v14 .afchip.neul { background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx); }
+body.v14 .lvafter .afchip.neul { flex: 0 1 auto; }

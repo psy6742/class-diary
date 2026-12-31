@@ -1024,6 +1024,52 @@ function openScheduleImport() {
 const KNOWN_SUBJECTS = ['바른생활', '슬기로운생활', '즐거운생활', '창의적체험활동', '통합교과', '국어', '수학', '사회', '과학', '도덕', '음악', '미술', '체육', '실과', '영어', '창체', '자율', '동아리', '안전', '한자', '진로', '정보', '가정', '기술', '인성', '보건', '환경', '놀이', '안전한생활', '신체활동'];
 const PLAN_SKIP_RE = /^(점심|점심시간|중식|급식|중간놀이|아침활동|조회|종례|하교|등교|청소|활동\s*없음|[-–—•·]+)$/;
 
+/* ══════════════════════════════════════════════════════════════
+   v1.8.4 — 주간학습안내 병합 휴일 칸 · 안내문 거르기
+   · ‘크
+리
+스
+마
+스’처럼 글자 사이에 공백·줄바꿈이 끼어도 정규화해 휴일로 인식
+   · ▷·▶·받아쓰기·건강수칙·개인위생·기침, 콧물… 같은 가정통신문/안내문 장문이 교시로 들어가지 않게
+   ══════════════════════════════════════════════════════════════ */
+const PLAN_HOLIDAY_KEYS = ['크리스마스', '성탄절', '성탄일', '성탄제', '성탄', '자율휴업일', '자율휴업', '재량휴업일', '재량휴업',
+  '개교기념일', '개교기념', '대체공휴일', '대체공휴', '임시공휴일', '법정공휴일', '공휴일', '휴업일', '휴교일', '휴교', '여름방학',
+  '겨울방학', '봄방학', '방학식', '방학', '어린이날', '설날', '추석연휴', '추석', '신정', '삼일절', '현충일', '광복절', '개천절',
+  '한글날', '근로자의날', '선거일', '종업식', '졸업식', '수료식', '개학식', '성탄축하', '성탄예배', '대체휴일', '재량휴업', '휴일'];
+const PLAN_HOLIDAY_KEY_RE = new RegExp(PLAN_HOLIDAY_KEYS.join('|'));
+/** 칸 글씨가 ‘휴일’ 이름뿐인지 — 글자 사이 공백·줄바꿈·날짜·요일 장식은 걷어 내고 본다 */
+function isHolidayCell(text) {
+  const raw = cleanTxt(text);
+  if (!raw) return false;
+  const k0 = raw.replace(/\s+/g, '');
+  if (k0.length > 24) return false;
+  let k = k0.replace(/[^가-힣]/g, '');
+  if (!k || k.length > 16) return false;
+  if (!PLAN_HOLIDAY_KEY_RE.test(k)) return false;
+  k = k.replace(/요일/g, '').replace(/^[월화수목금]/, '');
+  let rest = k;
+  PLAN_HOLIDAY_KEYS.forEach(w => { rest = rest.split(w).join(''); });
+  rest = rest.replace(/일|월|요/g, '');
+  return rest.length <= 2;
+}
+const PLAN_NOTICE_START = /^[▷▶◀◁※★☆●○◎◇◆□■▲△▼▽♣♠♥☞]/;
+const PLAN_NOTICE_ALWAYS = /(가정통신문|안내문|건강수칙|개인위생|기침\s*[,·/]?\s*콧물|콧물|인플루엔자|독감|예방접종|투약|손\s*씻기|손씻기|마스크\s*착용|유행성\s*감기|등교\s*지도|등하교\s*안내)/;
+const PLAN_NOTICE_HINT = /(받아쓰기|준비물|안내|공지|신청서|동의서|제출|설문|가정|학부모|숙제|과제|체험학습|통행식|통학|버스|급식|식중독|알레르기|리콜|예방|감기|발열|격리|손씻기|손\s*씻기)/;
+/** 과목·진도가 아니라 가정통신문·안내문 장문인지 */
+function looksLikeGuideText(text) {
+  const t = cleanTxt(text);
+  if (!t) return false;
+  if (PLAN_NOTICE_START.test(t)) return true;
+  if (PLAN_NOTICE_ALWAYS.test(t)) return true;
+  /* 과도하게 긴 안내 문단은 교시 내용이 아니다 — 다만 쪽수(‘12쪽’·‘p.10’)가 적힌 교과 내용은 길어도 살린다 */
+  if (t.length >= 80 && !/(\d{1,3}\s*쪽|[pP]\.\s*\d)/.test(t)) return true;
+  const hintHits = (t.match(new RegExp(PLAN_NOTICE_HINT.source, 'g')) || []).length;
+  if (hintHits >= 2) return true;
+  if (hintHits >= 1 && t.length >= 30) return true;
+  return false;
+}
+
 function subjectInCell(text) {
   const t = cleanTxt(text);
   for (const s of KNOWN_SUBJECTS.slice().sort((a, b) => b.length - a.length)) if (t.includes(s)) return s === '창의적체험활동' ? '창체' : s;
@@ -1056,6 +1102,7 @@ function parsePlanCell(text) {
   if (!t) return null;
   t = cleanTxt(t.replace(/^\d{1,2}\s*교시\s*[:\-·/]?\s*/, ''));
   if (!t || PLAN_SKIP_RE.test(t) || /^(※|▶|◀|\*)/.test(t)) return null;
+  if (isHolidayCell(t) || looksLikeGuideText(t)) return null;     // v1.8.4 — 휴일·안내문 장문은 교시가 아니다
   const pg = takePlanPage(t);
   const page = pg.page;
   t = pg.rest;
@@ -1070,6 +1117,9 @@ function planFromSubjectContent(subjectText, contentText, pageText) {
   let subj = cleanTxt(subjectText);
   let content = cleanTxt(contentText || '');
   let page = '';
+  /* v1.8.4 — 휴일 칸·안내문 장문은 교시로 넣지 않는다 */
+  if (isHolidayCell(subj) || isHolidayCell(content)) return null;
+  if (looksLikeGuideText(subj) || looksLikeGuideText(content)) return null;
   const rawPage = cleanTxt(pageText || '');
   if (rawPage && !/^[-–—.·]+$/.test(rawPage)) {
     /* 파일에 적힌 쪽수 글을 그대로 살린다 — ‘66-67쪽’ · ‘224-230 (84-85)쪽’ · ‘p.10~12’ */
@@ -1267,6 +1317,8 @@ export function parseWeekPlanFromTables(tables, paragraphs, fallbackWeekStart, b
         const sjN = subj.replace(/\s+/g, '');
         if (/^(과목|교과)$/.test(sjN) && /학습\s*내용|학습내용/.test(cont)) continue;   // 머리글 반복
         if (/^(※|▶|◀|\*)/.test(cont) || /^(※|▶|◀|\*)/.test(subj)) continue;
+        if (isHolidayCell(subj) || isHolidayCell(cont)) continue;          // v1.8.4 — 병합 휴일 칸
+        if (looksLikeGuideText(cont) || looksLikeGuideText(subj)) continue;  // v1.8.4 — 안내문 장문
         if (/^(준비물|비고)$/.test(sjN)) continue;
         if (PLAN_SKIP_RE.test(sjN) && (!cont || PLAN_SKIP_RE.test(cont.replace(/\s+/g, '')))) continue;
         if (!subj && PLAN_SKIP_RE.test(cont.replace(/\s+/g, ''))) continue;
@@ -1310,6 +1362,20 @@ export function parseWeekPlanFromTables(tables, paragraphs, fallbackWeekStart, b
         }
       }
       if (periodRows >= 2) {
+        /* v1.8.4 — 세로로 병합된 휴일 칸(크리스마스·자율휴업일·방학·개교기념일·공휴일·대체공휴일 …)을 찾아
+           그 날은 교시를 통째로 건너뛴다. 글자 사이 공백·줄바꿈은 isHolidayCell 이 정규화해 본다. */
+        const holidayIsos = new Set();
+        bc.forEach(ci => {
+          const iso = dayCols[ci];
+          const vals = grid.slice(hr + 1).map(r => cleanTxt(r[ci] || '')).filter(Boolean);
+          if (!vals.length) return;
+          if (vals.every(v => isHolidayCell(v) || PLAN_SKIP_RE.test(v) || /^[-–—.·•·]+$/.test(v))) { holidayIsos.add(iso); return; }
+          let prev = ''; let streak = 0;
+          vals.forEach(v => {
+            if (isHolidayCell(v)) { if (v === prev) streak++; else { prev = v; streak = 1; } if (streak >= 2) holidayIsos.add(iso); }
+            else { prev = ''; streak = 0; }
+          });
+        });
         const blocks = [];
         let cur = null; let curLabel = '';
         for (let i = hr + 1; i < grid.length; i++) {
@@ -1333,10 +1399,12 @@ export function parseWeekPlanFromTables(tables, paragraphs, fallbackWeekStart, b
           if (!nRows) return;
           bc.forEach(ci => {
             const iso = dayCols[ci];
+            if (holidayIsos.has(iso)) return;                                 // v1.8.4 — 휴일 칸은 그 날 전체를 건너뛴다
             const vals = blk.rows.map(r => cleanTxt(r[ci] || ''));
             const nonEmpty = vals.filter(Boolean);
             if (!nonEmpty.length) return;
             if (nonEmpty.length >= 2 && new Set(nonEmpty).size === 1) return;   // 세로 병합된 공휴일 칸
+            if (nonEmpty.some(v => isHolidayCell(v) || looksLikeGuideText(v))) return;   // v1.8.4 — 휴일 글씨·안내문 장문
             const subj = vals[0] || '';
             const cont = nRows > 1 ? (vals[1] || '') : '';
             const pg = nRows > 2 ? (vals[2] || '') : '';
@@ -1497,14 +1565,22 @@ function openWeekPlanImport(date) {
   let parsed = { weekStart: fallbackWeek, weekDays: weekDaysOf(fallbackWeek), plan: {}, count: 0, dates: [] };
   let fileName = '';
 
+  /* v1.8.4 — 미리보기 표 체크박스: 인식된 교시 칸은 기본 전체 선택, 사용자가 뺀 칸만 해제되며
+     적용(가져오기) 시 체크된 교시만 반영된다. */
+  let offSet = new Set();                 // 해제한 칸의 키 = `${iso}|${no}`
+  const pkey = (iso, no) => `${iso}|${no}`;
   const planTableHTML = () => {
     const days = parsed.weekDays;
     const maxNo = Math.max(5, ...days.map(d => (parsed.plan[d] || []).reduce((m, p) => Math.max(m, p.no), 0)));
     return `<div class="plh"><span>교시</span>${days.map(d => `<span>${shortMD(d)} ${wdName(d)}</span>`).join('')}</div>
       ${Array.from({ length: maxNo }, (_, i) => `<div class="plr"><span class="pc">${i + 1}</span>${days.map(d => {
     const row = parsed.plan[d] || [];
-    const p = row.find(x => x.no === i + 1) || row[i];
-    return `<span class="pcell">${p ? `<b>${esc(p.subject || '—')}</b>${p.page ? ` <i>${esc(p.page)}</i>` : ''}${p.progress ? `<em>${esc(p.progress)}</em>` : ''}` : '—'}</span>`;
+    /* v1.8.4 — 교시 번호(no)가 정확히 이 교시인 칸만 보여 준다(빈 교시에 뒤 교시가 당겨 보이거나
+       같은 칸이 두 번 그려지던 row[i] fallback 제거 — 체크박스도 교시마다 하나씩) */
+    const p = row.find(x => x.no === i + 1);
+    if (!p) return '<span class="pcell">—</span>';
+    const on = !offSet.has(pkey(d, p.no));
+    return `<span class="pcell pchkwrap${on ? '' : ' off'}"><label class="pchk" title="${on ? '누르면 이 교시를 빼고 가져옵니다' : '누르면 다시 넣습니다'}"><input type="checkbox" data-pk="${esc(d)}" data-pno="${esc(String(p.no))}" ${on ? 'checked' : ''} aria-label="${esc(shortMD(d))} ${esc(String(p.no))}교시 ${esc(p.subject || '')} ${on ? '빼기' : '넣기'}"></label><span class="pbody"><b>${esc(p.subject || '—')}</b>${p.page ? ` <i>${esc(p.page)}</i>` : ''}${p.progress ? `<em>${esc(p.progress)}</em>` : ''}</span></span>`;
   }).join('')}</div>`).join('')}`;
   };
   const weekLabel = () => {
@@ -1545,14 +1621,36 @@ function openWeekPlanImport(date) {
         drop.querySelector('.upb').textContent = '눌러서 주간학습계획 파일 고르기';
         drop.querySelector('.ups').textContent = '.hwpx · .xlsx · .xls · .csv — 파일은 기기 안에서만 읽습니다 (끌어다 놓기는 컴퓨터에서)';
       }
-      const draw = () => {
+      const checkedItems = () => {
+        const out = {};
+        parsed.weekDays.forEach(d => {
+          const rows = (parsed.plan[d] || []).filter(p => !offSet.has(pkey(d, p.no)));
+          if (rows.length) out[d] = rows;
+        });
+        return out;
+      };
+      const refreshCounts = () => {
         const n = Object.values(parsed.plan).reduce((a, arr) => a + arr.length, 0);
-        cnt.innerHTML = `미리보기 <b>${esc(weekLabel())}</b> · ${n}교시${parsed.dates.length ? ' · 파일 속 날짜로 찾은 주' : ' · 파일에 날짜가 없어 지금 보는 주'}`;
+        const on = Object.values(checkedItems()).reduce((a, arr) => a + arr.length, 0);
+        const off = n - on;
+        cnt.innerHTML = `미리보기 <b>${esc(weekLabel())}</b> · ${n}교시${off ? ` (선택 <b>${on}</b>교시 · 뺀 칸 ${off})` : ''}${parsed.dates.length ? ' · 파일 속 날짜로 찾은 주' : ' · 파일에 날짜가 없어 지금 보는 주'}`;
+        applyBtn.disabled = !on;
+        applyBtn.textContent = on ? `이 주에 채우기 (${on}교시)` : '이 주에 채우기';
+      };
+      const draw = () => {
+        refreshCounts();
         tbl.innerHTML = planTableHTML();
-        applyBtn.disabled = !n;
-        applyBtn.textContent = n ? `이 주에 채우기 (${n}교시)` : '이 주에 채우기';
         hint.textContent = parsed.dates.length ? `파일에서 읽은 날짜: ${parsed.dates.slice(0, 5).join(', ')}${parsed.dates.length > 5 ? ' …' : ''}` : '';
       };
+      tbl.addEventListener('change', ev => {
+        const cb = ev.target && ev.target.closest ? ev.target.closest('input[data-pk]') : null;
+        if (!cb) return;
+        const key = pkey(cb.dataset.pk, Number(cb.dataset.pno));
+        if (cb.checked) offSet.delete(key); else offSet.add(key);
+        const cell = cb.closest('.pcell');
+        if (cell) cell.classList.toggle('off', !cb.checked);
+        refreshCounts();
+      });
       const read = async f => {
         if (!f) return;
         fileName = f.name || '';
@@ -1562,6 +1660,7 @@ function openWeekPlanImport(date) {
           const r = await readAnyTableFile(f);
           const res = parseWeekPlanFromTables(r.tables, r.paragraphs, fallbackWeek, S.year);
           parsed = res;
+          offSet = new Set();                 // 새 파일 — 기본 전체 선택
           upic.textContent = res.count ? '✅' : '⚠️';
           upb.textContent = res.count ? `${fileName} — ${shortMD(res.weekDays[0])}~${shortMD(res.weekDays[4])} 주 계획 ${res.count}교시를 읽었습니다` : `${fileName} — 교시별 과목·진도를 찾지 못했습니다`;
           draw();
@@ -1588,8 +1687,7 @@ function openWeekPlanImport(date) {
       el.querySelector('[data-a=cancel]').onclick = close;
       applyBtn.onclick = () => {
         const days = parsed.weekDays;
-        const planIn = {};
-        days.forEach(d => { if (parsed.plan[d] && parsed.plan[d].length) planIn[d] = parsed.plan[d]; });
+        const planIn = checkedItems();          // v1.8.4 — 체크된 교시만 반영
         if (!Object.keys(planIn).length) { toast('채울 교시가 없습니다', 'err'); return; }
         const n = applyWeekPlan(days, planIn);
         touch(); close();

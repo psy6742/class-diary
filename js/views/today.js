@@ -40,6 +40,7 @@ const EVAL_TIER = {
   check: { ic: '🗓️', label: '평가 시기 확인', title: '평가 시기 2주 전 — 실제 날짜를 정해 주세요' },
 };
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
+let livePadFlush = null; // v1.8.4 — 부분 갱신으로 판을 버리기 전에 대기 중인 획을 즉시 저장
 
 export function periodStatus(date) {
   if (isVacation(date)) return '방학';
@@ -1165,6 +1166,7 @@ function lifeItemHTML(n) {
 function repaintMemo(root, date) {
   const card = root.querySelector('#memoCard');
   if (!card) return;
+  if (livePadFlush) { try { livePadFlush(); } catch (e) { /* 무시 */ } livePadFlush = null; }
   if (livePad) { try { livePad.destroy(); } catch (e) { /* 무시 */ } livePad = null; }
   card.outerHTML = memoCardHTML(date);
   wireMemo(root, date);
@@ -1191,27 +1193,69 @@ function wirePen(root, date) {
   if (!canvas) return;
 
   const strokeSource = isLegacy ? (((dayOf(date) || {}).memo || {}).strokes || []) : ((ps[sel] || {}).strokes || []);
+  /* v1.8.4 — 패드 ‘수업 필기’ 빠른 연속 획 누락 해결
+     · 메모 탭(memo.js)처럼 쓰는 동안(연속 획)에는 저장을 완전히 보류한다 — 획마다 touch() → 220ms 뒤
+       year 전체 IndexedDB 저장이 돌아 다음 획을 씹던 문제를 없앤다.
+     · 마지막 획을 놓은 뒤 2.5초 조용할 때만 자동 저장(그 사이 새 pointerdown 이 오면 타이머를 다시 민다)
+     · 저장 버튼 · 교시 전환 · 날짜/탭 이동(app.onCleanup) · 화면 숨김(visibilitychange hidden) · pagehide → 즉시 저장 */
+  const PEN_IDLE_SAVE_MS = 2500;
+  let padTimer = 0;
+  let padDirty = false;
+  let padPending = null;
+  const setPadSaved = txt => { const sv = root.querySelector('#padSaved'); if (sv) sv.textContent = txt; };
+  const commitPad = (opts = {}) => {
+    if (padTimer) { clearTimeout(padTimer); padTimer = 0; }
+    if (!padDirty) return false;
+    const strokes = padPending || [];
+    if (isLegacy) {
+      const d = ensureDay(date);
+      d.memo = d.memo || { strokes: [], text: '' };
+      d.memo.strokes = strokes;
+      d.updatedAt = new Date().toISOString();
+    } else {
+      setPeriodField(date, sel, 'strokes', strokes);
+    }
+    padDirty = false;
+    padPending = null;
+    setPadSaved(strokes.length ? '저장됨 ' + nowHHMM() : '');
+    touch({ silent: true });
+    if (opts.flushNow) { try { flushNow(); } catch (e) { /* 무시 */ } }
+    return true;
+  };
+  const schedulePadSave = () => {
+    if (padTimer) clearTimeout(padTimer);
+    padTimer = setTimeout(() => { padTimer = 0; commitPad(); }, PEN_IDLE_SAVE_MS);
+  };
+  const penDownReset = () => { if (padTimer) { clearTimeout(padTimer); padTimer = 0; } };
+  canvas.addEventListener('pointerdown', penDownReset);
+  const onVisHidden = () => { if (document.hidden) commitPad({ flushNow: true }); };
+  const onPageHide = () => { commitPad({ flushNow: true }); };
+  document.addEventListener('visibilitychange', onVisHidden);
+  window.addEventListener('pagehide', onPageHide);
+
   const pad = new PenPad(canvas, {
     strokes: strokeSource,
     tool: penState.tool,
     color: penState.color,
     penOnly: penState.penOnly,
     onChange: strokes => {
-      if (isLegacy) {
-        const d = ensureDay(date);
-        d.memo = d.memo || { strokes: [], text: '' };
-        d.memo.strokes = strokes;
-        d.updatedAt = new Date().toISOString();
-      } else {
-        setPeriodField(date, sel, 'strokes', strokes);
-      }
-      const sv = root.querySelector('#padSaved');
-      if (sv) sv.textContent = strokes.length ? '저장됨 ' + nowHHMM() : '';
-      touch({ silent: true });
+      padPending = strokes;
+      padDirty = true;
+      schedulePadSave();
     }
   });
   livePad = pad;
-  app.onCleanup(() => { try { pad.destroy(); } catch (e) { /* 무시 */ } });
+  const myFlush = () => { commitPad({ flushNow: true }); };
+  livePadFlush = myFlush;
+  app.onCleanup(() => {
+    try { commitPad({ flushNow: true }); } catch (e) { /* 무시 */ }
+    if (livePadFlush === myFlush) livePadFlush = null;
+    document.removeEventListener('visibilitychange', onVisHidden);
+    window.removeEventListener('pagehide', onPageHide);
+    canvas.removeEventListener('pointerdown', penDownReset);
+    try { pad.destroy(); } catch (e) { /* 무시 */ }
+    if (livePad === pad) livePad = null;
+  });
 
   const tools = root.querySelector('#penTools');
   tools.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
@@ -1242,9 +1286,9 @@ function wirePen(root, date) {
     toast('필기를 지웠습니다');
   };
   root.querySelector('#saveBtn').onclick = async () => {
+    commitPad({ flushNow: true });
     await flushNow();
-    const sv = root.querySelector('#padSaved');
-    if (sv) sv.textContent = '저장됨 ' + nowHHMM();
+    setPadSaved('저장됨 ' + nowHHMM());
     toast(isLegacy ? '일지 필기를 저장했습니다' : '필기·진도를 저장했습니다', 'ok');
   };
 

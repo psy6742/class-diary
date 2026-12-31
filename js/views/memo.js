@@ -48,6 +48,10 @@ function hwOf(m) {
    · 카드 너비가 바뀌면(창 크기·화면 돌리기) scale 만 다시 맞춘다
    ══════════════════════════════════════════════════════════════ */
 const NOTE_W = 1088, NOTE_H = 623;   // 1180×820 가로에서 편집 창 노트 한 장의 크기
+/* v1.8.4 — 미리보기는 노트 전체를 줄이면 글씨를 알아볼 수 없으므로 좌상단 60% 영역만 확대해 보여 준다.
+   가로·세로를 같은 비율로 잘라내 비율(1088:623)은 그대로다. */
+const NOTE_CROP = 0.6;
+const CROP_W = Math.round(NOTE_W * NOTE_CROP), CROP_H = Math.round(NOTE_H * NOTE_CROP);
 const INK_COLOR_OK = /^[#0-9a-zA-Z(),.%\s-]*$/;
 let noteRO = null;
 
@@ -87,7 +91,7 @@ function noteHTML(m) {
   const inside = body ? esc(body) : (strokes.length ? '' : '<span class="mc-note-none">내용 없음</span>');
   return `<div class="mc-note" aria-hidden="true">
     <div class="mc-note-page"><div class="mc-note-text">${inside}</div></div>
-    ${strokes.length ? `<svg class="mc-note-ink" viewBox="0 0 ${NOTE_W} ${NOTE_H}" preserveAspectRatio="none" focusable="false">${inkSVG(strokes)}</svg>` : ''}
+    ${strokes.length ? `<svg class="mc-note-ink" viewBox="0 0 ${CROP_W} ${CROP_H}" preserveAspectRatio="none" focusable="false">${inkSVG(strokes)}</svg>` : ''}
   </div>`;
 }
 
@@ -100,7 +104,7 @@ function fitNoteCards(root) {
       const page = box.firstElementChild;
       if (!page) continue;
       const w = box.getBoundingClientRect().width;
-      if (w > 0) page.style.transform = `scale(${(w / NOTE_W).toFixed(5)})`;
+      if (w > 0) page.style.transform = `scale(${(w / CROP_W).toFixed(5)})`;   // v1.8.4 — 좌상단 60% 크롭 확대
     }
   };
   apply();
@@ -139,7 +143,7 @@ export function renderMemo(root) {
         <div class="card-bd memo-bd">
           ${list.length ? `<div class="memo-cards">${list.map(cardHTML).join('')}</div>` : emptyHTML(!!String(app.memoQuery || '').trim())}
         </div>
-        <div class="card-ft">메모는 <b>이 학년도</b>에 쌓입니다 · 📌 를 누르면 맨 위에 고정 · 카드는 통합 노트를 그대로 줄인 <b>미니 노트</b> — 눌러서 펼쳐 고쳐요</div>
+        <div class="card-ft">메모는 <b>이 학년도</b>에 쌓입니다 · 📌 를 누르면 맨 위에 고정 · 카드는 노트 <b>왼쪽 위를 확대</b>해 보여 주는 미니 노트 — 눌러서 펼쳐 고쳐요</div>
       </section>
     </div>`;
   wire(root);

@@ -1459,7 +1459,8 @@ export function copyQuarterLeave(fromQ, toQ) {
   if (String(fromQ) === String(toQ)) return null;
   const srcDays = ensureQuarterDays(y, fromQ);
   const srcSubs = ensureQuarterSubjectDays(y, fromQ);
-  const toDays = {}, toSubs = {};
+  const srcNeul = ensureQuarterNeulDays(y, fromQ);
+  const toDays = {}, toSubs = {}, toNeul = {};
   LEAVE_DAYS.forEach(wd => {
     toDays[wd] = {};
     Object.keys(srcDays[wd] || {}).forEach(sid => {
@@ -1471,11 +1472,18 @@ export function copyQuarterLeave(fromQ, toQ) {
       const a = (srcSubs[wd][sid] || []).filter(Boolean);
       if (a.length) toSubs[wd][sid] = [...a];
     });
+    toNeul[wd] = {};
+    Object.keys(srcNeul[wd] || {}).forEach(sid => {
+      const a = (srcNeul[wd][sid] || []).filter(Boolean);
+      if (a.length) toNeul[wd][sid] = [...a];
+    });
   });
   y.leaveDays = y.leaveDays || {};
   y.leaveSubjectDays = y.leaveSubjectDays || {};
+  y.leaveNeulDays = y.leaveNeulDays || {};
   y.leaveDays[String(toQ)] = toDays;
   y.leaveSubjectDays[String(toQ)] = toSubs;
+  y.leaveNeulDays[String(toQ)] = toNeul;
   if (y.leave) delete y.leave[String(toQ)];                 // 옛 분기 공통 값과 섞이지 않게
   if (y.leaveSubjects) delete y.leaveSubjects[String(toQ)];
   if (y.leaveSubject) delete y.leaveSubject[String(toQ)];
@@ -2158,6 +2166,49 @@ export function setLeaveSubjects(studentId, subjects, q, wd) {
   y.updatedAt = new Date().toISOString();
   return arr;
 }
+/* ══════════════════════════════════════════════════════════════
+   v1.8.4 — 늘봄교실 이름(프로그램·반)
+   · 학교에 따라 늘봄교실이 하나뿐이면 이름이 없다 → 저장하지 않고 화면에도 ‘늘봄교실’만
+   · 여러 프로그램·반이 있어 파일에서 이름을 읽었을 때만 y.leaveNeulDays[분기][요일][학생] = ['1반', …]
+   ══════════════════════════════════════════════════════════════ */
+function ensureQuarterNeulDays(y, q) {
+  if (!y.leaveNeulDays || typeof y.leaveNeulDays !== 'object' || Array.isArray(y.leaveNeulDays)) y.leaveNeulDays = {};
+  const k = String(q);
+  if (y.leaveNeulDays[k] && typeof y.leaveNeulDays[k] === 'object' && !Array.isArray(y.leaveNeulDays[k])) {
+    const box = y.leaveNeulDays[k];
+    LEAVE_DAYS.forEach(wd => { if (!box[wd] || typeof box[wd] !== 'object') box[wd] = {}; });
+    return box;
+  }
+  const box = {};
+  LEAVE_DAYS.forEach(wd => { box[wd] = {}; });
+  y.leaveNeulDays[k] = box;
+  return box;
+}
+export function leaveNeulOf(studentId, q, wd) {
+  const y = Y();
+  const day = wd || wdKoOf(todayISO()) || '월';
+  const box = ensureQuarterNeulDays(y, q);
+  const arr = box[day] ? box[day][studentId] : null;
+  return Array.isArray(arr) ? arr.filter(Boolean) : [];
+}
+export function setLeaveNeul(studentId, names, q, wd) {
+  const y = Y();
+  const day = wd || wdKoOf(todayISO()) || '월';
+  const box = ensureQuarterNeulDays(y, q);
+  if (!box[day]) box[day] = {};
+  const arr = [...new Set((Array.isArray(names) ? names : [names]).map(s => String(s || '').trim()).filter(Boolean))];
+  if (arr.length) box[day][studentId] = arr; else delete box[day][studentId];
+  y.updatedAt = new Date().toISOString();
+  return arr;
+}
+export function addLeaveNeul(studentId, names, q, wd) {
+  const cur = leaveNeulOf(studentId, q, wd);
+  const add = (Array.isArray(names) ? names : [names]).map(s => String(s || '').trim()).filter(Boolean);
+  const next = [...new Set([...cur, ...add])];
+  if (next.length === cur.length) return cur;
+  return setLeaveNeul(studentId, next, q, wd);
+}
+
 /** 파일에서 읽은 방과후 과목을 기존 과목을 지우지 않고 더한다 */
 export function addLeaveSubjects(studentId, subjects, q, wd) {
   const cur = leaveSubjectsOf(studentId, q, wd);

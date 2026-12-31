@@ -188,11 +188,13 @@ function evDetailHTML(e) {
           ${e.element ? `<div class="evstdrow"><b>평가 요소</b><span>${esc(e.element)}</span></div>` : ''}
           ${e.standard ? `<div class="evstdrow std"><b>성취기준</b><span>${esc(e.standard)}</span></div>` : ''}
         </div>` : ''}
-      <div class="evscore${(!hasLevels && !scoreOnly) ? ' rec' : ''}${scoreOnly ? ' sco' : ''}">
-        <div class="evbig">${bigHTML}</div>
-        <div class="evstats">${statsHTML}</div>
+      <div class="evtop${critRows ? ' withcrit' : ''}">
+        <div class="evscore${(!hasLevels && !scoreOnly) ? ' rec' : ''}${scoreOnly ? ' sco' : ''}">
+          <div class="evbig">${bigHTML}</div>
+          <div class="evstats">${statsHTML}</div>
+        </div>
+        ${critRows ? `<div class="evcrit" id="evCrit"><div class="evcrit-hd">📋 단계별 평가 기준</div>${critRows}</div>` : ''}
       </div>
-      ${critRows ? `<div class="evcrit" id="evCrit"><div class="evcrit-hd">📋 단계별 평가 기준</div>${critRows}</div>` : ''}
       <div class="evacts">
         ${(!hasLevels && !scoreOnly)
       ? `<button class="btn sm soft" data-fillall="1">✎ 기록 칸 비우기</button>`

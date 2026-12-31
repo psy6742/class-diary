@@ -14,7 +14,7 @@ import {
   students, leavePlacesOf, setLeavePlaces, toggleLeavePlace, addLeavePlaces, leaveCountDest,
   leaveCounts, quarterOf, LEAVE_DAYS, wdKoOf, LEAVE_DESTS, QUARTERS, touch, S,
   leaveSubjectsOf, setLeaveSubjects, addLeaveSubjects, afterSubjectCounts, afterProgramList, afterProgramOf,
-  setAfterProgram, AFTER_SUBJECTS, copyQuarterLeave,
+  setAfterProgram, AFTER_SUBJECTS, copyQuarterLeave, leaveNeulOf, addLeaveNeul,
 } from '../store.js';
 import { app } from '../runtime.js';
 import { esc, todayISO } from '../util.js';
@@ -124,7 +124,13 @@ export function renderLeave(root) {
 function leaveRowHTML(s, q, wd) {
   const places = leavePlacesOf(s.id, q, wd);
   const isAfter = places.includes('after');
+  const isNeul = places.includes('neul');
   const subs = leaveSubjectsOf(s.id, q, wd);
+  /* v1.8.4 — 늘봄교실도 여러 프로그램·반이 있으면 이름을 칩으로 보여 준다(이름이 없으면 늘봄교실만) */
+  const neulNames = isNeul ? leaveNeulOf(s.id, q, wd) : [];
+  const neulChips = neulNames.map(n => `<span class="afchip neul" title="늘봄교실 ${esc(n)}"><span>${esc(neulLabel(n))}</span></span>`).join('');
+  const afterHTML = isAfter ? afterCellHTML(s.id, subs) : '';
+  const lvAfter = (neulChips || afterHTML) ? (neulChips + afterHTML) : '<span class="afph">—</span>';
   return `<div class="lvrow ${isAfter ? 'is-after' : ''} ${places.length > 1 ? 'multi' : ''}" data-row="${s.id}">
     <span class="lvno">${s.num}</span>
     <span class="lvname">${esc(s.name)}</span>
@@ -134,7 +140,7 @@ function leaveRowHTML(s, q, wd) {
     return `<button class="lv ${d.cls} ${on ? 'on' : ''}" data-lv="${s.id}" data-dest="${d.id}" aria-pressed="${on}" title="${d.ko}${d.id === 'gate' ? ' — 누르면 고른 곳 모두 해제' : ' — 누르면 켜기/끄기 (여러 곳 고르기 가능)'}">${esc(d.ko)}</button>`;
   }).join('')}
     </div>
-    <div class="lvafter">${isAfter ? afterCellHTML(s.id, subs) : '<span class="afph">—</span>'}</div>
+    <div class="lvafter">${lvAfter}</div>
   </div>`;
 }
 
@@ -379,6 +385,47 @@ function splitSubjectCell(text) {
   return out;
 }
 
+/** v1.8.4 — 늘봄교실 이름(프로그램·반) 읽기 — '늘봄교실 1반' → ['1반'] · '늘봄'·'늘봄교실'만 → []
+ *  · 이름이 있는 칸(늘봄 열 · 하교 칸 · 과목 칸 · 줄 글)에서 ‘늘봄’ 뒤의 이름이나 ‘…반/팀/부/그룹/프로그램’을 읽는다
+ *  · 학교에 따라 늘봄교실이 하나뿐이라 별도 이름이 없으면 비워 둔다(기존처럼 ‘늘봄교실’만 표시) */
+const NEUL_GENERIC_RE = /^(?:늘봄(?:교실)?|돌봄(?:교실)?|교실|학급|반|프로그램|과정|명단|없음|미참여|미신청|대상|참여|배정|X|N|NO|no|-|–|—|·|\+)$/i;
+const neulLabel = n => (/^늘봄/.test(String(n || '')) ? String(n) : '늘봄 ' + String(n || ''));
+/** 줄 전체 글에서 늘봄 이름 찾기 — ‘늘봄 1반’처럼 한 낱말만 집는다(뒤의 다른 칸 글씨를 삼키지 않게) */
+function neulNamesFromRowText(text) {
+  const t = clean(text);
+  const out = [];
+  const re = /늘봄(?:교실)?\s*([가-힣A-Za-z0-9]{1,10}(?:반|팀|부|그룹|프로그램)?)/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const nm = clean(m[1]).replace(/^[:\-–·]+|[\-–—·•]+$/g, '');
+    if (!nm || NEUL_GENERIC_RE.test(nm)) continue;
+    if (!out.includes(nm)) out.push(nm);
+  }
+  return out;
+}
+function neulNamesFromCell(text) {
+  const t = clean(text);
+  if (!t) return [];
+  const out = [];
+  t.split(/[,，/·\n]+|\s*\+\s*/).forEach(part => {
+    let s = clean(part);
+    if (!s) return;
+    /* (1반) 같은 괄호는 이름으로 살리고 (14:10~15:00) 같은 시간 괄호는 뺀다 */
+    s = s.replace(/\(([^)]*)\)/g, (m, inner) => (NEUL_GENERIC_RE.test(clean(inner)) ? ' ' : ' ' + inner + ' '));
+    s = s.replace(/\d{1,2}\s*[:시]\s*\d{0,2}(\s*[~\-]\s*\d{1,2}\s*[:시]\s*\d{0,2})?/g, ' ');
+    s = clean(s);
+    let nm = '';
+    const m = s.match(/늘봄(?:교실)?\s*(.*)$/);
+    if (m) nm = clean(m[1]).replace(/^[:\-–·]\s*/, '');
+    else if (/(?:반|팀|부|그룹|프로그램)$/.test(s) && s.length <= 16) nm = s;
+    nm = clean(nm).replace(/^[\s"'“”‘’\[\]<>()]+|[\s"'“”‘’\[\]<>()+\-–—·•]+$/g, '').trim();
+    if (!nm || NEUL_GENERIC_RE.test(nm)) return;
+    if (nm.length > 20) nm = nm.slice(0, 20);
+    if (!out.includes(nm)) out.push(nm);
+  });
+  return out;
+}
+
 /** 한 줄에서 우리 반 학생 찾기 — 이름이 여럿(동명이인)이면 번호로 가른다 */
 function studentInLine(line) {
   const list = students();
@@ -493,6 +540,7 @@ function parseLeaveMatrices(matrices, opts = {}) {
         if (/이름|성명|학생명/.test(t) && !/반|학급|번호|학생수/.test(t) && m.name == null) { m.name = ci; return; }
         if (/번호|연번|^번$|^no\.?$/i.test(t) && m.num == null) { m.num = ci; return; }
         if (/과목|부서|강좌|특기적성|프로그램|과정|수업명|교실명/.test(t) && m.subj == null) { m.subj = ci; return; }
+        if (/늘봄/.test(t) && m.neul == null) m.neul = ci;
         if (/하교|귀가|구분|대상|소속|방법|돌봄|늘봄|방과후/.test(t) && m.dest == null) { m.dest = ci; return; }
       });
       const hits = Object.keys(m).filter(k => k !== 'dayCols' && m[k] != null).length + (m.dayCols.length ? 1 : 0);
@@ -567,11 +615,23 @@ function parseLeaveMatrices(matrices, opts = {}) {
       if (destCell) dest = destOfText(destCell);
       if (!dest && !destCell) dest = destOfText(rowText);
       if (!dest && !destCell && subjects.length) dest = 'after';
+      /* v1.8.4 — 머리글이 ‘늘봄’인 칸에 값이 있으면 늘봄으로 (예: 늘봄교실 열에 ‘1반’) */
+      const neulCell = at('neul');
+      if (!dest && neulCell && isMarkCell(neulCell) && !/^[×xX\-–—.]+$/.test(clean(neulCell))) dest = 'neul';
       if (!dest) dest = curFileDest;
       if (!dest) continue;                    // 하교·과목 정보가 없는 줄 (명렬표 머리 등)은 건너뛴다
       if (dest === 'gate') continue;          // 정문은 태그 없음(중복 배정을 지우지 않는다) → 더할 것이 없다
       /* 하교가 '방과후'가 아니면 (돌봄·늘봄 줄) 과목은 넣지 않는다 */
       if (dest !== 'after') subjects = [];
+      /* v1.8.4 — 늘봄교실 이름(프로그램·반) — 있을 때만. 없으면 기존처럼 ‘늘봄교실’만 */
+      let neulNames = [];
+      if (dest === 'neul') {
+        [destCell, neulCell, subjCell].forEach(txt => {
+          neulNamesFromCell(txt).forEach(n => { if (!neulNames.includes(n)) neulNames.push(n); });
+        });
+        neulNamesFromRowText(rowText).forEach(n => { if (!neulNames.includes(n)) neulNames.push(n); });
+        if (neulNames.length > 4) neulNames = neulNames.slice(0, 4);
+      }
 
       const numTxt = at('num') || (rowText.match(/^\D*?(\d{1,2})(?!\d)/) || [])[1] || '';
       /* 한 줄에 여러 과목이 적혔으면 과목마다 한 건씩 나눈다 (예: '영어, 코딩' → 2건) */
@@ -581,9 +641,10 @@ function parseLeaveMatrices(matrices, opts = {}) {
           studentId: st.id, num: st.num || (Number(String(numTxt).replace(/\D/g, '')) || ''),
           name: st.name, days: dayList, dest,
           subjects: subjArr,
+          neul: dest === 'neul' ? neulNames.slice() : [],
           raw: rowText,
         };
-        const key = [cur.studentId, cur.days.join('/'), cur.dest, cur.subjects.join(',')].join('|');
+        const key = [cur.studentId, cur.days.join('/'), cur.dest, cur.subjects.join(','), (cur.neul || []).join(',')].join('|');
         if (seen.has(key)) return;
         seen.add(key);
         out.push(cur);
@@ -671,14 +732,20 @@ export function openLeaveImport(q, wd) {
           </div>
           <div class="imtable lvi-table lvi4">
             <div class="imt-scroll">
-              <div class="lvi-hd"><span>번호</span><span>이름</span><span>요일</span><span>하교 (더할 곳)</span><span>방과후 과목</span></div>
-              ${ok.map(r => `<div class="lvi-row">
+              <div class="lvi-hd"><span>번호</span><span>이름</span><span>요일</span><span>하교 (더할 곳)</span><span>늘봄 · 방과후 프로그램</span></div>
+              ${ok.map(r => {
+                const tags = [
+                  ...(r.neul || []).map(n => `<i class="neul">${esc(neulLabel(n))}</i>`),
+                  ...r.subjects.map(s => `<i>${esc(s)}</i>`),
+                ].join('');
+                return `<div class="lvi-row">
                 <span class="d">${esc(String(r.num || ''))}</span>
                 <span class="nm">${esc(r.name)}</span>
                 <span class="wds">${r.days.map(d => `<i>${d}</i>`).join('')}</span>
                 <span class="ds ${esc(r.dest)}">+ ${esc(destKo(r.dest))}</span>
-                <span class="sub">${r.subjects.length ? r.subjects.map(s => `<i>${esc(s)}</i>`).join('') : '<em>—</em>'}</span>
-              </div>`).join('')}
+                <span class="sub">${tags || '<em>—</em>'}</span>
+              </div>`;
+              }).join('')}
               ${bad.map(r => `<div class="lvi-row bad">
                 <span class="d">—</span>
                 <span class="nm">(이름 못 찾음)</span>
@@ -760,6 +827,11 @@ export function openLeaveImport(q, wd) {
               const beforeS = leaveSubjectsOf(r.studentId, quarter, day).join(',');
               const afterS = addLeaveSubjects(r.studentId, r.subjects, quarter, day);
               if (afterS.join(',') !== beforeS) addedSub += afterS.length - (beforeS ? beforeS.split(',').length : 0);
+            }
+            if (r.dest === 'neul' && r.neul && r.neul.length) {
+              const beforeN = leaveNeulOf(r.studentId, quarter, day).join(',');
+              const afterN = addLeaveNeul(r.studentId, r.neul, quarter, day);
+              if (afterN.join(',') !== beforeN) addedSub += afterN.length - (beforeN ? beforeN.split(',').length : 0);
             }
           });
         });
