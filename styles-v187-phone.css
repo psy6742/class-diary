@@ -1,0 +1,54 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v187-phone.css — v1.8.7 폰 컴팩트
+   1) 수업 탭 과목 옆 특별실 배지(.proom.roomtap — 탭하면 그날만 특별실 시트)
+      · 특별실이 없으면 은은한 ＋(.proomadd) — 탭하면 같은 시트
+   2) 그날만 특별실 시트(.roomsheet) — 빠른 선택 칩 · 직접 입력 + 적용 · 없음(해제) · 반복 규칙 관리 ›
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 과목 옆 특별실 배지 · ＋ ───────── */
+#phoneApp .prow2 .proom.roomtap { cursor: pointer; }
+#phoneApp .prow2 .proom.ovr { border-style: dashed; }
+#phoneApp .prow2 .proomadd {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 19px; padding: 0; border-radius: 6px;
+  border: 1px dashed var(--t-ln2); background: transparent;
+  color: var(--t-tx5); font-size: 11px; font-weight: 800; line-height: 1; opacity: .75;
+  cursor: pointer;
+}
+
+/* ───────── 2. 그날만 특별실 시트 ───────── */
+#phoneApp .sheet.roomsheet { max-height: 92%; overflow-y: auto; scrollbar-width: none; }
+#phoneApp .sheet.roomsheet::-webkit-scrollbar { display: none; }
+#phoneApp .roomsheet .rp-cur { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--t-tx3); line-height: 1.3; }
+#phoneApp .roomsheet .rp-cur b { color: var(--t-blue-tx); font-weight: 800; }
+#phoneApp .roomsheet .rp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+#phoneApp .roomsheet .rp-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid var(--t-ln2); background: var(--t-sf2);
+  color: var(--t-tx1); font-family: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; line-height: 1;
+  letter-spacing: -0.02em;
+}
+#phoneApp .roomsheet .rp-chip.on { background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx); }
+#phoneApp .roomsheet .rp-input { display: flex; gap: 7px; margin-top: 11px; }
+#phoneApp .roomsheet .rp-input input {
+  flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; box-sizing: border-box;
+  border-radius: 11px; border: 1.5px solid var(--t-ln3); background: var(--t-sf1);
+  font-family: inherit; font-size: 14px; font-weight: 600; color: var(--t-tx0);
+  -webkit-user-select: text; user-select: text;
+}
+#phoneApp .roomsheet .rp-input input::placeholder { color: var(--t-tx5); font-weight: 600; }
+#phoneApp .roomsheet .rp-input input:focus { outline: none; border-color: var(--t-blue-fill); box-shadow: 0 0 0 2px var(--t-blue-soft); }
+#phoneApp .roomsheet .rp-apply {
+  flex: 0 0 auto; height: 44px; padding: 0 18px; border-radius: 11px; border: none;
+  background: var(--t-tx0); color: var(--t-sf0);
+  font-family: inherit; font-size: 14px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+}
+#phoneApp .roomsheet .rp-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-bottom: 2px; }
+#phoneApp .roomsheet .rp-none {
+  height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--t-ln2); background: transparent;
+  color: var(--t-tx3); font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1;
+}
+#phoneApp .roomsheet .rp-link {
+  height: 36px; padding: 0 4px; border: none; background: transparent;
+  color: var(--t-blue-tx); font-family: inherit; font-size: 12.5px; font-weight: 800; line-height: 1;
+}

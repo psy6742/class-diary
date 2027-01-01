@@ -2044,18 +2044,56 @@ export function addScheduleItems(items) {
    · settings.roomRules[학년도] = 조건(요일·교시·격주·월·특정 날짜·학기) 규칙 목록
    · settings.lunchRules[학년도] = 점심시간 운동장 놀이 가능 날 규칙 (같은 조건)
    ══════════════════════════════════════════════════════════════ */
+/* v1.8.7 — 그날 특별실 팝오버의 빠른 선택 칩 순서(체육관·운동장·음악실·도서관·전담실·시청각실·컴퓨터실)에 맞춰
+   기본 목록을 보강했다 (설정의 특별실 고르기·특별실 규칙에도 같이 나온다) */
 export const ROOM_PRESETS = [
+  { name: '체육관', icon: '🏀' },
   { name: '운동장', icon: '🏃' },
+  { name: '음악실', icon: '🎵' },
+  { name: '도서관', icon: '📚' },
+  { name: '전담실', icon: '🚪' },
+  { name: '시청각실', icon: '🎬' },
+  { name: '컴퓨터실', icon: '💻' },
   { name: '강당', icon: '🏟️' },
   { name: '과학실', icon: '🔬' },
-  { name: '음악실', icon: '🎵' },
   { name: '미술실', icon: '🎨' },
   { name: '도서실', icon: '📚' },
-  { name: '컴퓨터실', icon: '💻' },
 ];
 export function roomIcon(name) {
   const hit = ROOM_PRESETS.find(r => r.name === String(name || '').trim());
   return hit ? hit.icon : '📍';
+}
+/* v1.8.7 — 앱 데이터(요일별 시간표·특별실 규칙)에 직접 넣어 둔 특별실 이름들 */
+export function registeredRooms() {
+  const out = [];
+  const tt = (S.settings && S.settings.timetable && S.settings.timetable[S.year]) || {};
+  Object.keys(tt).forEach(k => (Array.isArray(tt[k]) ? tt[k] : []).forEach(p => {
+    const r = String((p && p.room) || '').trim();
+    if (r) out.push(r);
+  }));
+  try { roomRules(S.year).forEach(r => { const v = String((r && r.room) || '').trim(); if (v) out.push(v); }); } catch (e) { /* 무시 */ }
+  return [...new Set(out)];
+}
+/** 같은 곳으로 보는 이름 — 도서관 ↔ 도서실 (중복 칩을 만들지 않는다) */
+function roomSameKey(name) {
+  const s = String(name || '').trim();
+  return s === '도서관' ? '도서실' : s;
+}
+/** 그날 특별실 팝오버의 빠른 선택 칩 목록 — 기존 앱 데이터에 등록된 특별실 먼저 + 기본 칩(중복 제거) */
+export function roomChips() {
+  const out = [];
+  const seen = new Set();
+  const add = n => {
+    const s = String(n || '').trim();
+    if (!s) return;
+    const k = roomSameKey(s);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(s);
+  };
+  registeredRooms().forEach(add);
+  ROOM_PRESETS.forEach(r => add(r.name));
+  return out;
 }
 export function roomBadgeText(name) { return `${roomIcon(name)} ${String(name || '').trim()}`; }
 function mondayISOOf(d) {
@@ -2101,10 +2139,10 @@ export function roomRuleMatches(rule, dateISO, no) {
   }
   return true;
 }
-/** 그 날 그 교시의 특별실 이름 (없으면 '') — 그날 운동장 지정 > 조건 규칙 > 시간표 교시 .room 순서
+/** 그날 하루만 바꾼 특별실(roomOv)을 빼고 계산한 ‘원래’ 특별실 — 그날 운동장 지정 > 조건 규칙 > 시간표 교시 .room 순서
  *  v1.8.2 — 규칙(roomRules)이 그 교시·요일·특별실에 조건을 걸고 있으면, 조건에 안 맞는 날은
  *  시간표 .room 으로 fallback 하지 않는다 (예: ‘월 2교시 · 매주 · 1·3월 · 운동장’ → 2월 월요일 2교시는 미표시) */
-export function specialRoomOn(date, no) {
+function baseSpecialRoomOn(date, no) {
   const d = dayOf(date);
   if (d && Array.isArray(d.playground) && d.playground.map(Number).includes(Number(no))) return '운동장';
   const rules = roomRules(S.year).filter(r => r && r.room);
@@ -2126,6 +2164,49 @@ export function specialRoomOn(date, no) {
     if (governed) return '';
   }
   return base;
+}
+/* ══════════════════════════════════════════════════════════════
+   v1.8.7 — 그날만 특별실 덮어쓰기 (per-date override)
+   · days[날짜].roomOv = { '5': '체육관', '6': '' }  — 교시 번호 키, 값은 특별실 이름('' = 그날만 해제)
+   · 다른 날짜·요일 기본 시간표(.room)·반복 규칙(roomRules)은 절대 건드리지 않는다
+   · days 안에 있으므로 구글 드라이브 백업 JSON 에도 그대로 실린다
+   ══════════════════════════════════════════════════════════════ */
+/** 그 날 그 교시에만 덮어쓴 특별실 — 덮어쓴 적이 없으면 undefined, 그날만 해제했으면 '' */
+export function dayRoomOverride(date, no) {
+  const d = dayOf(date);
+  const ov = d && d.roomOv && typeof d.roomOv === 'object' && !Array.isArray(d.roomOv) ? d.roomOv : null;
+  if (!ov) return undefined;
+  const k = String(Number(no));
+  if (!Object.prototype.hasOwnProperty.call(ov, k)) return undefined;
+  return String(ov[k] == null ? '' : ov[k]).trim();
+}
+/** 그 날 그 교시의 특별실 이름 (없으면 '') — 그날만 바꾼 값(해제 포함) > 그날 운동장 지정 > 조건 규칙 > 시간표 .room 순서 */
+export function specialRoomOn(date, no) {
+  const ov = dayRoomOverride(date, no);
+  if (ov !== undefined) return ov;                    // v1.8.7 — 그날만 바꾼 특별실이 가장 먼저
+  return baseSpecialRoomOn(date, no);
+}
+/** 그 날 그 교시의 특별실만 바꾼다 — 요일 기본 시간표·반복 규칙은 그대로
+ *  name 이 비면 해제: 반복 기본 특별실이 있으면 '' 로 덮어 가리고, 없으면 덮어쓰기 자체를 지운다
+ *  돌려주는 값 = 바꾼 뒤 그 날 그 교시의 특별실 이름('' = 없음) */
+export function setDayRoom(date, no, name) {
+  const d = ensureDay(date);
+  if (!d.roomOv || typeof d.roomOv !== 'object' || Array.isArray(d.roomOv)) d.roomOv = {};
+  const k = String(Number(no));
+  const v = String(name || '').trim();
+  if (v) d.roomOv[k] = v;
+  else if (baseSpecialRoomOn(date, no)) d.roomOv[k] = '';
+  else delete d.roomOv[k];
+  if (!Object.keys(d.roomOv).length) delete d.roomOv;
+  d.updatedAt = new Date().toISOString();
+  return specialRoomOn(date, no);
+}
+/** 그 날 바꾼 특별실을 모두 지운다 (그날 시간표 ‘기본으로 되돌리기’) */
+export function clearDayRooms(date) {
+  const d = dayOf(date);
+  if (!d) return;
+  if (d.roomOv) delete d.roomOv;
+  d.updatedAt = new Date().toISOString();
 }
 /** 점심시간 운동장 놀이 가능한 날인가 */
 export function lunchRunOn(date) {
@@ -2159,14 +2240,19 @@ export function setPlaygroundBase(wd, nos) {
   else delete base[wd];
   return clean;
 }
-/** 그 날 운동장 교시 — 그날 직접 정한 것 + 특별실 '운동장' 규칙·시간표 */
+/** 그 날 운동장 교시 — 그날 직접 정한 것 + 특별실 '운동장' 규칙·시간표 + 그날만 바꾼 특별실(roomOv) */
 export function playgroundNos(date) {
   const d = dayOf(date);
-  if (d && Array.isArray(d.playground)) return d.playground.map(Number);
+  const ov = d && d.roomOv && typeof d.roomOv === 'object' && !Array.isArray(d.roomOv) ? d.roomOv : null;
   const out = new Set();
-  const base = playgroundBase();
-  (base[wdKey(date)] || []).map(Number).forEach(n => out.add(n));
+  if (d && Array.isArray(d.playground)) d.playground.map(Number).forEach(n => out.add(n));
+  else (playgroundBase()[wdKey(date)] || []).map(Number).forEach(n => out.add(n));
   periodsFor(date).forEach(p => { if (specialRoomOn(date, p.no) === '운동장') out.add(Number(p.no)); });
+  /* v1.8.7 — 그날만 바꾼 특별실이 운동장이 아니면(다른 특별실·해제) 운동장 교시에서 뺀다 */
+  if (ov) Object.keys(ov).forEach(k => {
+    const v = String(ov[k] == null ? '' : ov[k]).trim();
+    if (v !== '운동장') out.delete(Number(k));
+  });
   return [...out].sort((a, b) => a - b);
 }
 export function isPlaygroundPeriod(date, no) {

@@ -1,0 +1,100 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v187.css — v1.8.7 (아이패드·데스크탑)
+   1) 오늘 시간표 과목 옆 「그날만 특별실」 버튼 —
+      그날 특별실이 있으면 배지(탭 → 팝오버) · 없으면 은은한 ＋ (탭 → 같은 팝오버)
+   2) N교시 특별실 팝오버(.roompop) — 빠른 선택 칩 · 직접 입력 + 적용 · 없음(해제) · 반복 규칙 관리 ›
+   3) 오늘 시간표 카드 머리 특별실 요약(.roomhint) · 수업 필기 헤더 특별실 배지(.pwho-room)
+   4) 자리 정하기(#seatRoom) 전체화면에서는 팝오버 숨김
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 과목 옆 특별실 배지 · ＋ ───────── */
+html body.v14 #ttCard .period.p14 .roommark.roomtap {
+  cursor: pointer; font-family: inherit; appearance: none; -webkit-appearance: none;
+}
+html body.v14 #ttCard .period.p14 .roommark.ovr { border-style: dashed; }
+html body.v14 #ttCard .period.p14 .roommark.roomtap:hover,
+html body.v14 #ttCard .period.p14 .roommark.roomtap:focus-visible {
+  background: #D7E5FA; border-color: #9DBBF0; outline: none;
+}
+html body.v14 #ttCard .period.p14 .roomadd {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 19px; padding: 0; margin-left: 1px;
+  border-radius: 6px; border: 1px dashed var(--t-ln3); background: transparent;
+  color: var(--t-tx5); font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1;
+  opacity: .55; cursor: pointer; appearance: none; -webkit-appearance: none;
+}
+html body.v14 #ttCard .period.p14 .roomadd:hover,
+html body.v14 #ttCard .period.p14 .roomadd:focus-visible {
+  opacity: 1; background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx); outline: none;
+}
+/* 세로(아이패드 portrait) 실측 — ＋ 버튼이 18px 로 숨쉬게 */
+html[data-layout="portrait"] body.v14 #ttCard .period.p14 .roomadd { width: 18px; height: 18px; font-size: 10.5px; }
+
+/* ───────── 2. N교시 특별실 팝오버 ───────── */
+html body.v14 .roompop {
+  position: fixed; z-index: 135; width: 318px; max-width: calc(100vw - 16px);
+  box-sizing: border-box; padding: 12px 13px 11px;
+  background: var(--t-sf0); border: 1px solid var(--t-ln2); border-radius: 16px;
+  box-shadow: 0 18px 44px -18px rgba(var(--t-shadow-rgb), .38), 0 2px 8px rgba(var(--t-shadow-rgb), .10);
+  font-family: inherit; color: var(--t-tx0); letter-spacing: -0.01em;
+  animation: rppop .12s ease-out;
+}
+@keyframes rppop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+html body.v14 .roompop .rp-hd { display: flex; align-items: flex-start; gap: 8px; }
+html body.v14 .roompop .rp-tt { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+html body.v14 .roompop .rp-tt b { font-size: 14.5px; font-weight: 800; color: var(--t-tx0); line-height: 1.2; }
+html body.v14 .roompop .rp-cur { font-size: 10.5px; font-weight: 700; color: var(--t-tx3); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body.v14 .roompop .rp-x {
+  flex: 0 0 auto; width: 26px; height: 26px; margin: -3px -3px 0 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; border: 1px solid var(--t-ln2); background: var(--t-sf2);
+  color: var(--t-tx3); font-family: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+}
+html body.v14 .roompop .rp-x:hover { background: var(--t-sf3); color: var(--t-tx0); }
+html body.v14 .roompop .rp-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+html body.v14 .roompop .rp-chip {
+  display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid var(--t-ln2); background: var(--t-sf2);
+  color: var(--t-tx1); font-family: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap; line-height: 1;
+  letter-spacing: -0.02em; cursor: pointer;
+}
+html body.v14 .roompop .rp-chip:hover { background: var(--t-sf3); border-color: var(--t-ln3); }
+html body.v14 .roompop .rp-chip.on { background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx); }
+html body.v14 .roompop .rp-input { display: flex; gap: 6px; margin-top: 9px; }
+html body.v14 .roompop .rp-input input {
+  flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 10px; box-sizing: border-box;
+  border-radius: 9px; border: 1.5px solid var(--t-ln3); background: var(--t-sf1);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--t-tx0);
+  -webkit-user-select: text; user-select: text;
+}
+html body.v14 .roompop .rp-input input::placeholder { color: var(--t-tx5); font-weight: 600; }
+html body.v14 .roompop .rp-input input:focus { outline: none; border-color: var(--t-blue-fill); box-shadow: 0 0 0 2px var(--t-blue-soft); }
+html body.v14 .roompop .rp-apply {
+  flex: 0 0 auto; height: 34px; padding: 0 15px; border-radius: 9px; border: 1px solid transparent;
+  background: var(--t-tx0); color: var(--t-sf0);
+  font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; cursor: pointer;
+}
+html body.v14 .roompop .rp-apply:hover { opacity: .9; }
+html body.v14 .roompop .rp-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+html body.v14 .roompop .rp-none {
+  height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--t-ln2); background: transparent;
+  color: var(--t-tx3); font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+html body.v14 .roompop .rp-none:hover { background: var(--t-sf2); color: var(--t-coral-tx); border-color: var(--t-coral-line); }
+html body.v14 .roompop .rp-link {
+  height: 30px; padding: 0 4px; border: none; background: transparent;
+  color: var(--t-blue-tx); font-family: inherit; font-size: 11.5px; font-weight: 800; line-height: 1; cursor: pointer;
+}
+html body.v14 .roompop .rp-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ───────── 3. 카드 머리 특별실 요약 · 수업 필기 헤더 배지 ───────── */
+html body.v14 #ttCard .card-hd .sub .roomhint { font-weight: 800; color: var(--t-blue-tx); white-space: nowrap; }
+html body.v14 #memoCard .prowead .pwho-room {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 7px;
+  border-radius: 6px; border: 1px solid var(--t-blue-line); background: var(--t-blue-soft); color: var(--t-blue-tx);
+  font-size: 11px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; line-height: 1;
+}
+html body.v14 #memoCard .prowead .pwho-room.ovr { border-style: dashed; }
+
+/* ───────── 4. 자리 정하기(학생용 교실 화면)에서는 절대 보이지 않는다 ───────── */
+html body.sr-open .roompop { display: none !important; }

@@ -14,7 +14,9 @@ import {
   nextClassDay, prevClassDay, upcomingClassDay,
   isPlaygroundPeriod, playgroundNos, setDayPlayground, clearDayPlayground, afterSubjectCounts,
   isSpecialist, setSpecialist, specialRoomOn, roomBadgeText, roomIcon, lunchRunOn,
+  dayRoomOverride, clearDayRooms,
 } from '../store.js';
+import { openRoomPop, closeRoomPop } from '../room-pop.js';
 import { app } from '../runtime.js';
 import {
   esc, korDate, wdName, todayISO, minutesOf, nowMinutes, nowHHMM,
@@ -845,12 +847,18 @@ function timetableCardHTML(date) {
   ps.forEach((p, i) => {
     const inNow = isToday && minutesOf(p.start) != null && minutesOf(p.end) != null && nowMin >= minutesOf(p.start) && nowMin < minutesOf(p.end);
     const bad = airWarnOn(p, date);
-    const room = specialRoomOn(date, p.no);            // v1.8.1 — 특별실(운동장 포함)
+    const room = specialRoomOn(date, p.no);            // v1.8.1 — 특별실(운동장 포함) · v1.8.7 그날만 바꾼 값 포함
     const pg = room === '운동장';
+    const roomOv = dayRoomOverride(date, p.no);        // v1.8.7 — 그날만 바꾼 특별실(undefined = 반복 그대로)
     const spec = isSpecialist(date, i);
+    /* v1.8.7 — 과목 옆 특별실 배지(누르면 그날만 바꾸는 팝오버) · 특별실이 없으면 은은한 ＋
+       미세먼지 ‘나쁨’인 날에도 배지는 그대로 남긴다 — 그날 체육관을 강당으로 바꾸는 일이 바로 이때 필요하다 */
+    const roomBtn = room
+      ? `<button type="button" class="roommark roomtap${pg ? ' pgmark' : ''}${roomOv !== undefined ? ' ovr' : ''}" data-roomopen="${i}" title="${esc(room)} 사용 교시 — 눌러서 이 날만 바꾸기${roomOv !== undefined ? ' (오늘만 바꿈)' : ''}">${roomIcon(room)} ${esc(room)}</button>`
+      : `<button type="button" class="roomadd" data-roomopen="${i}" title="${p.no}교시 특별실 추가 — 이 날만 적용" aria-label="${p.no}교시 특별실 추가">＋</button>`;
     rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : (room ? ' · ' + esc(room) + ' 사용' : '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="sj14 ${spec && room && !bad ? 'both' : ''}"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${room && !bad ? `<span class="roommark${pg ? ' pgmark' : ''}" title="${esc(room)} 사용 교시 — 미세먼지 나쁨이면 여기에도 경고가 뜹니다">${roomIcon(room)} ${esc(room)}</span>` : ''}</div>
+      <div class="sj14 ${spec && room ? 'both' : ''}"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${roomBtn}</div>
       <div class="pg14 ${p.page ? (hasPageBreak(p.page) ? 'two' : '') : 'none'}" title="${esc(p.page || '')}">${p.page ? pageHTML(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
@@ -893,7 +901,7 @@ function timetableCardHTML(date) {
   return `<section class="card" id="ttCard">
     <div class="card-hd">
       <h2>🕘 오늘 시간표 &amp; 진도</h2>
-      <span class="sub">${off ? '<span class="pill coral">수업 없음</span>' : custom ? '<span class="pill amber">이 날만 수정함</span>' : '기본 시간표'}${off ? '' : playgroundHint(date)}</span>
+      <span class="sub">${off ? '<span class="pill coral">수업 없음</span>' : custom ? '<span class="pill amber">이 날만 수정함</span>' : '기본 시간표'}${off ? '' : playgroundHint(date)}${off ? '' : roomHint(date)}</span>
       ${off ? '' : '<button class="btn sm soft ttedit" data-edittt="1">✏️ 시간표 수정</button>'}
     </div>
     <div class="card-bd">
@@ -907,6 +915,25 @@ function playgroundHint(date) {
   const nos = playgroundNos(date);
   if (!nos.length) return '';
   return ` · <span class="pghint" title="운동장 사용 교시 — 미세먼지 나쁨이면 과목이 체육이 아니어도 경고가 뜹니다">🏃 운동장 ${nos.join('·')}교시</span>`;
+}
+/** v1.8.7 — 그날 특별실(운동장 제외 — 운동장은 바로 왼쪽 🏃 힌트) 을 요약해 제목 옆에 붙인다
+ *  좁은 화면(≤1099)에서는 한 곳만 보여 카드 머리글이 두 줄로 넘어가지 않게 한다 */
+function roomHint(date) {
+  const map = new Map();
+  periodsFor(date).forEach(p => {
+    const r = specialRoomOn(date, p.no);
+    if (!r || r === '운동장') return;
+    if (!map.has(r)) map.set(r, []);
+    map.get(r).push(Number(p.no));
+  });
+  if (!map.size) return '';
+  const all = [...map.entries()];
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 1100;
+  const maxGroups = narrow ? 1 : 2;
+  const show = all.slice(0, maxGroups).map(([r, nos]) => `${roomIcon(r)} ${esc(r)} ${nos.sort((a, b) => a - b).join('·')}교시`);
+  if (all.length > maxGroups) show.push(`외 ${all.length - maxGroups}곳`);
+  const full = all.map(([r, nos]) => `${roomIcon(r)} ${esc(r)} ${nos.sort((a, b) => a - b).join('·')}교시`).join(' · ');
+  return ` · <span class="roomhint" title="그날 특별실 사용 교시: ${full} — 교시 옆 배지(＋)를 누르면 이 날만 바꿀 수 있어요">${show.join(' · ')}</span>`;
 }
 
 function offDayHTML(off, date) {
@@ -932,6 +959,15 @@ function wireTimetable(root, date) {
     repaintMemo(root, date);
   });
   onClick(card, '[data-edittt]', () => openDayTimetable(date));
+  /* v1.8.7 — 과목 옆 특별실 배지(＋) → 그날만 특별실 팝오버 */
+  onClick(card, '[data-roomopen]', (e, b) => {
+    e.stopPropagation();
+    const i = Number(b.dataset.roomopen);
+    const p = periodsFor(date)[i];
+    if (!p) return;
+    openRoomPop({ date, no: p.no, idx: i, subject: p.subject, anchor: b });
+  });
+  app.onCleanup(() => closeRoomPop());
   onClick(card, '[data-lunch-go]', e => { e.stopPropagation(); app.go('meal', { mealYM: date.slice(0, 7), mealSel: date }); });
   onClick(card, '[data-lunch]', e => {
     if (e.target.closest('[data-lunch-go]')) return;
@@ -1002,6 +1038,7 @@ export function openDayTimetable(date) {
         if (!(await confirmDlg('이 날만 고친 시간표를 기본 시간표로 되돌릴까요?<br><span class="small">이 날 적어 둔 교시별 필기도 함께 지워집니다.</span>', { ok: '되돌리기', danger: true }))) return;
         saveDay(date, { periods: null, custom: false });
         clearDayPlayground(date);
+        clearDayRooms(date);            // v1.8.7 — 그날만 바꾼 특별실도 함께 지운다
         app.selPeriod = null;
         touch();
         close();
@@ -1100,9 +1137,12 @@ function penPanelHTML(date) {
   const progress = isLegacy ? '' : (p.progress || '');
   const subj = isLegacy ? '일지 전체' : (p.subject || `${p.no}교시`);
   const specOn = !isLegacy && isSpecialist(date, sel);
+  const penRoom = isLegacy ? '' : specialRoomOn(date, p.no);     // v1.8.7 — 수업 필기 헤더에도 그날 특별실 배지
+  const penRoomOv = isLegacy ? undefined : dayRoomOverride(date, p.no);
   return `<div class="penpanel" id="penPanel">
     <div class="prowead">
       <span class="pwho">${isLegacy ? (offDayOf(date) ? '📓 일지 메모' : '📓 일지 전체') : esc(subj)} ${isLegacy ? '' : `<b>${p.no}교시</b>`}</span>
+      ${penRoom ? `<span class="pwho-room${penRoomOv !== undefined ? ' ovr' : ''}" title="${esc(penRoom)} 사용 교시${penRoomOv !== undefined ? ' — 오늘만 바꿈' : ''} · 왼쪽 시간표의 특별실 배지를 누르면 이 날만 바꿀 수 있어요">${roomIcon(penRoom)} ${esc(penRoom)}</span>` : ''}
       ${isLegacy ? `<span class="small">${offDayOf(date) ? '수업 없는 날 — 한 장에 적습니다' : 'v1.0에서 한 장으로 적어 둔 필기'}</span>` : '<span class="small">왼쪽 시간표에서 과목 변경</span>'}
       <span class="push"></span>
       ${isLegacy ? '' : `<button class="specbtn ${specOn ? 'on' : ''}" data-spectoggle="1" aria-pressed="${specOn ? 'true' : 'false'}" title="교과전담 교사가 들어오는 교시 — 누르면 오늘만 켜고 끕니다">전담 <b>${specOn ? 'ON' : 'OFF'}</b></button>`}

@@ -13,7 +13,9 @@ import {
   birthdaysOn, birthdayMarksOn, quarterOf, wdKoOf, LEAVE_DAYS, LEAVE_DESTS, leaveCounts, leavePlacesOf, leaveCountDest,
   specialRoomOn, roomIcon, lunchRunOn, evalAlertsOn, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf,
   vacBadgeInfo,
+  setDayRoom, roomChips, dayRoomOverride,
 } from './store.js';
+import { roomChangeToast } from './room-pop.js';
 import { airIsBad, airBadShort, airBadLabel } from './air.js';
 import {
   esc, todayISO, addDaysISO, wdName, pad2, nowHHMM, minutesOf, nowMinutes, uid, parseISO,
@@ -159,18 +161,23 @@ function periodRowHTML(p, idx, st) {
   const isNext = st.kind === 'next' && st.p && st.p.no === p.no;
   const isNow = st.kind === 'now' && st.p && st.p.no === p.no;
   const spec = isSpecialist(P.date, idx);
-  const room = specialRoomOn(P.date, p.no);              // v1.8.1 — 특별실(운동장 포함)
+  const room = specialRoomOn(P.date, p.no);              // v1.8.1 — 특별실(운동장 포함) · v1.8.7 그날만 바꾼 값 포함
+  const roomOv = dayRoomOverride(P.date, p.no);          // v1.8.7 — 그날만 바꾼 특별실(undefined = 반복 그대로)
   const page = String(p.page || '').trim();
   const prog = String(p.progress || '').trim();
   const empty = !page && !prog;
   const note = prog || (page ? '진도 미입력 · 눌러서 적기' : '쪽수·진도 없음 · 눌러서 적기');
   const flag = isNow ? '<span class="pflag now">지금</span>' : (isNext ? '<span class="pflag next">다음</span>' : '');
   /* v1.8.3 — 폰 수업 교시 줄: 윗줄 과목 → 전담/특별실 알약 → 쪽수(오른쪽 정렬), 아랫줄 한 줄 진도 단독
-     · 오른쪽 수업시간(09:00~09:40)은 빼고 ✎ 버튼만 슬림하게 남긴다 */
+     · 오른쪽 수업시간(09:00~09:40)은 빼고 ✎ 버튼만 슬림하게 남긴다
+     v1.8.7 — 특별실 배지(누르면 그날만 특별실 시트) · 특별실이 없으면 은은한 ＋ */
+  const roomChip = room
+    ? `<span class="proom roomtap${roomOv !== undefined ? ' ovr' : ''}" data-act="roomopen" data-idx="${idx}" role="button" tabindex="0" aria-label="${p.no}교시 특별실 ${esc(room)} — 눌러서 오늘만 바꾸기" title="${esc(room)} — 눌러서 이 날만 바꾸기${roomOv !== undefined ? ' (오늘만 바꿈)' : ''}">${roomIcon(room)} ${esc(room)}</span>`
+    : `<span class="proomadd" data-act="roomopen" data-idx="${idx}" role="button" tabindex="0" aria-label="${p.no}교시 특별실 추가" title="${p.no}교시 특별실 추가 — 이 날만 적용">＋</span>`;
   return `<button class="prow2 ${isNow ? 'isnow' : ''} ${isNext ? 'isnext' : ''}" data-act="editper" data-idx="${idx}">
     <span class="pno2 ${subjCls(p.subject)}">${p.no}</span>
     <span class="pmain">
-      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${room ? `<span class="proom">${roomIcon(room)} ${esc(room)}</span>` : ''}${flag}${page ? `<span class="ppage" title="쪽수 — ${esc(page)}">${esc(page)}</span>` : ''}</span>
+      <span class="pl1"><b class="psubj2">${esc(p.subject || '과목 미정')}</b>${spec ? '<span class="pspec">전담</span>' : ''}${roomChip}${flag}${page ? `<span class="ppage" title="쪽수 — ${esc(page)}">${esc(page)}</span>` : ''}</span>
       <span class="pnote ${empty ? 'empty' : ''}" title="${esc(note)}">${esc(note)}</span>
     </span>
     <span class="pedit" aria-hidden="true">✎</span>
@@ -740,6 +747,37 @@ function sheetHTML() {
       </div>
     </div>`;
   }
+  if (sh.type === 'room') {
+    /* v1.8.7 — 폰 그날만 특별실 시트 (빠른 선택 칩 · 직접 입력 · 없음(해제) · 반복 규칙 관리) */
+    const idx = Number(sh.idx);
+    const p = periodsFor(P.date)[idx] || {};
+    const no = p.no != null ? p.no : idx + 1;
+    const curRoom = specialRoomOn(P.date, no);
+    const ov = dayRoomOverride(P.date, no);
+    const chips = roomChips();
+    return `<div class="sheet-bg" data-act="close">
+      <div class="sheet roomsheet" data-stop="1">
+        <div class="grab"></div>
+        <div class="sheet-hd">
+          <div class="ic">🏫</div>
+          <div class="tt"><h2>${no}교시 특별실</h2><div class="sub">${esc(shortMD0(P.date))} (${wdName(P.date)}) · ${esc(p.subject || '과목 미정')} · 오늘만 적용</div></div>
+          <button class="xbtn" data-act="close" aria-label="닫기">✕</button>
+        </div>
+        <div class="rp-cur">${curRoom ? `지금 <b>${roomIcon(curRoom)} ${esc(curRoom)}</b>${ov !== undefined ? ' · 오늘만 바꿈' : ' · 반복 규칙'}` : '지금 특별실 없음'}</div>
+        <div class="rp-chips">
+          ${chips.map(c => `<button type="button" class="rp-chip${curRoom === c ? ' on' : ''}" data-act="roomset" data-idx="${idx}" data-room="${esc(c)}">${roomIcon(c)} ${esc(c)}</button>`).join('')}
+        </div>
+        <div class="rp-input">
+          <input class="tin" id="pRoomCustom" type="text" placeholder="직접 입력 (예: 가사실)" autocomplete="off" aria-label="특별실 직접 입력">
+          <button type="button" class="rp-apply" data-act="roomcustom" data-idx="${idx}">적용</button>
+        </div>
+        <div class="rp-bot">
+          <button type="button" class="rp-none" data-act="roomclear" data-idx="${idx}">없음(해제)</button>
+          <button type="button" class="rp-link" data-act="roomrules">반복 규칙 관리 ›</button>
+        </div>
+      </div>
+    </div>`;
+  }
   if (sh.type === 'edper') {
     const ed = P.ed || {};
     const p = periodsFor(P.date)[ed.idx] || {};
@@ -1179,6 +1217,27 @@ async function onShellClick(e) {
     toast(next ? '전담 교과로 켰어요 · 오늘 일지에 반영' : '전담 교과를 껐어요 · 오늘 일지에 반영');
     return;
   }
+  /* v1.8.7 — 폰 수업 탭 과목 옆 특별실 배지(＋) → 그날만 특별실 시트 */
+  if (act === 'roomopen') {
+    const idx = Number(el.dataset.idx);
+    const p = periodsFor(P.date)[idx];
+    if (!p) return;
+    P.ed = null;
+    P.sheet = { type: 'room', idx };
+    renderPhone();
+    return;
+  }
+  if (act === 'roomset') { applyPhoneRoom(Number(el.dataset.idx), el.dataset.room); return; }
+  if (act === 'roomcustom') {
+    const inp = document.getElementById('pRoomCustom');
+    const v = inp ? inp.value.trim() : '';
+    if (!v) { toast('특별실 이름을 적어 주세요'); if (inp) inp.focus(); return; }
+    applyPhoneRoom(Number(el.dataset.idx), v);
+    return;
+  }
+  if (act === 'roomclear') { applyPhoneRoom(Number(el.dataset.idx), ''); return; }
+  /* 폰에는 설정 창(#modalRoot)이 숨어 있어(폰은 6탭 전용) 규칙 편집은 아이패드·PC 에서 연다 */
+  if (act === 'roomrules') { P.sheet = null; P.ed = null; renderPhone(); toast('반복 규칙 관리는 아이패드·PC의 ⚙ 설정 → 학사일정에서 할 수 있어요'); return; }
   if (act === 'edSave') {
     const ed = P.ed;
     if (!ed) return;
@@ -1410,6 +1469,18 @@ async function onShellClick(e) {
   }
 }
 
+/* v1.8.7 — 폰 그날만 특별실 바꾸기: 그 날짜·그 교시에만 적용(다른 날·요일 기본 시간표·반복 규칙 그대로) */
+function applyPhoneRoom(idx, name) {
+  const p = periodsFor(P.date)[idx];
+  if (!p) return;
+  const v = String(name == null ? '' : name).trim();
+  const after = setDayRoom(P.date, p.no, v);
+  P.sheet = null; P.ed = null;
+  touch({ silent: true });
+  renderPhone();
+  roomChangeToast(p.no, v, after);
+}
+
 function onShellInput(e) {
   const t = e.target;
   if (!t || !t.id) return;
@@ -1505,6 +1576,9 @@ export function initPhone() {
   });
   shell.addEventListener('keydown', e => {
     if (e.target && e.target.id === 'todoAdd' && e.key === 'Enter') { e.preventDefault(); const b = shell.querySelector('[data-act="tadd"]'); if (b) b.click(); }
+    if (e.target && e.target.id === 'pRoomCustom' && e.key === 'Enter') { e.preventDefault(); const b = shell.querySelector('[data-act="roomcustom"]'); if (b) b.click(); }
+    /* 키보드로 특별실 배지(＋)를 고른 경우 — Enter/Space 로 시트 열기 */
+    if (e.target && e.target.dataset && e.target.dataset.act === 'roomopen' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
   });
   // 시간이 지나 지금/다음 수업이 바뀌면 띠만 다시 그린다
   setInterval(() => {
