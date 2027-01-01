@@ -1,0 +1,179 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v188.css — v1.8.8 (아이패드·데스크탑)
+   1) [hidden] 근본 수정 — 클래스 display 규칙이 hidden 속성을 덮지 못하게
+   2) 오늘 시간표 — 매 교시 시간 2줄(09:00 / 09:40) · 전담+특별실 2줄(.both) 컴팩트
+   3) 패드 수업 탭 상단 컴팩트 — 날짜 줄·4열 카드 높이를 조여 시간표·메모 세로 확대
+   4) 수업 → 생활 메모 — ✍️ 펜으로 쓰기 판 · 저장된 메모 ✎ 수정 줄
+   5) 학생 탭 — ✏️ 누가기록 줄 + ✨ 행동발달 초안 버튼
+   6) ✨ 행동발달 초안 팝업(.bdm)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. [hidden] 은 언제나 숨김 (설정 평가 3단계 4행 등) ───────── */
+[hidden] { display: none !important; }
+
+/* ───────── 2. 오늘 시간표 — 시간 2줄 · 전담+특별실 ───────── */
+html body.v14 #ttCard .period.p14 .tm14 {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; min-width: 34px; text-align: center;
+  font-size: 10px !important; line-height: 1.12 !important; letter-spacing: -0.01em;
+}
+html body.v14 #ttCard .period.p14 .tm14 span { display: block; white-space: nowrap; }
+html body.v14 #ttCard .period.p14 .sj14 .subj14 { flex: 0 1 auto; min-width: 0; }
+html body.v14 #ttCard .period.p14 .sj14:not(.both) { gap: 3px; }
+html body.v14 #ttCard .period.p14 .sj14:not(.both) .roommark {
+  flex: 0 1 auto; min-width: 0; max-width: 70px; height: 18px; padding: 0 4px; gap: 1px;
+  font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html body.v14 #ttCard .period.p14 .sj14:not(.both) .roomadd { width: 18px; height: 18px; }
+html body.v14 #ttCard .period.p14 .sj14.both {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; justify-items: start; column-gap: 3px; row-gap: 1px;
+  width: 100%; min-width: 0; overflow: hidden;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .subj14 {
+  grid-row: 1; grid-column: 1; min-width: 0; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .specpill {
+  grid-row: 1; grid-column: 2; height: 17px; padding: 0 4px; font-size: 9.5px; flex: 0 0 auto;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roommark,
+html body.v14 #ttCard .period.p14 .sj14.both .roomadd {
+  grid-row: 2; grid-column: 1 / span 2; justify-self: start;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roommark {
+  height: 16px; padding: 0 3px; font-size: 9.5px; gap: 1px;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roomadd { height: 16px; width: 18px; font-size: 10px; }
+
+/* ───────── 3. 패드 수업 탭 상단 컴팩트 (가로 배치) ───────── */
+@media (min-width: 1000px) {
+  html[data-layout="landscape"] body.v14 main > .viewroot > .view.v14today { gap: 6px; }
+  html[data-layout="landscape"] body.v14 .v14today .daybar {
+    min-height: 32px; height: 32px; padding: 0 8px;
+  }
+  html[data-layout="landscape"] body.v14 .v14today .daybar .nav button,
+  html[data-layout="landscape"] body.v14 .v14today .daybar .todaybtn { height: 24px; }
+  html[data-layout="landscape"] body.v14 .rowfour { height: 164px; }
+  html[data-layout="landscape"] body.v14 .rowfour .card { min-height: 0; }
+  html[data-layout="landscape"] body.v14 .rowfour .card-hd { height: 28px; padding: 6px 12px 0; }
+  html[data-layout="landscape"] body.v14 .rowfour .card-bd { padding-top: 4px; gap: 5px; }
+  html[data-layout="landscape"] body.v14 #ntCard .card-bd { padding-top: 4px; }
+  html[data-layout="landscape"] body.v14 .rowfour .card-ft { padding: 0 12px 6px; }
+  html[data-layout="landscape"] body.v14 .rowfour .card-ft .inline-add input,
+  html[data-layout="landscape"] body.v14 .rowfour .card-ft .inline-add button,
+  html[data-layout="landscape"] body.v14 .rowfour .card-ft .addline { height: 24px; }
+  html[data-layout="landscape"] body.v14 #attCard .stats { padding: 2px 0; }
+  html[data-layout="landscape"] body.v14 #attCard .chip { height: 22px; }
+  html[data-layout="landscape"] body.v14 #attCard .att-meta { min-height: 18px; }
+  html[data-layout="landscape"] body.v14 .rowfour .card-ft .inline-add .duebtn { padding: 0 7px; }
+}
+html[data-layout="landscape"] body.v14 #ttCard .period.p14 { column-gap: 7px; }
+
+/* ───────── 4. 생활 메모 — 펜으로 쓰기 · ✎ 수정 ───────── */
+#memoCard .lifeTools { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 22px; }
+#memoCard .lifeTools .btn { height: 26px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
+#memoCard .lifeTools .btn.on { background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx); }
+#memoCard .lifeTools .small { min-width: 0; font-size: 10px; font-weight: 600; color: var(--t-tx4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#memoCard .lifepen { flex: 0 0 auto; }
+#memoCard .lifepen[hidden] { display: none !important; }
+#memoCard #lifePad {
+  display: block; width: 100%; height: 84px; box-sizing: border-box;
+  border: 1.5px dashed var(--t-ln3); border-radius: 10px; background: #fff;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+#memoCard .lifepenbtns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 5px; }
+#memoCard .lifepenbtns .btn { height: 28px; padding: 0 10px; font-size: 11px; white-space: nowrap; }
+#memoCard .litem.editing { align-items: center; gap: 5px; }
+#memoCard .litem .ledit { color: var(--t-tx4); }
+#memoCard .litem .ledit:hover { color: var(--t-blue-tx); }
+#memoCard .leditin {
+  flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 8px; box-sizing: border-box;
+  border: 1.5px solid var(--t-blue-line); border-radius: 8px; background: var(--t-sf0);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--t-tx0);
+  -webkit-user-select: text; user-select: text;
+}
+#memoCard .leditin:focus { outline: none; border-color: var(--t-blue-fill); box-shadow: 0 0 0 2px var(--t-blue-soft); }
+#memoCard .litem .leok, #memoCard .litem .lecan { flex: 0 0 auto; height: 26px; padding: 0 8px; font-size: 11px; }
+
+/* ───────── 5. 학생 탭 — 누가기록 줄 + ✨ 행동발달 초안 ───────── */
+html body.v14 .k.namerow {
+  display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
+  margin-top: 12px; font-size: 9.5px; font-weight: 700; color: var(--t-tx4);
+}
+html body.v14 .k.namerow .nr-t { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; white-space: nowrap; font-size: 9.5px; font-weight: 700; color: var(--t-tx4); }
+html body.v14 .k.namerow .nr-t .tag { margin-left: 0; white-space: nowrap; }
+html body.v14 .k.namerow .push { flex: 1 1 auto; min-width: 0; }
+html body.v14 .k.namerow #stuPadSaved { flex: 0 0 auto; font-size: 9.5px; font-weight: 700; color: var(--t-mint-tx); white-space: nowrap; }
+html body.v14 .k.namerow .bddraftbtn {
+  flex: 0 0 auto; height: 24px; padding: 0 7px; font-size: 10.5px; font-weight: 800;
+  white-space: nowrap; border-radius: 7px;
+}
+
+/* ───────── 6. ✨ 행동발달 초안 팝업 ───────── */
+html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] { width: min(860px, 100%); }
+html body.v14 .bdm { display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; color: var(--t-tx0); }
+html body.v14 .bdm .push { flex: 1 1 auto; min-width: 0; }
+html body.v14 .bdm-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html body.v14 .bdm-stu { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: var(--t-tx3); }
+html body.v14 .bdm-stu select {
+  height: 34px; max-width: 180px; border-radius: 9px; border: 1.5px solid var(--t-ln3);
+  background: var(--t-sf1); padding: 0 8px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--t-tx0);
+}
+html body.v14 .bdm-seg { display: inline-flex; gap: 1px; padding: 2px; border-radius: 9px; background: var(--t-sf2); border: 1px solid var(--t-ln2); }
+html body.v14 .bdm-seg button {
+  height: 28px; padding: 0 11px; border-radius: 7px; border: none; background: transparent;
+  font-family: inherit; font-size: 11.5px; font-weight: 800; color: var(--t-tx3); cursor: pointer; white-space: nowrap;
+}
+html body.v14 .bdm-seg button.on { background: var(--t-tx0); color: var(--t-sf0); }
+html body.v14 .bdm-cnt {
+  flex: 0 0 auto; font-size: 11px; font-weight: 800; color: var(--t-blue-tx);
+  background: var(--t-blue-soft); border: 1px solid var(--t-blue-line); border-radius: 999px;
+  padding: 3px 10px; white-space: nowrap;
+}
+html body.v14 .bdm-listbox, html body.v14 .bdm-box {
+  flex: 0 0 auto; border: 1px solid var(--t-ln2); border-radius: 12px; background: var(--t-sf1); padding: 8px 11px 9px;
+}
+html body.v14 .bdm-listhd, html body.v14 .bdm-hd { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+html body.v14 .bdm-listhd b, html body.v14 .bdm-hd b { font-size: 12px; font-weight: 800; color: var(--t-tx0); }
+html body.v14 .bdm-sub { font-size: 10px; font-weight: 600; color: var(--t-tx4); }
+html body.v14 .bdm-listhd .btn { height: 24px; padding: 0 8px; font-size: 10.5px; }
+html body.v14 .bdm-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 108px; overflow: auto; overscroll-behavior: contain; }
+html body.v14 .bdrec {
+  display: flex; align-items: flex-start; gap: 7px; padding: 4px 7px;
+  border: 1px solid var(--t-ln2); border-radius: 9px; background: var(--t-sf0); cursor: pointer;
+}
+html body.v14 .bdrec.on { border-color: var(--t-blue-line); background: var(--t-blue-soft); }
+html body.v14 .bdrec input { flex: 0 0 auto; width: 14px; height: 14px; margin: 2px 0 0; accent-color: var(--t-blue-fill); }
+html body.v14 .bddate {
+  flex: 0 0 auto; font-size: 9.5px; font-weight: 800; color: var(--t-tx4); background: var(--t-sf2);
+  border: 1px solid var(--t-ln2); border-radius: 5px; padding: 1px 5px; line-height: 1.25; font-variant-numeric: tabular-nums;
+}
+html body.v14 .bdtext { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--t-tx1); overflow-wrap: anywhere; }
+html body.v14 .bdempty { padding: 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--t-tx4); }
+html body.v14 .bdm-box textarea {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 6px;
+  border-radius: 10px; border: 1.5px solid var(--t-ln2); background: var(--t-sf0);
+  padding: 7px 9px; font-family: inherit; font-size: 12.5px; line-height: 1.5; color: var(--t-tx0);
+  resize: vertical; -webkit-user-select: text; user-select: text;
+}
+html body.v14 #bdPreview { height: 78px; min-height: 60px; white-space: pre-wrap; }
+html body.v14 #bdFinal { height: 102px; min-height: 76px; }
+html body.v14 .bdm-box textarea:focus { outline: none; border-color: var(--t-blue-fill); box-shadow: 0 0 0 2px var(--t-blue-soft); }
+html body.v14 .bdm-prevfoot, html body.v14 .bdm-finalfoot { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+html body.v14 .bdm-ok { font-size: 10.5px; font-weight: 800; color: var(--t-mint-tx); }
+html body.v14 .bdm-ok.bad { color: var(--t-coral-tx); }
+html body.v14 .bdm-msg { margin-top: 4px; font-size: 10.5px; font-weight: 700; color: var(--t-tx3); }
+html body.v14 .bdm-msg:empty { display: none; }
+html body.v14 .bdlink { border: none; background: none; padding: 0; font: inherit; font-weight: 800; color: var(--t-blue-tx); text-decoration: underline; cursor: pointer; }
+html body.v14 .bdm-orig {
+  margin-top: 6px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--t-ln2);
+  background: var(--t-sf0); font-size: 12px; line-height: 1.5; color: var(--t-tx1);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 78px; overflow: auto;
+  -webkit-user-select: text; user-select: text;
+}
+html body.v14 .bdm-finalhd { margin-top: 9px; }
+html body.v14 .bdm-resbox[hidden] { display: none !important; }
+html body.v14 .bdm-bytes { font-size: 10.5px; font-weight: 700; color: var(--t-tx4); font-variant-numeric: tabular-nums; }
+html body.v14 .bdm-bytes.over { color: var(--t-coral-tx); }

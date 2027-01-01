@@ -220,13 +220,8 @@ function screenTT() {
       <span class="ntx"><span class="nlb">다음 수업</span><span class="nvl"><b>${st.p.no}교시 ${esc(st.p.subject || '')}</b><span>${esc(st.p.start)}–${esc(st.p.end)}</span></span></span>
       <span class="nrem">${esc(leftText(st.left))}</span>
     </div>`;
-  } else if (st.kind === 'done') {
-    const lastEnd = ps.length ? ps[ps.length - 1].end : '14:30';
-    nb = `<div class="nextbar done">
-      <span class="nic">🌿</span>
-      <span class="ntx"><span class="nlb">오늘 수업 끝</span><span class="nvl"><b>하교 ${esc(lastEnd)}</b><span>수고했어요</span></span></span>
-    </div>`;
   }
+  /* v1.8.8 — 수업이 끝난 뒤 뜨던 ‘오늘 수업 끝’ 박스 완전 삭제 (새로고침 전후 모두 없음) */
   /* v1.7.4 — 다른 날의 '그 날 시간표' 상자와 '2/1 시간표 · 기본 시간표 · 6교시' 줄은
      날짜 띠·교시 수와 겹쳐 자리만 차지하므로 넣지 않는다 (수업일 화면을 한 화면에 다 담는다) */
 

@@ -452,6 +452,24 @@ export function addLifeNote(date, text, at, studentId) {
   d.updatedAt = new Date().toISOString();
   return n;
 }
+/* v1.8.8 — 저장된 생활 메모(누가기록) 수정 — 기록 시각(at)은 최초 기록 그대로 둔다 */
+export function updateLifeNote(date, id, text) {
+  const d = ensureDay(date);
+  const n = (d.lifeNotes || []).find(x => x.id === id);
+  if (!n) return null;
+  n.text = String(text || '').trim();
+  n.editedAt = new Date().toISOString();
+  d.updatedAt = new Date().toISOString();
+  /* 학생 누가기록(lifeMemos)에 같은 기록이 있으면 글만 함께 고친다 (at 유지) */
+  if (n.studentId) {
+    const s = studentById(n.studentId);
+    if (s && Array.isArray(s.lifeMemos)) {
+      const m = s.lifeMemos.find(x => x.noteId === n.id) || s.lifeMemos.find(x => x.at === n.at);
+      if (m) { m.text = n.text; m.editedAt = n.editedAt; }
+    }
+  }
+  return n;
+}
 export function removeLifeNote(date, id) {
   const d = ensureDay(date);
   d.lifeNotes = (d.lifeNotes || []).filter(n => n.id !== id);
@@ -1011,12 +1029,13 @@ export function studentsByName(name) {
   if (!n) return [];
   return students().filter(s => String(s.name || '').trim() === n);
 }
-/** 생활 메모 한 줄을 학생의 학생별 메모에도 남긴다 */
-export function addStudentLifeMemo(studentId, text, at) {
+/** 생활 메모 한 줄을 학생의 누가기록(lifeMemos)에도 남긴다 (v1.8.8 — noteId 로 원래 생활 메모와 연결) */
+export function addStudentLifeMemo(studentId, text, at, noteId) {
   const s = studentById(studentId);
   if (!s) return null;
   s.lifeMemos = Array.isArray(s.lifeMemos) ? s.lifeMemos : [];
   const m = { id: uid('sm'), at: at || new Date().toISOString(), text: String(text || '').trim() };
+  if (noteId) m.noteId = noteId;
   s.lifeMemos.push(m);
   Y().updatedAt = new Date().toISOString();
   return m;
@@ -2443,21 +2462,48 @@ export function birthdaysOn(dateISO) {
 /* v1.8.0 — 주말·공휴일·휴업일·방학 생일은 직전 등교일에 🎉 와 함께 생일 날짜를 붙인다.
    · 그 날이 생일이면 { student, birthDate, moved:false }
    · 쉬는 날 생일은 직전 등교일에 { student, birthDate, moved:true } */
+function dayNumOf(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').slice(0, 10));
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000;
+}
 export function birthdayMarksOn(dateISO) {
   const d = String(dateISO || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return [];
-  const year0 = Number(S.year) || Number(d.slice(0, 4));
+  const y = Number(d.slice(0, 4));
+  const out = [];
+  /* v1.8.8 — 학년도(S.year)와 달력 해가 어긋나도(1·2월 경계) d 에 가장 가까운 해의 생일 날짜를 고른다 */
+  students().forEach(s => {
+    const md = birthMD(s.birth);
+    if (!md) return;
+    let best = null;
+    for (const yy of [y - 1, y, y + 1]) {
+      const bd = `${yy}-${md}`;
+      const diff = dayNumOf(bd) - dayNumOf(d);
+      if (!best || Math.abs(diff) < Math.abs(best.diff)) best = { bd, diff };
+    }
+    if (!best) return;
+    if (best.diff === 0) { out.push({ student: s, birthDate: best.bd, moved: false }); return; }
+    if (best.diff > 0 && !isSchoolDay(best.bd) && prevSchoolDayOf(best.bd) === d) {
+      out.push({ student: s, birthDate: best.bd, moved: true });
+    }
+  });
+  return out.sort((a, b) => (a.student.num || 999) - (b.student.num || 999));
+}
+/* v1.8.8 — 월간(월~금) 달력 전용: 금요일 바로 다음 토·일이 생일인 학생 → 직전 금요일 칸에 표시
+   (방학·공휴일이어도 금요일 칸 그대로 · birthDate 는 그 토·일 날짜) */
+export function weekendBirthdayMarksOn(dateISO) {
+  const d = String(dateISO || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return [];
+  const wd = new Date(d + 'T00:00:00').getDay();
+  if (wd !== 5) return [];
   const out = [];
   students().forEach(s => {
     const md = birthMD(s.birth);
     if (!md) return;
-    const mo = Number(md.slice(0, 2));
-    const yy = mo >= 3 ? year0 : year0 + 1;
-    const bd = `${yy}-${md}`;
-    if (bd === d) { out.push({ student: s, birthDate: bd, moved: false }); return; }
-    if (!isSchoolDay(bd)) {
-      const prev = prevSchoolDayOf(bd);
-      if (prev === d) out.push({ student: s, birthDate: bd, moved: true });
+    for (let j = 1; j <= 2; j++) {
+      const nd = addDaysISO(d, j);
+      if (nd.slice(5) === md) { out.push({ student: s, birthDate: nd, moved: true }); break; }
     }
   });
   return out.sort((a, b) => (a.student.num || 999) - (b.student.num || 999));

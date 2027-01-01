@@ -23,6 +23,7 @@ import { THEMES, themeId, applyTheme } from '../theme.js';
 import { ROTATIONS, rotationDeg, applyRotation } from '../layout.js';
 import { buildYearbookHTML, yearbookFileName } from '../yearbook.js';
 import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
+import { getGeminiKey, setGeminiKey, hasGeminiKey } from '../gemini.js';
 
 const OFFICES = [
   ['B10', '서울특별시교육청'], ['C10', '부산광역시교육청'], ['D10', '대구광역시교육청'],
@@ -769,8 +770,23 @@ function airBlock() {
 /* ───────── ⑤ 기타 설정 — 구글 캘린더 · 구글 드라이브 백업 · 데이터 · 학년도 마감 ───────── */
 function etcSection() {
   const gd = gdrive.cfg();
+  const gkOn = hasGeminiKey();
+  const gkTail = gkOn ? String(getGeminiKey()).slice(-4) : '';
   return `<div class="section" id="sec-etc">
-    <h4>🧰 기타 설정 <span class="sub">캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
+    <h4>🧰 기타 설정 <span class="sub">AI · 캘린더 · 백업 · 데이터 · 학년도 마감</span></h4>
+
+    <div class="setblock" id="sec-gemini">
+      <div class="themehd"><b>✨ Gemini API 키</b><span class="themehint">이 기기에만 저장</span></div>
+      <div class="field"><label>Gemini API 키</label>
+        <input type="password" id="geminiKeyIn" placeholder="${gkOn ? `저장됨 · ••••${esc(gkTail)} (바꿀 때만 새로 붙여넣기)` : 'AIza… (Gemini API 키를 붙여넣으세요)'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="hint">행동발달 초안 · 손글씨 인식에만 · 이 기기(localStorage)에만 저장됩니다 (백업·GitHub 0).</div>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn sm soft" id="geminiKeySave">저장</button>
+        <button class="btn sm soft" id="geminiKeyClear">지우기</button>
+        <span class="small" id="geminiKeyMsg"></span>
+      </div>
+    </div>
 
     <div class="setblock">
       <div class="themehd"><b>📅 구글 캘린더 연결</b><span class="themehint">업무 · 학사일정</span></div>
@@ -891,6 +907,30 @@ function wireSettings(el, close) {
   const sc = () => (S.settings.school = S.settings.school || {});
   const ml = () => (S.settings.meal = S.settings.meal || {});
   const ai = () => (S.settings.air = S.settings.air || {});
+
+  /* v1.8.8 — Gemini API 키 (localStorage 에만 저장 · S.settings·백업에 넣지 않는다) */
+  const gkIn = el.querySelector('#geminiKeyIn');
+  const gkMsg = el.querySelector('#geminiKeyMsg');
+  const gkSave = el.querySelector('#geminiKeySave');
+  if (gkSave && gkIn) {
+    gkSave.onclick = () => {
+      const v = gkIn.value.trim();
+      if (!v) { if (gkMsg) gkMsg.textContent = hasGeminiKey() ? '이미 저장되어 있습니다 — 바꿀 때만 새 키를 붙여넣으세요' : '키를 붙여넣어 주세요'; return; }
+      setGeminiKey(v);
+      gkIn.value = '';
+      gkIn.placeholder = `저장됨 · ••••${v.slice(-4)} (바꿀 때만 새로 붙여넣기)`;
+      if (gkMsg) gkMsg.textContent = '저장했습니다 · 이 기기에만 보관';
+      toast('Gemini API 키를 이 기기에만 저장했습니다', 'ok');
+    };
+    const gkClear = el.querySelector('#geminiKeyClear');
+    if (gkClear) gkClear.onclick = () => {
+      setGeminiKey('');
+      gkIn.value = '';
+      gkIn.placeholder = 'AIza… (Gemini API 키를 붙여넣으세요)';
+      if (gkMsg) gkMsg.textContent = '지웠습니다';
+      toast('Gemini API 키를 지웠습니다');
+    };
+  }
 
   // v1.4 — 글자 입력칸은 'input' 마다 바로 저장한다 (붙여넣고 창을 바로 닫아도 남게).
   //        화면을 다시 그리는 일은 'change'(칸 바깥 클릭·Enter) 때만 한다 — 타자마다 다시 그리면 커서가 튄다.
@@ -1282,7 +1322,7 @@ function wireSettings(el, close) {
       lvSeg.querySelectorAll('[data-lvcount]').forEach(x => x.classList.toggle('on', x === b));
       const n = Number(b.dataset.lvcount);
       el.querySelectorAll('[data-lvrow]').forEach(r => { r.hidden = Number(r.dataset.lvrow) >= n; });
-      const hint = el.querySelector('#sec-class .evalset .themehint');
+      const hint = el.querySelector('#sec-eval .evalset .themehint') || el.querySelector('.evalset .themehint');
       if (hint) hint.textContent = `${S.year}학년도 · ${n}단계`;
     });
     el.querySelectorAll('[data-lvmark],[data-lvko]').forEach(inp => inp.addEventListener('input', paintLvPreview));

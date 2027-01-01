@@ -14,6 +14,7 @@ import { esc, uid, WEEKDAYS, wdName, todayISO, shortMD } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, copyText } from '../ui.js';
 import { PenPad, PEN_COLORS } from '../pen.js';
 import { openBundlePicker } from './bundle.js';
+import { openBehaviorDraft } from '../behavior.js';
 import { readXlsx, readHwpx, readXls } from '../sheet-reader.js';
 
 /* ───────── v1.7.8 — 보호자 · 연락처 도우미 ───────── */
@@ -184,8 +185,11 @@ function profileCard(id) {
       ${S.settings.leaveEnabled === false ? '' : `<div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">🚸 하교 배정 <span class="tag" style="margin-left:4px">하교 페이지에서 요일별로</span></div>
       <button class="btn sm soft block" data-goleave="1" style="margin-top:5px">${q}분기 ${esc(wd)} · ${destIcons} ${esc(destLabel)} — 하교 페이지에서 바꾸기 →</button>`}
 
-      <div class="k" style="font-size:9.5px;font-weight:700;color:var(--t-tx4);margin-top:12px">✏️ 학생별 메모 <span class="tag" style="margin-left:4px">생활 메모 연동</span>
-        <span style="margin-left:auto;font-weight:600" id="stuPadSaved"></span>
+      <div class="k namerow">
+        <span class="nr-t">✏️ 누가기록 <span class="tag">생활 메모 연동</span></span>
+        <span class="push"></span>
+        <span id="stuPadSaved"></span>
+        <button type="button" class="btn sm soft bddraftbtn" data-bddraft="${s.id}" title="누가기록으로 행동발달 초안 만들기">✨ 행동발달 초안</button>
       </div>
       <div class="stumemos" id="stuMemos">
         ${(s.lifeMemos || []).length ? s.lifeMemos.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map(m => {
@@ -273,6 +277,7 @@ function wire(root) {
     touch();
     toast('학생 메모를 지웠습니다');
   });
+  onClick(root, '[data-bddraft]', (e, b) => { e.stopPropagation(); openBehaviorDraft(b.dataset.bddraft); });
   onClick(root, '[data-paste]', () => openPaste(false));
   /* v1.8.2 — 파일 불러오기 버튼은 ‘학생 명단 불러오기’ 팝업만 먼저 연다 (파일 선택창과 팝업이 동시에 뜨지 않게) */
   onClick(root, '[data-pastefile]', () => openPaste(false));

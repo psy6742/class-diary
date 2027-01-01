@@ -8,7 +8,7 @@ import {
   S, Y, students, studentById, dayOf, ensureDay, periodsFor, saveDay,
   attendanceStats, attStatus, attReason, setAttendance, addEvent, eventsOn, touch,
   ATT, isCustomTimetable, flushNow, holidayOn, isVacation,
-  ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, removeLifeNote,
+  ensurePeriod, setPeriodField, lifeNotesOf, addLifeNote, updateLifeNote, removeLifeNote,
   addStudentLifeMemo, leaveCounts, quarterOf, LEAVE_DESTS, wdKoOf, birthdaysOn, birthdayMarksOn,
   evalAlertsOn, evalPeriodOf, evalWhenLabel, evalCriteriaOf, evalLevelsFor, evalKindOf, students as _students,
   nextClassDay, prevClassDay, upcomingClassDay,
@@ -24,6 +24,7 @@ import {
 } from '../util.js';
 import { openModal, toast, onClick, confirmDlg, promptDlg, copyText, openDatePicker } from '../ui.js';
 import { PenPad, PEN_COLORS, penOnlyPref, setPenOnlyPref } from '../pen.js';
+import { hasGeminiKey, recognizeHandwriting } from '../gemini.js';
 import { listDay, isConfigured as calConfigured, hasCalendar, addToGoogle, eventTimeLabel } from '../gcal.js';
 import { airHTML, airIsBad, airBadLabel, airBadShort } from '../air.js';
 import { loadMonth, allergyHits } from '../meal.js';
@@ -43,6 +44,7 @@ const EVAL_TIER = {
 };
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
 let livePadFlush = null; // v1.8.4 — 부분 갱신으로 판을 버리기 전에 대기 중인 획을 즉시 저장
+let liveLifePad = null;  // v1.8.8 — 생활 메모 손글씨 판
 
 export function periodStatus(date) {
   if (isVacation(date)) return '방학';
@@ -837,6 +839,18 @@ function hasPageBreak(page) {
   return String(page || '').split('/').map(x => x.trim()).filter(Boolean).length > 1;
 }
 
+/* v1.8.8 — 과목 칸(.sj14) 안을 언제나 같은 규칙으로 그린다 (처음 그리기·전담 토글 공용)
+   전담 + 특별실 알약 두 개가 함께 붙으면 .both 2줄 정렬 — 과목명이 줄어들어 사라지던 버그의 근본 수정 */
+function sj14InnerHTML(date, p, i, spec) {
+  const room = specialRoomOn(date, p.no);
+  const pg = room === '운동장';
+  const roomOv = dayRoomOverride(date, p.no);
+  const roomBtn = room
+    ? `<button type="button" class="roommark roomtap${pg ? ' pgmark' : ''}${roomOv !== undefined ? ' ovr' : ''}" data-roomopen="${i}" title="${esc(room)} 사용 교시 — 눌러서 이 날만 바꾸기${roomOv !== undefined ? ' (오늘만 바꿈)' : ''}">${roomIcon(room)} ${esc(room)}</button>`
+    : `<button type="button" class="roomadd" data-roomopen="${i}" title="${p.no}교시 특별실 추가 — 이 날만 적용" aria-label="${p.no}교시 특별실 추가">＋</button>`;
+  return `<span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${roomBtn}`;
+}
+
 function timetableCardHTML(date) {
   const off = offDayOf(date);
   const ps = periodsFor(date);
@@ -849,20 +863,14 @@ function timetableCardHTML(date) {
     const bad = airWarnOn(p, date);
     const room = specialRoomOn(date, p.no);            // v1.8.1 — 특별실(운동장 포함) · v1.8.7 그날만 바꾼 값 포함
     const pg = room === '운동장';
-    const roomOv = dayRoomOverride(date, p.no);        // v1.8.7 — 그날만 바꾼 특별실(undefined = 반복 그대로)
     const spec = isSpecialist(date, i);
-    /* v1.8.7 — 과목 옆 특별실 배지(누르면 그날만 바꾸는 팝오버) · 특별실이 없으면 은은한 ＋
-       미세먼지 ‘나쁨’인 날에도 배지는 그대로 남긴다 — 그날 체육관을 강당으로 바꾸는 일이 바로 이때 필요하다 */
-    const roomBtn = room
-      ? `<button type="button" class="roommark roomtap${pg ? ' pgmark' : ''}${roomOv !== undefined ? ' ovr' : ''}" data-roomopen="${i}" title="${esc(room)} 사용 교시 — 눌러서 이 날만 바꾸기${roomOv !== undefined ? ' (오늘만 바꿈)' : ''}">${roomIcon(room)} ${esc(room)}</button>`
-      : `<button type="button" class="roomadd" data-roomopen="${i}" title="${p.no}교시 특별실 추가 — 이 날만 적용" aria-label="${p.no}교시 특별실 추가">＋</button>`;
     rows.push(`<div class="period p14 ${spec ? 'hasspec' : ''} ${subjectClass(p.subject)} ${inNow ? 'now' : ''} ${i === app.selPeriod ? 'sel' : ''} ${bad ? 'airbad' : ''}" data-period="${i}" title="${p.no}교시 ${esc(p.subject || '')}${pg ? ' · 운동장 사용' : (room ? ' · ' + esc(room) + ' 사용' : '')} — 눌러서 필기·쪽수 적기">
       <div class="no">${p.no}</div>
-      <div class="sj14 ${spec && room ? 'both' : ''}"><span class="subj14">${esc(p.subject || '과목 미정')}</span>${spec ? '<span class="specpill" title="교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요">전담</span>' : ''}${roomBtn}</div>
+      <div class="sj14${spec && room ? ' both' : ''}">${sj14InnerHTML(date, p, i, spec)}</div>
       <div class="pg14 ${p.page ? (hasPageBreak(p.page) ? 'two' : '') : 'none'}" title="${esc(p.page || '')}">${p.page ? pageHTML(p.page) : '쪽수 —'}</div>
       <div class="pr14 ${p.progress ? '' : 'empty'}">${p.progress ? esc(p.progress) : '진도 미입력 · 눌러서 적기'}</div>
       ${bad ? `<span class="airwx" title="${esc(airBadLabel())} — ${esc(airWhy(p, date))}은 실내 대체를 검토하세요"><b>😷</b> ${esc(airBadShort())}</span>` : ''}
-      <div class="tm14">${esc(p.start || '')}~${esc(p.end || '')}</div>
+      <div class="tm14" title="${esc(p.start || '')} ~ ${esc(p.end || '')}"><span>${esc(p.start || '')}</span><span>${esc(p.end || '')}</span></div>
     </div>`);
     // 점심 — 4교시와 5교시 사이 (나머지 교시와 같은 크기)
     if (i === 3 && ps.length >= 5) {
@@ -1186,12 +1194,23 @@ function lifePanelHTML(date) {
   const life = lifeNotesOf(date);
   return `<div class="lifepanel" id="lifePanel">
     <div class="liferow">
-      <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김서윤 발표 적극적으로 함 — 이름이 있으면 학생정보 메모에도 함께 남습니다"></textarea>
+      <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김서윤 발표 적극적으로 함 — 이름이 있으면 누가기록에도 함께 남습니다"></textarea>
       <button id="lifeAdd" class="life-add">기록</button>
+    </div>
+    <div class="lifeTools">
+      <button type="button" class="btn sm soft" id="lifePenToggle" aria-pressed="false" title="손글씨로 쓴 것을 글자로 옮겨요">✍️ 펜으로 쓰기</button>
+      <span class="small" id="lifePenMsg"></span>
+    </div>
+    <div class="lifepen" id="lifePenBox" hidden>
+      <canvas id="lifePad" aria-label="생활 메모 손글씨 입력"></canvas>
+      <div class="lifepenbtns">
+        <button type="button" class="btn sm soft" id="lifePenClear">지우기</button>
+        <button type="button" class="btn sm primary" id="lifePenRecog" title="손글씨를 글자로 인식 — Gemini로 전송">✨ 텍스트로</button>
+      </div>
     </div>
     <div class="lifehead">
       <span class="blk-t">📝 ${esc(shortMD(date))} 생활 메모</span>
-      <span class="blk-sub">학생 이름이 들어가면 학생정보 메모와 연결됩니다</span>
+      <span class="blk-sub">학생 이름이 들어가면 누가기록과 연결됩니다</span>
       <span class="push"></span>
       <span class="blk-cnt" id="lifeCount">${life.length}개</span>
     </div>
@@ -1199,12 +1218,18 @@ function lifePanelHTML(date) {
   </div>`;
 }
 
-function lifeItemHTML(n) {
+function lifeStamp(n) {
   const at = new Date(n.at);
-  const stamp = isNaN(at.getTime()) ? '' : `${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+  return isNaN(at.getTime()) ? '' : `${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+}
+function lifeItemHTML(n, editing) {
+  const stamp = lifeStamp(n);
+  if (editing) {
+    return `<div class="litem editing" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><input class="leditin" data-editinput="${esc(n.id)}" value="${esc(n.text)}" aria-label="생활 메모 수정"><button class="btn sm primary leok" data-savenote="${esc(n.id)}">저장</button><button class="btn sm soft lecan" data-cancelnote="${esc(n.id)}">취소</button></div>`;
+  }
   const who = n.studentId ? (studentById(n.studentId) || {}) : null;
-  const tag = who && who.id ? `<span class="ltag" title="학생정보 ${who.num}번 ${esc(who.name)} 메모에도 남음">${who.num}번 ${esc(who.name)}</span>` : '';
-  return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span>${tag}<button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
+  const tag = who && who.id ? `<span class="ltag" title="학생 누가기록 ${who.num}번 ${esc(who.name)}에도 남음">${who.num}번 ${esc(who.name)}</span>` : '';
+  return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span>${tag}<button class="lnx ledit" data-editnote="${esc(n.id)}" title="수정">✎</button><button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
 }
 
 /** 오른쪽 카드만 다시 그린다 — 화면 전체 재렌더(일정 재조회)를 피한다 */
@@ -1213,6 +1238,7 @@ function repaintMemo(root, date) {
   if (!card) return;
   if (livePadFlush) { try { livePadFlush(); } catch (e) { /* 무시 */ } livePadFlush = null; }
   if (livePad) { try { livePad.destroy(); } catch (e) { /* 무시 */ } livePad = null; }
+  if (liveLifePad) { try { liveLifePad.destroy(); } catch (e) { /* 무시 */ } liveLifePad = null; }
   card.outerHTML = memoCardHTML(date);
   wireMemo(root, date);
 }
@@ -1431,20 +1457,17 @@ function applySpecUI(root, date, sel) {
     if (b) b.textContent = on ? 'ON' : 'OFF';
   }
   const periodRow = root.querySelector(`.period[data-period="${sel}"]`);
-  if (periodRow) periodRow.classList.toggle('hasspec', on);
-  const row = root.querySelector(`.period[data-period="${sel}"] .sj14`);
-  if (!row) return;
-  const cur = row.querySelector('.specpill');
-  if (on && !cur) {
-    const s = row.querySelector('.subj14');
-    if (s) {
-      const sp = document.createElement('span');
-      sp.className = 'specpill';
-      sp.textContent = '전담';
-      sp.title = '교과전담 교사가 들어오는 교시 — 오른쪽 [ 전담 ] 으로 오늘만 켜고 끌 수 있어요';
-      s.insertAdjacentElement('afterend', sp);
-    }
-  } else if (!on && cur) cur.remove();
+  const p = periodsFor(date)[sel];
+  if (!periodRow || !p) return;
+  periodRow.classList.toggle('hasspec', on);
+  const sj = periodRow.querySelector('.sj14');
+  if (!sj) return;
+  /* v1.8.8 — 전담을 켜고 끌 때 과목 칸을 통째로 다시 그린다: 전담+특별실이면 .both 2줄 정렬,
+     아니면 한 줄 — 과목명이 알약에 밀려 사라지던 문제를 막는다 */
+  const room = specialRoomOn(date, p.no);
+  sj.classList.toggle('both', !!(on && room));
+  sj.innerHTML = sj14InnerHTML(date, p, sel, on);
+  fitTodayTimetable(root, periodRow);
 }
 
 /** 체크리스트 기본 이름에 쓸 '그 교시' 정보 */
@@ -1497,16 +1520,35 @@ function wireLife(root, date) {
   const count = root.querySelector('#lifeCount');
   const meta = root.querySelector('#memoMeta');
   if (!list) return;
+  let editingId = null;
   const paint = (newId) => {
     const life = lifeNotesOf(date);
-    list.innerHTML = life.length ? life.map(n => lifeItemHTML(n).replace('class="litem"', `class="litem${n.id === newId ? ' new' : ''}"`)).join('')
+    list.innerHTML = life.length ? life.map(n => lifeItemHTML(n, n.id === editingId).replace('class="litem"', `class="litem${n.id === newId ? ' new' : ''}"`)).join('')
       : '<div class="empty" style="font-size:12px">아직 적어 둔 생활 메모가 없습니다</div>';
     if (count) count.textContent = life.length + '개';
     if (meta) meta.textContent = life.length + '개';
     list.scrollTop = list.scrollHeight;
   };
   paint(null);
+  const saveEdit = (id) => {
+    const inp = list.querySelector(`[data-editinput="${id}"]`);
+    if (!inp) return;
+    const val = inp.value.trim();
+    if (!val) { toast('내용을 적어 주세요', 'err'); inp.focus(); return; }
+    const n = updateLifeNote(date, id, val);
+    if (!n) return;
+    editingId = null;
+    touch();
+    paint(null);
+    toast('생활 메모를 고쳤습니다 · 기록 시각은 그대로', 'ok');
+  };
   list.addEventListener('click', e => {
+    const ed = e.target.closest('[data-editnote]');
+    if (ed) { editingId = ed.dataset.editnote; paint(null); const inp = list.querySelector('[data-editinput]'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (err) { /* 무시 */ } } return; }
+    const sv = e.target.closest('[data-savenote]');
+    if (sv) { saveEdit(sv.dataset.savenote); return; }
+    const cn = e.target.closest('[data-cancelnote]');
+    if (cn) { editingId = null; paint(null); return; }
     const b = e.target.closest('[data-delnote]');
     if (!b) return;
     removeLifeNote(date, b.dataset.delnote);
@@ -1514,6 +1556,69 @@ function wireLife(root, date) {
     paint(null);
     toast('생활 메모를 지웠습니다');
   });
+  list.addEventListener('keydown', e => {
+    const inp = e.target.closest('[data-editinput]');
+    if (!inp) return;
+    if (e.key === 'Enter') { e.preventDefault(); saveEdit(inp.dataset.editinput); }
+    else if (e.key === 'Escape') { e.preventDefault(); editingId = null; paint(null); }
+  });
+  /* v1.8.8 — 생활 메모 손글씨 → 텍스트 (버튼을 누를 때만 Gemini로 인식) */
+  const penToggle = root.querySelector('#lifePenToggle');
+  const penBox = root.querySelector('#lifePenBox');
+  const penMsg = root.querySelector('#lifePenMsg');
+  const penClear = root.querySelector('#lifePenClear');
+  const penRecog = root.querySelector('#lifePenRecog');
+  const openPen = (on) => {
+    if (!penBox) return;
+    penBox.hidden = !on;
+    if (penToggle) {
+      penToggle.classList.toggle('on', on);
+      penToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      penToggle.textContent = on ? '✍️ 펜으로 쓰기 닫기' : '✍️ 펜으로 쓰기';
+    }
+    if (on) {
+      if (!liveLifePad) {
+        const cv = root.querySelector('#lifePad');
+        if (!cv) return;
+        const pad = new PenPad(cv, {
+          color: PEN_COLORS[0], penOnly: penOnlyPref(),
+          onChange: () => { if (penMsg) penMsg.textContent = ''; }
+        });
+        liveLifePad = pad;
+        /* 화면 전체가 다시 그려질 때(기록·저장 알림 등) 떨어진 판을 정리한다 */
+        app.onCleanup(() => { if (liveLifePad === pad) { try { pad.destroy(); } catch (e) { /* 무시 */ } liveLifePad = null; } });
+      } else liveLifePad.resize();
+    }
+  };
+  if (penToggle) penToggle.onclick = () => openPen(penBox && penBox.hidden);
+  if (penClear) penClear.onclick = () => { if (liveLifePad) liveLifePad.clear(); if (penMsg) penMsg.textContent = ''; };
+  if (penRecog) penRecog.onclick = async () => {
+    if (!liveLifePad || liveLifePad.isEmpty()) { toast('펜으로 써 주세요', 'err'); return; }
+    if (!hasGeminiKey()) {
+      if (penMsg) penMsg.textContent = '⚙ 설정 → 기타 설정에 Gemini API 키를 넣어 주세요';
+      toast('설정 → 기타 설정에 Gemini API 키를 넣어 주세요', 'err');
+      return;
+    }
+    const old = penRecog.textContent;
+    penRecog.disabled = true; penRecog.textContent = '✨ 인식 중…';
+    if (penMsg) penMsg.textContent = '';
+    try {
+      const r = await recognizeHandwriting(liveLifePad.canvas);
+      const t = String((r && r.text) || '').trim();
+      if (!t) { if (penMsg) penMsg.textContent = '글씨를 읽지 못했어요 — 다시 써 보세요'; toast('글씨를 읽지 못했어요', 'err'); return; }
+      const cur = input.value.replace(/\s+$/, '');
+      input.value = cur ? cur + ' ' + t : t;
+      input.focus();
+      liveLifePad.clear();
+      if (penMsg) penMsg.textContent = '✨ 글자로 옮겼어요 — 고친 뒤 [기록]';
+    } catch (e) {
+      const msg = (e && e.message) || '인식하지 못했어요';
+      if (penMsg) penMsg.textContent = msg;
+      toast(msg, 'err');
+    } finally {
+      penRecog.disabled = false; penRecog.textContent = old;
+    }
+  };
   const add = async () => {
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
@@ -1526,13 +1631,13 @@ function wireLife(root, date) {
       if (sid) namePicked = (studentById(sid) || {}).name || '';
     }
     const n = addLifeNote(date, text, null, sid);
-    if (sid) addStudentLifeMemo(sid, text, n.at);
+    if (sid) addStudentLifeMemo(sid, text, n.at, n.id);
     input.value = '';
     touch();
     paint(n.id);
     const at = new Date(n.at);
     toast(sid
-      ? `생활 메모 · ${namePicked} 학생 메모에도 남겼습니다 (${pad2(at.getHours())}:${pad2(at.getMinutes())})`
+      ? `생활 메모 · ${namePicked} 누가기록에도 남겼습니다 (${pad2(at.getHours())}:${pad2(at.getMinutes())})`
       : `생활 메모에 기록했습니다 (${pad2(at.getMonth() + 1)}/${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())})`, 'ok');
   };
   root.querySelector('#lifeAdd').onclick = add;

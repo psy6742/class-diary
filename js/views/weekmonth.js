@@ -12,7 +12,7 @@ import {
   holidayOn, isVacation, vacationsFor, monthAttendance, strokeCount, lifeNotesOf,
   dayMemoOf, setDayMemoText, setDayMemoStrokes, dayMemoHas, remainingHours, remainingHoursFor,
   semesterEndOf, semesterTermOf, applyWeekPlan, addScheduleItems, touch, leaveCounts, quarterOf,
-  birthdayMarksOn, evalPeriodsOn, evalAlertsOn, evalWhenLabel, evalPeriodOf,
+  birthdayMarksOn, weekendBirthdayMarksOn, evalPeriodsOn, evalAlertsOn, evalWhenLabel, evalPeriodOf,
 } from '../store.js';
 import { app } from '../runtime.js';
 import {
@@ -173,7 +173,7 @@ function monthCardHTML(date) {
   for (let d = firstMon; d <= lastFri; d = addDaysISO(d, 1)) {
     const w = wdIndex(d);
     if (w === 0 || w === 6) continue;                    // 월~금만
-    cells.push(mdayHTML(d, d.slice(0, 7) !== date.slice(0, 7)));
+    cells.push(mdayHTML(d, d.slice(0, 7) !== date.slice(0, 7), date.slice(0, 7)));
   }
   const dow = ['월', '화', '수', '목', '금'].map(w => `<span>${w}</span>`).join('');
 
@@ -196,15 +196,24 @@ function monthCardHTML(date) {
   </section>`;
 }
 
-function mdayHTML(d, out) {
+function mdayHTML(d, out, curYM) {
   const evs = eventsOn(d).filter(e => CAL_KINDS.includes(e.kind));
   const h = holidayOn(d), vac = isVacation(d), wd = isWeekend(d);
   const today = todayISO();
   const sel = (app.wmDate === d);
   const badge = h ? `<span class="badge hol">${esc(h.name || '휴')}</span>` : vac ? '<span class="badge vac">방학</span>' : '';
-  const marks = out ? [] : birthdayMarksOn(d);
+  /* v1.8.8 — 월~금 달력: 주말(토·일) 생일은 직전 금요일 칸에 🎉 이름 (M/D) 로 표시.
+     · 금요일이 방학·공휴일이어도 그 금요일 칸에 그대로 보인다 (이번 달에 속한 생일만 out 칸에도 허용)
+     · 기존 직전 등교일 이동 표시 중 주말 생일은 여기서 금요일로 옮기므로 중복하지 않게 뺀다 */
+  const isWkndIso = iso => { const w = wdIndex(iso); return w === 0 || w === 6; };
+  let marks = out ? [] : birthdayMarksOn(d).filter(m => !(m.moved && isWkndIso(m.birthDate)));
+  weekendBirthdayMarksOn(d).forEach(m => {
+    if (out && m.birthDate.slice(0, 7) !== curYM) return;
+    if (!marks.some(x => x.student.id === m.student.id)) marks.push(m);
+  });
+  marks = marks.slice().sort((a, b) => (a.student.num || 999) - (b.student.num || 999));
   const bday = marks.length
-    ? `<div class="mbd" title="${esc(marks.map(m => `${m.student.num}번 ${m.student.name} (${m.student.birth || ''}${m.moved ? ' · 직전 등교일에 표시' : ''})`).join(' · '))} 생일">🎉 ${esc(marks.map(m => m.moved ? `${m.student.name}(${Number(m.birthDate.slice(5, 7))}/${Number(m.birthDate.slice(8, 10))})` : m.student.name).join(' · '))}</div>`
+    ? `<div class="mbd" title="${esc(marks.map(m => `${m.student.num}번 ${m.student.name} (${m.student.birth || ''}${m.moved ? ' · 직전 금요일에 표시' : ''})`).join(' · '))} 생일">🎉 ${esc(marks.map(m => m.moved ? `${m.student.name} (${Number(m.birthDate.slice(5, 7))}/${Number(m.birthDate.slice(8, 10))})` : m.student.name).join(' · '))}</div>`
     : '';
   const evals = out ? [] : evalPeriodsOn(d);
   const memo = (!out && dayMemoHas(d)) ? dayMemoOf(d) : null;

@@ -3,7 +3,7 @@
    ══════════════════════════════════════════════════════════════ */
 import { todayISO } from './util.js';
 
-export const APP_VERSION = '1.8.7';
+export const APP_VERSION = '1.8.8';
 
 export const app = {
   tab: 'today',
@@ -58,10 +58,10 @@ export const app = {
 export const TABS = [
   { id: 'today', label: '📚 수업' },
   { id: 'weekmonth', label: '📅 달력' },
-  { id: 'attendance', label: '🙋 출결' },
+  { id: 'attendance', label: '🏫 출결' },
   { id: 'checklist', label: '✅ 체크' },
   { id: 'evaluation', label: '📝 평가' },
-  { id: 'students', label: '👧 학생' },
+  { id: 'students', label: '🪪 학생' },
   { id: 'counsel', label: '💬 상담' },
   { id: 'work', label: '📋 업무' },
   { id: 'memo', label: '🗒️ 메모' },
