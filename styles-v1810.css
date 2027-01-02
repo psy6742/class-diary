@@ -1,0 +1,16 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v1810.css — v1.8.10 (아이패드·데스크탑)
+   ✨ 행동발달 초안 팝업 — “📥 엑셀” 버튼을 우상단 × 바로 왼쪽에 밀착
+   · 원인: styles.css 의 .modal-hd .mhd-extra 와 .modal-hd .x 가 둘 다
+     margin-left:auto 라, 남는 가로 공간이 두 auto 여백에 반씩 나뉘어
+     엑셀 버튼이 헤더 가운데쯤에 떠 있었다(× 와 간격 200.8px).
+   · 해결: 남는 여백은 .mhd-extra 앞에서만 차지하고(오른쪽 정렬),
+     바로 뒤에 붙은 × 는 margin-left:0 으로 두어 헤더 gap(10px) 만큼만
+     띄운 채 오른쪽 끝에 나란히 선다. (1180·1024·390 모두 간격 10px)
+   ══════════════════════════════════════════════════════════════ */
+html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] .modal-hd .mhd-extra {
+  margin-left: auto;
+}
+html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] .modal-hd .mhd-extra + .x {
+  margin-left: 0;
+}

@@ -1,0 +1,11 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v1810-phone.css — v1.8.10 폰 컴팩트
+   · 폰 화면 변경 없음 (공통 변경은 styles-v1810.css)
+   · 좁은 화면(390px)에서도 행동발달 팝업 헤더의 “📥 엑셀” 이 × 왼쪽에
+     같은 줄로 붙고 겹치지 않도록 제목 칸만 줄어들게 한다.
+   ══════════════════════════════════════════════════════════════ */
+@media (max-width: 520px) {
+  html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] .modal-hd .mhd-main { flex: 1 1 auto; min-width: 0; }
+  html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] .modal-hd .mhd-extra { flex: 0 0 auto; }
+  html body.v14 #modalRoot .modal[aria-label="✨ 행동발달 초안"] .modal-hd .x { flex: 0 0 auto; }
+}
