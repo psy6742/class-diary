@@ -3,14 +3,14 @@
    · 화면·자료는 네트워크를 먼저 보고, 끊겼을 때만 저장해 둔 것을 쓴다.
    · 새 버전을 올리면 VERSION 을 올려 주세요.
    ══════════════════════════════════════════════════════════════ */
-const VERSION = 'class-diary-v1.8.10';
+const VERSION = 'class-diary-v1.8.11';
 /* v1.6.5 — activate 캐시 정리는 자기 접두사(class-diary-)만. 같은 도메인 다른 앱 캐시를 지우지 않는다 */
 /* v1.7.0 — 글꼴: 마포한아름(MapoPeacefullA) jsDelivr CDN + 같은 폴더 사본. 한 번 받아 두고 오프라인에서도 쓴다 */
 const FONT_URL = 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/MapoPeacefullA.woff';
 const ASSETS = [
   './', './index.html', './styles.css', './styles-v14.css', './styles-v142.css',
   './styles-v144.css', './styles-v144-themes.css', './styles-v15.css', './styles-v152.css', './styles-v153.css', './styles-v154.css', './styles-v155.css', './styles-v156.css', './styles-v160.css', './styles-v161.css', './styles-v164.css',
-  './styles-v170.css', './styles-v170-phone.css', './styles-v171.css', './styles-v171-phone.css', './styles-v172.css', './styles-v172-phone.css', './styles-v173-phone.css', './styles-v174.css', './styles-v174-phone.css', './styles-v175.css', './styles-v175-phone.css', './styles-v176.css', './styles-v176-phone.css', './styles-v177.css', './styles-v177-phone.css', './styles-v178.css', './styles-v179.css', './styles-v179-phone.css', './styles-v180.css', './styles-v180-phone.css', './styles-v181.css', './styles-v181-phone.css', './styles-v182.css', './styles-v182-phone.css', './styles-v183.css', './styles-v183-phone.css', './styles-v184.css', './styles-v184-phone.css', './styles-v185.css', './styles-v185-phone.css', './styles-v186.css', './styles-v186-phone.css', './styles-v187.css', './styles-v187-phone.css', './styles-v188.css', './styles-v188-phone.css', './styles-v189.css', './styles-v189-phone.css', './styles-v1810.css', './styles-v1810-phone.css', './manifest.json',
+  './styles-v170.css', './styles-v170-phone.css', './styles-v171.css', './styles-v171-phone.css', './styles-v172.css', './styles-v172-phone.css', './styles-v173-phone.css', './styles-v174.css', './styles-v174-phone.css', './styles-v175.css', './styles-v175-phone.css', './styles-v176.css', './styles-v176-phone.css', './styles-v177.css', './styles-v177-phone.css', './styles-v178.css', './styles-v179.css', './styles-v179-phone.css', './styles-v180.css', './styles-v180-phone.css', './styles-v181.css', './styles-v181-phone.css', './styles-v182.css', './styles-v182-phone.css', './styles-v183.css', './styles-v183-phone.css', './styles-v184.css', './styles-v184-phone.css', './styles-v185.css', './styles-v185-phone.css', './styles-v186.css', './styles-v186-phone.css', './styles-v187.css', './styles-v187-phone.css', './styles-v188.css', './styles-v188-phone.css', './styles-v189.css', './styles-v189-phone.css', './styles-v1810.css', './styles-v1810-phone.css', './styles-v1811.css', './styles-v1811-phone.css', './manifest.json',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/util.js',
   './js/pen.js', './js/gdrive.js', './js/gcal.js', './js/gcal-sample.js', './js/seed.js', './js/runtime.js',
   './js/air.js', './js/meal.js', './js/theme.js', './js/layout.js',

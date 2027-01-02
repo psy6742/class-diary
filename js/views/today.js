@@ -45,6 +45,8 @@ const EVAL_TIER = {
 let livePad = null;      // 지금 살아 있는 필기판 (부분 갱신 때 정리)
 let livePadFlush = null; // v1.8.4 — 부분 갱신으로 판을 버리기 전에 대기 중인 획을 즉시 저장
 let liveLifePad = null;  // v1.8.8 — 생활 메모 손글씨 판
+let lifePickState = { date: null, ids: new Set() };   // v1.8.11 — 생활 메모 학생 선택(다중, 그 날짜 메모에만)
+let lifePickPop = null;                                // v1.8.11 — 학생 선택 팝오버
 
 export function periodStatus(date) {
   if (isVacation(date)) return '방학';
@@ -102,6 +104,7 @@ function normState(date) {
 export function renderToday(root) {
   const date = app.date;
   normState(date);
+  closeLifePickPop();   // v1.8.11 — 화면을 다시 그리면 학생 선택 팝오버는 정리
   root.innerHTML = `
     <div class="view v13today v14today">
       ${dayBarHTML(date)}
@@ -1192,10 +1195,17 @@ function penPanelHTML(date) {
 
 function lifePanelHTML(date) {
   const life = lifeNotesOf(date);
+  const picked = lifeSelectedStudents(date);
   return `<div class="lifepanel" id="lifePanel">
+    <!-- v1.8.11 — 평소엔 1줄 ‘+ 학생 선택’ · 고른 학생은 메모 위에 칩으로(× 빼기) -->
+    <div class="lifePickRow" id="lifePickRow">
+      <button type="button" class="life-pickbtn" id="lifePickBtn" aria-haspopup="dialog" aria-expanded="false" title="생활 메모를 누가기록에 남길 학생 고르기 — 여러 명 선택할 수 있어요">+ 학생 선택</button>
+      <div class="lifeChips" id="lifeChips">${lifeChipsHTML(picked)}</div>
+      <span class="lifePickHint" id="lifePickHint">${picked.length ? `${picked.length}명 선택` : ''}</span>
+    </div>
     <div class="liferow">
       <textarea id="lifeInput" aria-label="생활 메모 입력" placeholder="예: 김서윤 발표 적극적으로 함 — 이름이 있으면 누가기록에도 함께 남습니다"></textarea>
-      <button id="lifeAdd" class="life-add">기록</button>
+      <button id="lifeAdd" class="life-add${picked.length ? ' logging' : ''}">${picked.length ? '누가기록에 넣기' : '기록'}</button>
     </div>
     <div class="lifeTools">
       <button type="button" class="btn sm soft" id="lifePenToggle" aria-pressed="false" title="손글씨로 쓴 것을 글자로 옮겨요">✍️ 펜으로 쓰기</button>
@@ -1227,15 +1237,147 @@ function lifeItemHTML(n, editing) {
   if (editing) {
     return `<div class="litem editing" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><input class="leditin" data-editinput="${esc(n.id)}" value="${esc(n.text)}" aria-label="생활 메모 수정"><button class="btn sm primary leok" data-savenote="${esc(n.id)}">저장</button><button class="btn sm soft lecan" data-cancelnote="${esc(n.id)}">취소</button></div>`;
   }
-  const who = n.studentId ? (studentById(n.studentId) || {}) : null;
-  const tag = who && who.id ? `<span class="ltag" title="학생 누가기록 ${who.num}번 ${esc(who.name)}에도 남음">${who.num}번 ${esc(who.name)}</span>` : '';
-  return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span>${tag}<button class="lnx ledit" data-editnote="${esc(n.id)}" title="수정">✎</button><button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
+  const tag = lifeNoteStudentIds(n).map(id => studentById(id)).filter(Boolean).map(who => `<span class="ltag" title="학생 누가기록 ${who.num}번 ${esc(who.name)}에도 남음">${who.num}번 ${esc(who.name)}</span>`).join('');
+  return `<div class="litem" data-note="${esc(n.id)}"><span class="lt">${stamp}</span><span class="ltx">${esc(n.text)}</span>${tag ? `<span class="ltags">${tag}</span>` : ''}<button class="lnx ledit" data-editnote="${esc(n.id)}" title="수정">✎</button><button class="lnx" data-delnote="${esc(n.id)}" title="지우기">✕</button></div>`;
+}
+
+/* ───────── v1.8.11 생활 메모 — 학생 선택(여러 명) · 누가기록에 넣기 ───────── */
+function lifeNoteStudentIds(n) {
+  if (!n) return [];
+  const ids = Array.isArray(n.studentIds) && n.studentIds.length ? n.studentIds.slice() : (n.studentId ? [n.studentId] : []);
+  return ids.filter(Boolean);
+}
+function lifeSelOf(date) {
+  if (lifePickState.date !== date) lifePickState = { date, ids: new Set() };
+  const valid = new Set(students().map(s => s.id));
+  [...lifePickState.ids].forEach(id => { if (!valid.has(id)) lifePickState.ids.delete(id); });
+  return lifePickState.ids;
+}
+function lifeSelectedStudents(date) {
+  const sel = lifeSelOf(date);
+  return students().filter(s => sel.has(s.id));
+}
+function lifeChipsHTML(picked) {
+  return (picked || []).map(s => `<span class="life-chip" data-chip="${esc(s.id)}" title="${s.num}번 ${esc(s.name)}">${esc(s.name)}<button type="button" class="lcx" data-unchip="${esc(s.id)}" aria-label="${esc(s.name)} 선택 해제" title="빼기">×</button></span>`).join('');
+}
+function refreshLifePickUI(root, date) {
+  const picked = lifeSelectedStudents(date);
+  const chips = root.querySelector('#lifeChips');
+  if (chips) chips.innerHTML = lifeChipsHTML(picked);
+  const hint = root.querySelector('#lifePickHint');
+  if (hint) hint.textContent = picked.length ? `${picked.length}명 선택` : '';
+  const btn = root.querySelector('#lifeAdd');
+  if (btn) {
+    btn.classList.toggle('logging', picked.length > 0);
+    btn.textContent = picked.length ? '누가기록에 넣기' : '기록';
+  }
+  if (lifePickPop && lifePickPop.el && lifePickPop.el.isConnected) {
+    const sel = lifeSelOf(date);
+    const cnt = lifePickPop.el.querySelector('#spCnt');
+    if (cnt) cnt.textContent = `${sel.size}명 선택`;
+    lifePickPop.el.querySelectorAll('[data-spid]').forEach(b => {
+      const on = sel.has(b.dataset.spid);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+}
+function closeLifePickPop() {
+  const c = lifePickPop;
+  if (!c) return;
+  lifePickPop = null;
+  document.removeEventListener('pointerdown', c.onDown, true);
+  document.removeEventListener('keydown', c.onKey, true);
+  window.removeEventListener('scroll', c.onScroll, true);
+  window.removeEventListener('resize', c.onResize);
+  if (c.el && c.el.parentNode) c.el.remove();
+  if (c.anchor && c.anchor.setAttribute) c.anchor.setAttribute('aria-expanded', 'false');
+}
+/** 학생 선택 팝오버 — 번호순 격자(5열, 좁으면 4열) · 토글 다중 선택 · 닫기/선택 완료 */
+function openLifePickPop(root, date, anchor) {
+  closeLifePickPop();
+  const list = students();
+  if (!list.length) { toast('학생정보에 학생을 먼저 등록해 주세요', 'err'); return null; }
+  const sel = lifeSelOf(date);
+  const el = document.createElement('div');
+  el.className = 'stupick';
+  el.id = 'lifeStudentPop';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', '생활 메모 학생 선택');
+  el.innerHTML = `
+    <div class="sp-hd">
+      <div class="sp-tt"><b>학생 선택</b><span class="sp-cnt" id="spCnt">${sel.size}명 선택</span></div>
+      <button type="button" class="sp-x" aria-label="닫기" title="닫기">×</button>
+    </div>
+    <div class="sp-grid" id="spGrid">
+      ${list.map(s => `<button type="button" class="sp-stu${sel.has(s.id) ? ' on' : ''}" data-spid="${esc(s.id)}" data-spnum="${s.num}" aria-pressed="${sel.has(s.id) ? 'true' : 'false'}" title="${s.num}번 ${esc(s.name)}"><span class="sp-no">${s.num}</span><span class="sp-nm">${esc(s.name)}</span><span class="sp-ck" aria-hidden="true">✓</span></button>`).join('')}
+    </div>
+    <div class="sp-ft">
+      <button type="button" class="sp-clear" id="spClear">선택 비우기</button>
+      <span class="push"></span>
+      <button type="button" class="sp-done" id="spDone">선택 완료</button>
+    </div>`;
+  el.style.visibility = 'hidden';
+  document.body.appendChild(el);
+  const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+  const pw = el.offsetWidth || 540;
+  const ph = el.offsetHeight || 300;
+  const vw = window.innerWidth || 1180;
+  const vh = window.innerHeight || 820;
+  let left = r ? r.left : Math.round((vw - pw) / 2);
+  if (left + pw > vw - 8) left = vw - pw - 8;
+  if (left < 8) left = 8;
+  let top = r ? r.bottom + 6 : 80;
+  if (top + ph > vh - 8) top = r ? Math.max(8, r.top - ph - 6) : Math.max(8, vh - ph - 8);
+  if (top < 8) top = 8;
+  el.style.left = `${Math.round(left)}px`;
+  el.style.top = `${Math.round(top)}px`;
+  el.style.visibility = '';
+  if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
+
+  el.querySelector('.sp-x').onclick = () => closeLifePickPop();
+  el.querySelector('#spDone').onclick = () => {
+    closeLifePickPop();
+    const ta = root.querySelector('#lifeInput');
+    if (ta) { try { ta.focus(); } catch (e) { /* 무시 */ } }
+  };
+  el.querySelector('#spClear').onclick = () => { sel.clear(); refreshLifePickUI(root, date); };
+  el.querySelectorAll('[data-spid]').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.spid;
+      if (sel.has(id)) sel.delete(id); else sel.add(id);
+      refreshLifePickUI(root, date);
+    };
+  });
+
+  const onDown = e => {
+    const t = e.target;
+    if (el.contains(t)) return;
+    if (anchor && anchor.contains && anchor.contains(t)) return;   // 버튼을 다시 누르면 click 이 새로 토글한다
+    closeLifePickPop();
+  };
+  const onKey = e => {
+    if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('sr-open')) return;   // 자리 정하기 전체화면이 열려 있으면 Esc 는 그 화면이 닫는다
+    e.preventDefault();
+    e.stopPropagation();
+    closeLifePickPop();
+  };
+  const onScroll = e => { if (!(e && el.contains(e.target))) closeLifePickPop(); };
+  const onResize = () => closeLifePickPop();
+  document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('keydown', onKey, true);
+  window.addEventListener('scroll', onScroll, true);
+  window.addEventListener('resize', onResize);
+  lifePickPop = { el, anchor, onDown, onKey, onScroll, onResize };
+  return el;
 }
 
 /** 오른쪽 카드만 다시 그린다 — 화면 전체 재렌더(일정 재조회)를 피한다 */
 function repaintMemo(root, date) {
   const card = root.querySelector('#memoCard');
   if (!card) return;
+  closeLifePickPop();
   if (livePadFlush) { try { livePadFlush(); } catch (e) { /* 무시 */ } livePadFlush = null; }
   if (livePad) { try { livePad.destroy(); } catch (e) { /* 무시 */ } livePad = null; }
   if (liveLifePad) { try { liveLifePad.destroy(); } catch (e) { /* 무시 */ } liveLifePad = null; }
@@ -1530,6 +1672,17 @@ function wireLife(root, date) {
     list.scrollTop = list.scrollHeight;
   };
   paint(null);
+  /* v1.8.11 — ‘+ 학생 선택’ 팝오버 · 칩 × 빼기 */
+  const pickBtn = root.querySelector('#lifePickBtn');
+  if (pickBtn) pickBtn.onclick = () => { if (lifePickPop) closeLifePickPop(); else openLifePickPop(root, date, pickBtn); };
+  const chipsEl = root.querySelector('#lifeChips');
+  if (chipsEl) chipsEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-unchip]');
+    if (!b) return;
+    lifeSelOf(date).delete(b.dataset.unchip);
+    refreshLifePickUI(root, date);
+  });
+  app.onCleanup(() => closeLifePickPop());
   const saveEdit = (id) => {
     const inp = list.querySelector(`[data-editinput="${id}"]`);
     if (!inp) return;
@@ -1622,6 +1775,21 @@ function wireLife(root, date) {
   const add = async () => {
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
+    /* v1.8.11 — 학생을 골랐으면 고른 학생 ‘각각’의 누가기록에 같은 내용을 그대로 복사한다 */
+    const picked = lifeSelectedStudents(date);
+    if (picked.length) {
+      const ids = picked.map(s => s.id);
+      const n = addLifeNote(date, text, null, ids[0], ids);
+      ids.forEach(id => addStudentLifeMemo(id, text, n.at, n.id));
+      lifeSelOf(date).clear();
+      closeLifePickPop();
+      input.value = '';
+      touch();
+      paint(n.id);
+      refreshLifePickUI(root, date);
+      toast(`${ids.length}명 누가기록에 넣었어요`, 'ok');
+      return;
+    }
     const matches = findNameMatches(text);
     let sid = null;
     let namePicked = '';

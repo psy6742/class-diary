@@ -1,0 +1,120 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v1811.css — v1.8.11 (아이패드·데스크탑)
+   수업 → 생활 메모 — 학생 선택(다중) 팝오버 · 선택 칩 · 누가기록에 넣기
+   1) 평소엔 1줄 ‘+ 학생 선택’ 버튼 + 고른 학생 칩(김민수 ×)
+   2) 번호순 격자 팝오버(.stupick, 5열) — 토글 다중 선택 · 닫기/선택 완료
+   3) 고른 학생이 있으면 기록 버튼이 ‘누가기록에 넣기’로 바뀐다
+   4) 저장된 메모의 연결 학생 태그 여러 개(.ltags)
+   5) 자리 정하기(#seatRoom) 전체화면에서는 팝오버 숨김
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 학생 선택 줄 · 칩 ───────── */
+html body.v14 #memoCard .lifePickRow {
+  display: flex; align-items: center; gap: 5px; flex: 0 0 auto;
+  min-height: 24px; flex-wrap: wrap;
+}
+html body.v14 #memoCard .life-pickbtn {
+  flex: 0 0 auto; height: 24px; padding: 0 8px; border-radius: 7px;
+  border: 1px dashed var(--t-blue-line); background: var(--t-blue-soft); color: var(--t-blue-tx);
+  font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: -0.01em;
+  white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center;
+}
+html body.v14 #memoCard .life-pickbtn:hover { background: var(--t-sf2); }
+html body.v14 #memoCard .life-pickbtn[aria-expanded="true"] {
+  border-style: solid; border-color: var(--t-blue-fill); box-shadow: 0 0 0 2px var(--t-blue-soft);
+}
+html body.v14 #memoCard .lifeChips {
+  display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 1 1 auto; align-items: center;
+}
+html body.v14 #memoCard .life-chip {
+  display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 8px;
+  border-radius: 999px; border: 1px solid var(--t-blue-line); background: var(--t-blue-soft);
+  color: var(--t-blue-tx); font-size: 11px; font-weight: 800; white-space: nowrap; line-height: 1;
+  letter-spacing: -0.02em;
+}
+html body.v14 #memoCard .life-chip .lcx {
+  width: 16px; height: 16px; padding: 0; margin-left: 1px; border-radius: 999px; border: none;
+  background: transparent; color: var(--t-blue-tx); font-family: inherit; font-size: 12px; font-weight: 800;
+  line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+html body.v14 #memoCard .life-chip .lcx:hover { background: var(--t-blue-line); }
+html body.v14 #memoCard .lifePickHint {
+  flex: 0 0 auto; font-size: 10px; font-weight: 700; color: var(--t-tx4); white-space: nowrap;
+}
+
+/* ───────── 2. ‘누가기록에 넣기’ 버튼 (선택했을 때) ───────── */
+html body.v14 #memoCard .liferow .life-add.logging {
+  flex: 0 0 86px; padding: 0 4px; font-size: 11.5px; line-height: 1.22;
+  white-space: normal; word-break: keep-all;
+  background: var(--t-blue-soft); border-color: var(--t-blue-line); color: var(--t-blue-tx);
+}
+html body.v14 #memoCard .liferow .life-add.logging:hover { background: var(--t-sf2); }
+
+/* ───────── 3. 학생 선택 팝오버 ───────── */
+html body.v14 .stupick {
+  position: fixed; z-index: 135; width: 540px; max-width: calc(100vw - 16px);
+  box-sizing: border-box; padding: 11px 12px 10px;
+  background: var(--t-sf0); border: 1px solid var(--t-ln2); border-radius: 16px;
+  box-shadow: 0 18px 44px -18px rgba(var(--t-shadow-rgb), .38), 0 2px 8px rgba(var(--t-shadow-rgb), .10);
+  font-family: inherit; color: var(--t-tx0); letter-spacing: -0.01em;
+  display: flex; flex-direction: column; max-height: calc(100vh - 16px);
+  animation: sppop .12s ease-out;
+}
+@keyframes sppop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+html body.v14 .stupick .sp-hd { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+html body.v14 .stupick .sp-tt { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1 1 auto; }
+html body.v14 .stupick .sp-tt b { font-size: 14px; font-weight: 800; color: var(--t-tx0); line-height: 1.2; }
+html body.v14 .stupick .sp-cnt {
+  font-size: 11px; font-weight: 800; color: var(--t-blue-tx); background: var(--t-blue-soft);
+  border: 1px solid var(--t-blue-line); border-radius: 999px; padding: 2px 8px; line-height: 1.2; white-space: nowrap;
+}
+html body.v14 .stupick .sp-x {
+  flex: 0 0 auto; width: 26px; height: 26px; margin: -2px -2px 0 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; border: 1px solid var(--t-ln2); background: var(--t-sf2);
+  color: var(--t-tx3); font-family: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+}
+html body.v14 .stupick .sp-x:hover { background: var(--t-sf3); color: var(--t-tx0); }
+html body.v14 .stupick .sp-grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
+  margin-top: 9px; padding: 1px; min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain;
+}
+html body.v14 .stupick .sp-stu {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px;
+  height: 34px; padding: 0 5px; border-radius: 9px; border: 1.5px solid var(--t-ln2); background: var(--t-sf1);
+  color: var(--t-tx1); font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: -0.02em;
+  cursor: pointer; min-width: 0; line-height: 1;
+}
+html body.v14 .stupick .sp-stu:hover { background: var(--t-sf2); border-color: var(--t-ln3); }
+html body.v14 .stupick .sp-stu.on {
+  background: var(--t-blue-soft); border-color: var(--t-blue-fill); color: var(--t-blue-tx); font-weight: 800;
+}
+html body.v14 .stupick .sp-no {
+  min-width: 14px; text-align: right; font-size: 9.5px; font-weight: 800; color: var(--t-tx4);
+  font-variant-numeric: tabular-nums;
+}
+html body.v14 .stupick .sp-stu.on .sp-no { color: var(--t-blue-tx); }
+html body.v14 .stupick .sp-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+html body.v14 .stupick .sp-ck { font-size: 11px; font-weight: 800; color: var(--t-blue-tx); opacity: 0; }
+html body.v14 .stupick .sp-stu.on .sp-ck { opacity: 1; }
+html body.v14 .stupick .sp-ft { display: flex; align-items: center; gap: 6px; margin-top: 9px; flex: 0 0 auto; }
+html body.v14 .stupick .sp-ft .push { flex: 1 1 auto; }
+html body.v14 .stupick .sp-clear {
+  height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--t-ln2); background: transparent;
+  color: var(--t-tx3); font-family: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+html body.v14 .stupick .sp-clear:hover { background: var(--t-sf2); color: var(--t-tx1); }
+html body.v14 .stupick .sp-done {
+  height: 30px; padding: 0 15px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--t-blue-fill); color: var(--t-on-accent);
+  font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; cursor: pointer;
+}
+html body.v14 .stupick .sp-done:hover { opacity: .9; }
+
+/* ───────── 4. 저장된 메모 — 연결 학생 태그 여러 개 ───────── */
+html body.v14 #memoCard .litem .ltags { display: inline-flex; flex-wrap: wrap; gap: 3px; flex: 0 1 auto; min-width: 0; }
+html body.v14 #memoCard .litem .ltags .ltag { flex: 0 0 auto; }
+
+/* ───────── 5. 자리 정하기(학생용 교실 화면)에서는 절대 보이지 않는다 ───────── */
+html body.sr-open .stupick { display: none !important; }

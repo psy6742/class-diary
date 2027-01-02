@@ -443,11 +443,16 @@ export function lifeNotesOf(date) {
   const d = dayOf(date);
   return (d && Array.isArray(d.lifeNotes)) ? d.lifeNotes : [];
 }
-export function addLifeNote(date, text, at, studentId) {
+export function addLifeNote(date, text, at, studentId, studentIds) {
   const d = ensureDay(date);
   d.lifeNotes = Array.isArray(d.lifeNotes) ? d.lifeNotes : [];
   const n = { id: uid('ln'), at: at || new Date().toISOString(), text: String(text || '').trim() };
   if (studentId) n.studentId = studentId;
+  /* v1.8.11 — 학생 선택(다중)으로 누가기록에 복사한 메모는 연결된 학생을 모두 남긴다 */
+  if (Array.isArray(studentIds) && studentIds.length) {
+    const ids = studentIds.filter(Boolean);
+    if (ids.length) { n.studentIds = ids; if (!n.studentId) n.studentId = ids[0]; }
+  }
   d.lifeNotes.push(n);
   d.updatedAt = new Date().toISOString();
   return n;
@@ -460,14 +465,15 @@ export function updateLifeNote(date, id, text) {
   n.text = String(text || '').trim();
   n.editedAt = new Date().toISOString();
   d.updatedAt = new Date().toISOString();
-  /* 학생 누가기록(lifeMemos)에 같은 기록이 있으면 글만 함께 고친다 (at 유지) */
-  if (n.studentId) {
-    const s = studentById(n.studentId);
+  /* 학생 누가기록(lifeMemos)에 같은 기록이 있으면 글만 함께 고친다 (at 유지) — v1.8.11 여러 학생 연결도 모두 */
+  const linked = Array.isArray(n.studentIds) && n.studentIds.length ? n.studentIds.slice() : (n.studentId ? [n.studentId] : []);
+  linked.forEach(sid => {
+    const s = studentById(sid);
     if (s && Array.isArray(s.lifeMemos)) {
-      const m = s.lifeMemos.find(x => x.noteId === n.id) || s.lifeMemos.find(x => x.at === n.at);
+      const m = s.lifeMemos.find(x => x.noteId === n.id) || s.lifeMemos.find(x => !x.noteId && x.at === n.at);
       if (m) { m.text = n.text; m.editedAt = n.editedAt; }
     }
-  }
+  });
   return n;
 }
 export function removeLifeNote(date, id) {
