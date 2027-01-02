@@ -4,6 +4,12 @@
 
 export const pad2 = n => String(n).padStart(2, '0');
 
+/* v1.8.9 — 앱의 바이트 계산 기준: UTF-8(TextEncoder). 한글 1자 3 byte · 영문·숫자·공백 1 byte · · 2 byte */
+export function byteLen(s) {
+  try { return new TextEncoder().encode(String(s || '')).length; }
+  catch (e) { return String(s || '').length * 3; }
+}
+
 export function isoOf(d) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }

@@ -1,0 +1,84 @@
+/* ══════════════════════════════════════════════════════════════
+   styles-v189.css — v1.8.9 (아이패드·데스크탑)
+   1) 오늘 시간표 전담+특별실(.both) — 과목 이름은 왼쪽 세로 가운데,
+      전담·특별실 알약은 과목 오른쪽 영역에서 2줄 왼쪽 맞춤 정렬
+   2) ✨ 행동발달 초안 팝업 — 목표 분량 드롭다운 · 1학기 이어쓰기 안내 ·
+      목표 확인 표시 · 우상단 × 왼쪽 “📥 엑셀” 버튼
+   ══════════════════════════════════════════════════════════════ */
+
+/* ───────── 1. 오늘 시간표 — 전담+특별실: 과목 오른쪽 2줄 왼쪽 맞춤 ───────── */
+html body.v14 #ttCard .period.p14 .sj14.both {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  justify-items: start;
+  column-gap: 5px;
+  row-gap: 1px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .subj14 {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .specpill {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: start;
+  height: 17px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  flex: 0 0 auto;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roommark,
+html body.v14 #ttCard .period.p14 .sj14.both .roomadd {
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roommark {
+  height: 16px;
+  padding: 0 3px;
+  font-size: 9.5px;
+  gap: 1px;
+}
+html body.v14 #ttCard .period.p14 .sj14.both .roomadd { height: 16px; width: 18px; font-size: 10px; }
+
+/* ───────── 2. ✨ 행동발달 초안 팝업 (v1.8.9) ───────── */
+html body.v14 .bdm-target {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 800; color: var(--t-tx3); white-space: nowrap;
+}
+html body.v14 .bdm-target select {
+  height: 34px; border-radius: 9px; border: 1.5px solid var(--t-ln3);
+  background: var(--t-sf1); padding: 0 6px; font-family: inherit;
+  font-size: 12.5px; font-weight: 800; color: var(--t-tx0);
+}
+html body.v14 .bdm-semnote {
+  flex: 0 0 auto; padding: 6px 10px; border-radius: 10px;
+  background: var(--t-amber-soft); border: 1px solid var(--t-amber-line); color: var(--t-amber-tx);
+  font-size: 11px; font-weight: 700; line-height: 1.4;
+}
+html body.v14 .bdm-targetchk {
+  font-size: 10.5px; font-weight: 800; color: var(--t-tx4);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+html body.v14 .bdm-targetchk.ok { color: var(--t-mint-tx); }
+html body.v14 .bdm-targetchk.off { color: var(--t-amber-tx); }
+html body.v14 .modal-hd .mhd-extra .bdexcel {
+  height: 30px; padding: 0 10px; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+html body.v14 .modal-hd .mhd-extra .bdexcel:disabled { opacity: .6; }

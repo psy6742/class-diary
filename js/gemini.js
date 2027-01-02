@@ -171,18 +171,67 @@ export async function recognizeHandwriting(canvas) {
 }
 
 /* ───────── ① ✨ 행동발달 초안 ───────── */
-export const BEHAVIOR_SYSTEM_PROMPT = [
-  '너는 초등학교 담임교사다. 아래 “출석번호 N번 학생”의 누가기록만 근거로 행동발달기록(종합의견) 초안을 한 문단으로 써라.',
-  '규칙:',
-  '1. 요즘 초등학교 행동발달 및 종합의견 작성 스타일로, 따뜻하고 긍정적인 나이스체(~함. / ~임.)로 쓴다.',
-  '2. 기록에 부정적이거나 아쉬운 행동이 있어도 단점을 그대로 쓰지 말고, 개선하고 있으니 더 나아질 것이라는 희망적이고 긍정적인 표현으로 순화한다. 최대한 긍정적으로 쓴다.',
-  '3. 출석번호(예: 4번 학생), 실명, 특정 학생 이름은 절대 쓰지 않는다. 친구는 “친구”, “친구들”, “급우”로만 표현한다.',
-  '4. 기록에 없는 내용은 지어내지 않는다.',
-  '5. 설명·제목·인사말 없이 초안 본문만 500~800자로 답한다.'
-].join('\n');
+/* v1.8.9 — 목표 분량 드롭다운(200~1000 byte · 100 단위 · 기본 500) · ±25 byte · 1학기 최종 이어쓰기 · 학생 간 중복 최소화 */
+export const BEHAVIOR_TARGETS = [200, 300, 400, 500, 600, 700, 800, 900, 1000];
+export const BEHAVIOR_TARGET_DEFAULT = 500;
+export const BEHAVIOR_TOLERANCE = 25;
+export const BEHAVIOR_AVOID_MAX = 10;
 
-export async function askBehaviorDraft(anonymizedPayload) {
-  const parts = [{ text: BEHAVIOR_SYSTEM_PROMPT + '\n\n' + String(anonymizedPayload || '') }];
+function cleanTarget(v) {
+  const n = Number(v);
+  return BEHAVIOR_TARGETS.includes(n) ? n : BEHAVIOR_TARGET_DEFAULT;
+}
+
+/** 목표 분량 안내 — 앱의 byteLen()(UTF-8) 과 같은 기준. 500 → 475~525 byte · 한글만 약 158~175자(가운데 167자) */
+export function behaviorTargetInfo(v) {
+  const target = cleanTarget(v);
+  const tol = BEHAVIOR_TOLERANCE;
+  const lo = target - tol, hi = target + tol;
+  return {
+    target, tol, lo, hi,
+    chars: Math.round(target / 3), charsLo: Math.round(lo / 3), charsHi: Math.round(hi / 3),
+    range: `${lo}~${hi}`, charRange: `${Math.round(lo / 3)}~${Math.round(hi / 3)}`
+  };
+}
+
+/** ✨ 행동발달 시스템 프롬프트 — 목표 바이트 · 1학기 최종(익명) · 다른 학생 참고 문장(익명 최대 10건) */
+export function buildBehaviorSystemPrompt(opts = {}) {
+  const t = behaviorTargetInfo(opts.targetBytes);
+  const prevFinal = String(opts.prevFinal || '').trim();
+  const avoid = (Array.isArray(opts.avoid) ? opts.avoid : [])
+    .map(x => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, BEHAVIOR_AVOID_MAX);
+  const lines = [
+    '너는 초등학교 담임교사다. 아래 “출석번호 N번 학생”의 누가기록만 근거로 행동발달기록(종합의견) 초안을 한 문단으로 써라.',
+    '규칙:',
+    '1. 요즘 초등학교 행동발달 및 종합의견 작성 스타일로, 따뜻하고 긍정적인 나이스체(~함. / ~임.)로 쓴다.',
+    '2. 기록에 부정적이거나 아쉬운 행동이 있어도 단점을 그대로 쓰지 말고, 개선하고 있으니 더 나아질 것이라는 희망적이고 긍정적인 표현으로 순화한다. 최대한 긍정적으로 쓴다.',
+    '3. 출석번호(예: 4번 학생), 실명, 특정 학생 이름은 절대 쓰지 않는다. 친구는 “친구”, “친구들”, “급우”로만 표현한다.',
+    '4. 기록에 없는 내용은 지어내지 않는다.',
+    '5. 한 학생 안에서 같은 내용과 같은 표현을 반복하지 않는다. 문장 시작·어휘·구성을 자연스럽게 다양하게 쓴다.',
+    `6. 분량: 정확히 ${t.target} byte를 목표로 ±${t.tol} byte 안(${t.range} byte)에 맞춘다. 이 앱의 바이트 계산과 같은 UTF-8 기준이다 — 한글 1자 3 byte, 영문·숫자·공백·마침표·쉼표·물음표·~ 는 1 byte, 가운뎃점(·)은 2 byte, 이모지 4 byte. 한글만으로 채우면 약 ${t.chars}자(허용 ${t.charRange}자) 분량이다.`,
+    '7. 설명·제목·인사말·따옴표·코드블록 없이 초안 본문만 답한다.'
+  ];
+  let n = 8;
+  if (prevFinal) {
+    lines.push(`${n++}. 이 학생의 1학기 최종 행동발달은 다음과 같다(이름은 지운 익명 문장).`);
+    lines.push(`“${prevFinal}”`);
+    lines.push('   · 1학기 내용과 겹치지 않게 새로 쓴다. 1학기에 쓴 내용·표현·문장 시작을 반복하지 않는다.');
+    lines.push('   · 1학기에 없는 말을 지어내지 말고, 선택된 2학기 누가기록에서 드러나는 아이의 특징을 바탕으로 긍정적이고 희망적으로 쓴다.');
+    lines.push('   · 지금 쓰는 것은 2학기 문장만이다. 1학기 문장은 다시 쓰지 않으며, 6번의 목표 분량(±25 byte)도 새로 쓰는 2학기 문장에만 적용한다.');
+  }
+  if (avoid.length) {
+    lines.push(`${n++}. 이미 저장된 다른 학생들의 최종 행동발달 문장이다(참고용 · 이름은 모두 지운 익명 문장 · 최근 ${avoid.length}건).`);
+    avoid.forEach((s, i) => lines.push(`${i + 1}) ${s}`));
+    lines.push('   · 이 표현들과 겹치지 않게 문장 시작·어휘·구성을 다양하게 작성한다. 다른 학생들의 내용을 베끼거나 언급하지 않는다.');
+  }
+  return lines.join('\n');
+}
+
+/* v1.8.8 이름 유지 — 기본 목표(500 byte) 프롬프트 */
+export const BEHAVIOR_SYSTEM_PROMPT = buildBehaviorSystemPrompt({ targetBytes: BEHAVIOR_TARGET_DEFAULT });
+
+export async function askBehaviorDraft(anonymizedPayload, opts = {}) {
+  const parts = [{ text: buildBehaviorSystemPrompt(opts) + '\n\n' + String(anonymizedPayload || '') }];
   const r = await callGemini(parts, { temperature: 0.6, maxOutputTokens: 2048 });
   return { text: cleanReply(r.text), model: r.model };
 }

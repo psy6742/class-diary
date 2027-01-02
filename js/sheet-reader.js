@@ -97,7 +97,8 @@ function excelSerialToISO(n) {
      .xls 파일이 올라올 때 한 번만 불러온다 — 외부 서버·CDN·AI 전송 0 (파일 바이트는 기기 안에서만 읽는다)
    ══════════════════════════════════════════════════════════════ */
 let _sheetjsPromise = null;
-function loadSheetJS() {
+/* v1.8.9 — behavior.js 엑셀(.xlsx) 내보내기에서도 같은 로컬 번들을 쓴다 */
+export function loadSheetJS() {
   if (typeof window !== 'undefined' && window.XLSX) return Promise.resolve(window.XLSX);
   if (!_sheetjsPromise) {
     _sheetjsPromise = new Promise((resolve, reject) => {
